@@ -41,6 +41,58 @@ namespace YARG.Tests.PlayMode
             Assert.That(edge, Is.EqualTo(1f).Within(.0001f));
         }
 
+        private static readonly string[] ActivityCases = { "off", "fully", "hybrid", "hybrid-default", "lefty", "activity-only" };
+
+        [UnityTest]
+        public IEnumerator FretActivityUsesAbsoluteWeightsAndCompoundsSharedFretExpansion(
+            [ValueSource(nameof(ActivityCases))] string scenario)
+        {
+            var preset = EliteDrumsLayoutPreset.Compact;
+            if (scenario != "hybrid-default")
+            {
+                preset.FretWeights[0] = .25f; // Snare
+                preset.FretWeights[2] = 1.5f; // Tom 1 and left crash
+            }
+            var profile = Profile();
+            profile.FretActivityMode = scenario switch {
+                "off" => EliteFretActivityMode.Off,
+                "fully" or "activity-only" => EliteFretActivityMode.FullyDynamic,
+                _ => EliteFretActivityMode.HybridDynamic
+            };
+            profile.LeftyFlip = scenario == "lefty";
+            profile.DynamicFretWidths = scenario != "activity-only";
+            var together = Note(EliteDrumPad.Tom1, 20);
+            together.AddChildNote(Note(EliteDrumPad.LeftCrash, 20));
+            var chart = PreparedElitePlayerFixture.CreateChart(Note(EliteDrumPad.Snare, 2),
+                Note(EliteDrumPad.Kick, 8), Note(EliteDrumPad.Tom1, 12), together);
+            chart.SyncTrack.GenerateBeatlines(22d);
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(chart, profile, preset, noFail: true);
+            var player = Fixture.Player;
+            var get = player.GetType().GetMethod("TryGetKickBoundaries", INSTANCE);
+            float RelativeWidth(double time, int column)
+            {
+                var edges = (float[])get.Invoke(player, new object[] { Note(EliteDrumPad.Kick, time) });
+                if (edges == null) return 1f; // Equally spaced frets.
+                int i = profile.LeftyFlip ? 4 - column : column;
+                int donor = profile.LeftyFlip ? 3 : 1;
+                return (edges[i + 1] - edges[i]) / (edges[donor + 1] - edges[donor]);
+            }
+            bool full = profile.FretActivityMode == EliteFretActivityMode.FullyDynamic;
+            float idleWeight = scenario == "off" ? 1f : .25f;
+            float snareRatio = (full ? 2f : preset.FretWeights[0]) / idleWeight;
+            Assert.That(RelativeWidth(2, 0), Is.EqualTo(snareRatio).Within(.0001f));
+            Assert.That(RelativeWidth(8, 0), Is.EqualTo(scenario == "off" ? .25f : 1f).Within(.0001f),
+                "A full-width kick alone leaves the hand frets idle.");
+            float single = RelativeWidth(12, 2);
+            Assert.That(single, Is.EqualTo((full ? 2f : preset.FretWeights[2]) / idleWeight).Within(.0001f));
+            float collision = RelativeWidth(20, 2);
+            if (profile.DynamicFretWidths) Assert.That(collision, Is.GreaterThan(single));
+            else Assert.That(collision, Is.EqualTo(single).Within(.0001f));
+            Assert.That(RelativeWidth(2, 0), Is.EqualTo(snareRatio).Within(.0001f),
+                "Seeking backwards restores the same layout.");
+        }
+
         private static readonly string[] RapidAlternationCases =
             { "sixteenth", "eighth", "quarter", "auto-slow", "auto-moderate", "auto-fast", "lefty", "default", "fixed-width", "separate" };
 

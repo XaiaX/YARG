@@ -240,7 +240,7 @@ namespace YARG.Tests.PlayMode
             var sliders = popup.GetComponentsInChildren<Slider>();
             Assert.That(sliders, Has.Length.EqualTo(10));
             sliders[1].value = 2f;
-            sliders[9].value = .5f;
+            sliders[9].value = .25f;
             var panel = popup.transform.Find("Fret widths panel");
             var grow = panel.Find("GrowHighway").GetComponent<Toggle>();
             var fit = panel.Find("FitGems").GetComponent<Toggle>();
@@ -262,14 +262,14 @@ namespace YARG.Tests.PlayMode
             Assert.That(draft.ScaleGemHeightAndDepth, Is.True);
             Assert.That(source.ScaleGemHeightAndDepth, Is.False);
             sliders[1].value = 2f;
-            sliders[9].value = .5f;
+            sliders[9].value = .25f;
             Call(menu, "Back");
             yield return null;
             Call(menu, "Save");
             var saved = (EliteDrumsLayoutPreset)_layoutContainerType.GetMethod("GetPresetById")
                 .Invoke(_layoutContainer, new object[] { source.Id });
             Assert.That(saved.FretWeights[1], Is.EqualTo(2f));
-            Assert.That(saved.FretWeights[9], Is.EqualTo(.5f));
+            Assert.That(saved.FretWeights[9], Is.EqualTo(.25f));
             Assert.That(saved.GrowHighway && saved.FitGemsToFret, Is.True);
             Assert.That(saved.ScaleGemHeightAndDepth, Is.True);
             Assert.That(EliteDrumsLayoutResolver.Resolve(saved).TotalWeight, Is.EqualTo(6f));
@@ -277,7 +277,7 @@ namespace YARG.Tests.PlayMode
             Call(menu, "ShiftRight");
             var shifted = (EliteDrumsLayoutPreset)menu.GetType().GetProperty("Draft").GetValue(menu);
             Assert.That(shifted.FretWeights[2], Is.EqualTo(2f));
-            Assert.That(shifted.FretWeights[0], Is.EqualTo(.5f));
+            Assert.That(shifted.FretWeights[0], Is.EqualTo(.25f));
             Call(menu, "ShiftLeft");
             Assert.That((bool)menu.GetType().GetProperty("IsDirty").GetValue(menu), Is.False);
 #else

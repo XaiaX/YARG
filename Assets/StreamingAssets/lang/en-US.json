@@ -124,6 +124,11 @@
 			"Bucket": "Bucket",
 			"Parallel": "Parallel"
 		},
+		"EliteFretActivityMode": {
+			"Off": "Off",
+			"FullyDynamic": "Fully Dynamic",
+			"HybridDynamic": "Hybrid Dynamic"
+		},
 		"EliteRapidAlternation": {
 			"None": "None",
 			"Sixteenth": "1/16",
@@ -674,6 +679,7 @@
 			"FretGradientVertical": "Vertical",
 			"FretGradientDiagonal": "Diagonal",
 			"AutomaticFretColors": "AUTOMATIC ELITE FRET COLORS",
+			"FretActivityMode": "ACTIVITY-BASED FRET WIDTHS",
 			"DynamicFretWidths": "DYNAMIC ELITE FRET WIDTHS",
 			"ExpandFretsForFlams": "EXPAND FRETS FOR FLAMS",
 			"RapidAlternationThreshold": "EXPAND FRETS FOR RAPID ALTERNATION",

@@ -70,8 +70,8 @@ namespace YARG.Menu.HighwayConfiguration
                 PositionRect(rect, new Vector2(.25f, y + .026f), new Vector2(.81f, y + .026f));
                 rect.sizeDelta = new Vector2(0f, 10f);
                 valueLabel.alignment = TextAlignmentOptions.MidlineRight;
-                slider.minValue = .5f;
-                slider.maxValue = 2f;
+                slider.minValue = EliteDrumsLayoutPreset.MIN_FRET_WEIGHT;
+                slider.maxValue = EliteDrumsLayoutPreset.MAX_FRET_WEIGHT;
                 float original = _draft.GetFretWeight(column);
                 slider.SetValueWithoutNotify(original);
                 valueLabel.text = $"{original:0.00}×";

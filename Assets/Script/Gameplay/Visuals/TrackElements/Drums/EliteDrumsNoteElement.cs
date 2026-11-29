@@ -177,8 +177,7 @@ namespace YARG.Gameplay.Visuals
                 // its strip. Highway-edge corrections belong to standalone flams.
                 center = 0f;
                 int column = player.GetVisualPosition(note);
-                int lane = player.Player.Profile.LeftyFlip ? player.LaneCount - 1 - column : column;
-                width = player.Layout.GetLaneWidth(lane, player.HighwayWidth);
+                width = player.NoteBaseWidth(column, note.Time);
                 return true;
             }
             EliteDrumsRuntimeGeometry.GetRegion(player, note, false, out center, out width);
@@ -190,7 +189,7 @@ namespace YARG.Gameplay.Visuals
             lane = 0;
             return IsHandFlamPad(note.Pad) &&
                 player.Layout.SourceToLane.TryGetValue(EliteDrumsPlayer.GetLayoutSource(note.Pad), out lane) &&
-                EliteDrumsRuntimeGeometry.UsesWeightedGemLayout(player.Layout, player.AppliesHighwayGrowth);
+                (player.UsesActivityWidths || EliteDrumsRuntimeGeometry.UsesWeightedGemLayout(player.Layout, player.AppliesHighwayGrowth));
         }
 
         private EliteDrumsRuntimeGeometry.ModelGeometry ModelForType(ThemeNoteType type, bool star)
@@ -663,7 +662,7 @@ namespace YARG.Gameplay.Visuals
                 }
                 bool dedicated = kick && !Player.UsesKickBars;
                 float depthScale = dedicated
-                    ? EliteDrumsRuntimeGeometry.GetDedicatedKickDepthScale(Player.Layout, Player.AppliesHighwayGrowth, width)
+                    ? EliteDrumsRuntimeGeometry.GetDedicatedKickDepthScale(Player.Layout, Player.AppliesHighwayGrowth || Player.UsesActivityWidths, width)
                     : 1f;
                 if (dedicated && Player.Layout.FitGemsToFret)
                 {
@@ -697,7 +696,7 @@ namespace YARG.Gameplay.Visuals
         {
             var layout = Player.Layout;
             var profile = Player.Player.Profile;
-            float width = layout.GetLaneWidth(lane, Player.HighwayWidth);
+            float width = Player.NoteBaseWidth(Player.GetVisualPosition(NoteRef), NoteRef.Time);
             float available = width;
             var partner = EliteDrumsRuntimeGeometry.GetCollisionPartner(Player, NoteRef);
             if (_hasRollSlot)

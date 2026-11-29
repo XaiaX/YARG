@@ -73,6 +73,11 @@ namespace YARG.Gameplay.Visuals
         private readonly Dictionary<EliteDrumNote, List<Strip>> _starts = new();
         private readonly Dictionary<EliteDrumNote, (float Center, float Width)> _gemSlots = new();
         private readonly List<Window>[] _windows;
+        private readonly List<Window>[] _activityWindows;
+        private readonly float[] _activeWeights;
+        private readonly float[] _activityWeightsAtSample;
+        private double _activityWeightTotal;
+        internal bool UsesActivityWidths => _activeWeights != null;
         private readonly IReadOnlyList<EliteDrumNote> _notes;
         private readonly Func<EliteDrumNote, int> _centerDotFootprint;
         private readonly SyncTrack _sync;
@@ -98,10 +103,11 @@ namespace YARG.Gameplay.Visuals
             SyncTrack sync, Func<EliteDrumNote, int> centerDotFootprint, bool dynamicWidths = true,
             bool expandFretsForFlams = false, bool usesKickBars = true, float[] restingEdges = null,
             float highwayWidth = TrackPlayer.TRACK_WIDTH, bool fitGems = false,
-            EliteRapidAlternation rapidAlternation = EliteRapidAlternation.None)
+            EliteRapidAlternation rapidAlternation = EliteRapidAlternation.None, float[] activeWeights = null)
         {
             _columns = columns;
-            _restingEdges = restingEdges;
+            _activeWeights = activeWeights;
+            _restingEdges = UsesActivityWidths ? null : restingEdges;
             _highwayWidth = highwayWidth;
             _notes = notes;
             _centerDotFootprint = centerDotFootprint;
@@ -109,6 +115,12 @@ namespace YARG.Gameplay.Visuals
             _edges = new float[columns + 1];
             _windows = new List<Window>[columns];
             var strips = source.OrderBy(strip => strip.Segment.StartTime).ToArray();
+            if (UsesActivityWidths)
+            {
+                _activityWeightsAtSample = new float[columns];
+                _activityWindows = new List<Window>[columns];
+                PlanFretActivity(strips, receptorOf, columnOf, usesKickBars);
+            }
             var shared = new List<Strip[]>();
             var reservations = new List<(int Column, EliteDrumNote First, EliteDrumNote Last)>();
             foreach (var column in strips.Where(strip => !strip.FullWidth).GroupBy(strip => strip.Column))
@@ -131,7 +143,7 @@ namespace YARG.Gameplay.Visuals
 
             var flams = new List<(EliteDrumNote Note, int Column)>();
             var pairs = new List<(EliteDrumNote Drum, EliteDrumNote Cymbal, int Column)>();
-            if (columns > 2 && (dynamicWidths || fitGems))
+            if (columns > 2 && (dynamicWidths || fitGems || UsesActivityWidths))
             {
                 foreach (var chord in notes)
                 {
@@ -165,19 +177,9 @@ namespace YARG.Gameplay.Visuals
             if (dynamicWidths && rapidAlternation != EliteRapidAlternation.None && columns > 2 && sync?.Resolution > 0)
                 ReserveRapidAlternations(reservations, receptorOf, columnOf, rapidAlternation);
 
-            HasExpansion = reservations.Count != 0;
+            HasExpansion = reservations.Count != 0 || (_activityWindows?.Any(w => w != null) ?? false);
             foreach (var reservation in reservations.OrderBy(r => r.First.Time))
-            {
-                var window = PlanWindow(reservation.First, reservation.Last);
-                var windows = _windows[reservation.Column] ??= new List<Window>();
-                if (windows.Count > 0 && window.Begin <= windows[^1].End + MERGE_GAP_QUARTERS)
-                {
-                    // A chord inside an existing roll must preserve the roll's later return.
-                    windows[^1].Release = Math.Max(windows[^1].Release, window.Release);
-                    windows[^1].End = Math.Max(windows[^1].End, window.End);
-                }
-                else windows.Add(window);
-            }
+                AddWindow(_windows, reservation.Column, reservation.First, reservation.Last);
 
             List<double> transitionTimes = null;
             foreach (var strip in strips)
@@ -299,6 +301,52 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
+        private void PlanFretActivity(Strip[] strips, Func<EliteDrumNote, int> receptorOf,
+            Func<int, int> columnOf, bool usesKickBars)
+        {
+            // Both inputs are in chart order. Insert each roll at its opener so its
+            // entire playable interval stays active, even across gaps between members.
+            int nextStrip = 0;
+            foreach (var chord in _notes)
+            {
+                while (nextStrip < strips.Length && strips[nextStrip].Segment.StartTime <= chord.Time)
+                {
+                    var strip = strips[nextStrip++];
+                    if (!strip.FullWidth && ChangesWeight(strip.Column))
+                        AddWindow(_activityWindows, strip.Column, strip.Segment.Members[0], strip.Segment.Members[^1]);
+                }
+                if (chord.IsBigRockEnding) continue;
+                int seen = 0;
+                foreach (var head in chord.AllNotes)
+                {
+                    if (head.IsInvisibleTerminator || head.Pad == (int)EliteDrumNote.EliteDrumPad.Wildcard ||
+                        (usesKickBars && EliteDrumsPlayer.IsFootPad(head.Pad))) continue;
+                    int column = columnOf(receptorOf(head));
+                    if ((seen & (1 << column)) == 0 && ChangesWeight(column))
+                        AddWindow(_activityWindows, column, chord, chord);
+                    seen |= 1 << column;
+                }
+            }
+
+            bool ChangesWeight(int column) => _activeWeights[column] > EliteDrumsLayoutPreset.MIN_FRET_WEIGHT;
+        }
+
+        private void AddWindow(List<Window>[] byColumn, int column, EliteDrumNote first, EliteDrumNote last)
+        {
+            var window = PlanWindow(first, last);
+            var windows = byColumn[column] ??= new List<Window>();
+            if (windows.Count > 0 && window.Begin <= windows[^1].End + MERGE_GAP_QUARTERS)
+            {
+                var previous = windows[^1];
+                previous.Release = Math.Max(previous.Release, window.Release);
+                previous.End = Math.Max(previous.End, window.End);
+            }
+            else windows.Add(window);
+        }
+
+        private IEnumerable<List<Window>> AllWindows() =>
+            _activityWindows == null ? _windows : _windows.Concat(_activityWindows);
+
         private Window PlanWindow(EliteDrumNote first, EliteDrumNote last)
         {
             const int QUARTERS_PER_HALF_NOTE = 2;
@@ -387,7 +435,7 @@ namespace YARG.Gameplay.Visuals
             if (!HasExpansion) return Array.Empty<BoundaryDotRow>();
 
             var quarters = new SortedSet<double>();
-            foreach (var windows in _windows)
+            foreach (var windows in AllWindows())
             {
                 if (windows == null) continue;
                 foreach (var window in windows)
@@ -417,19 +465,22 @@ namespace YARG.Gameplay.Visuals
                 for (int column = 0; column < _columns; column++)
                 {
                     var window = FindWindow(_windows[column], quarter, QUARTER_TOLERANCE);
-                    if (window == null)
+                    var activity = _activityWindows == null ? null :
+                        FindWindow(_activityWindows[column], quarter, QUARTER_TOLERANCE);
+                    if (window == null && activity == null)
                     {
                         if (alwaysShow && markExpandingFrets && (occupied & (1 << column)) == 0)
                             dots.Add(GetCenterDot(column, edges, useSmallSize: true));
                         continue;
                     }
-                    float progress = (float)LinearExpansion(window, quarter);
+                    float split = (float)LinearExpansion(window, quarter);
+                    float progress = Math.Max(split, (float)LinearExpansion(activity, quarter));
                     rowProgress = Math.Max(rowProgress, progress);
                     if (!markExpandingFrets || (occupied & (1 << column)) != 0) continue;
 
-                    var cues = window.Cymbals;
+                    var cues = window?.Cymbals;
                     var cue = cues == null ? null : cues[Math.Min(FirstOnset(cues, time), cues.Count - 1)];
-                    dots.Add(GetCenterDot(column, edges, progress, cue));
+                    dots.Add(GetCenterDot(column, edges, progress, split, cue));
                 }
                 if (!markExpandingFrets)
                 {
@@ -478,10 +529,10 @@ namespace YARG.Gameplay.Visuals
             return heads.OrderBy(head => head.Key).Select(head => (head.Key, head.Value)).ToArray();
         }
 
-        private BoundaryDot GetCenterDot(int column, float[] edges, float expansion = 0f, EliteDrumNote cue = null, bool useSmallSize = false) =>
+        private BoundaryDot GetCenterDot(int column, float[] edges, float expansion = 0f, float split = 0f, EliteDrumNote cue = null, bool useSmallSize = false) =>
             new((GetBoundaryDotX(column, edges) + GetBoundaryDotX(column + 1, edges)) * .5f, column, expansion,
                 (GetBoundaryDotX(column + 1, edges) - GetBoundaryDotX(column, edges)) *
-                    .25f * expansion * expansion * (3f - 2f * expansion), cue, useSmallSize);
+                    .25f * split * split * (3f - 2f * split), cue, useSmallSize);
 
         private float GetBoundaryDotX(int seam, float[] edges) =>
             ((edges?[seam] ?? RestingEdge(seam)) - .5f) * _highwayWidth;
@@ -493,7 +544,7 @@ namespace YARG.Gameplay.Visuals
         private List<double> GetTransitionTimes()
         {
             var times = new SortedSet<double>();
-            foreach (var windows in _windows)
+            foreach (var windows in AllWindows())
                 if (windows != null)
                     foreach (var window in windows)
                     {
@@ -580,26 +631,43 @@ namespace YARG.Gameplay.Visuals
         // The returned buffer is borrowed until the next sample.
         internal float[] Sample(double time)
         {
-            if (!HasExpansion) return _restingEdges;
+            if (!HasExpansion && !UsesActivityWidths) return _restingEdges;
             if (time != _sampleTime)
             {
                 _sampleTime = time;
                 double quarter = QuarterAt(time), total = 0;
                 double extra = 2 * EliteDrumsRuntimeGeometry.GetPairWidthFactor(_columns) - 1;
-                _deformed = false;
+                _deformed = UsesActivityWidths;
+                _activityWeightTotal = 0;
                 for (int i = 0; i < _columns; i++)
                 {
                     double amount = Weight(_windows[i], quarter);
                     _deformed |= amount > 0;
                     double width = 1 + extra * amount;
                     double demand = width * (_columns - 1) / (_columns - width);
-                    total += demand * (RestingEdge(i + 1) - RestingEdge(i));
+                    double baseWeight;
+                    if (UsesActivityWidths)
+                    {
+                        const float idleWeight = EliteDrumsLayoutPreset.MIN_FRET_WEIGHT;
+                        baseWeight = idleWeight + (_activeWeights[i] - idleWeight) * Weight(_activityWindows[i], quarter);
+                        _activityWeightsAtSample[i] = (float)baseWeight;
+                        _activityWeightTotal += baseWeight;
+                    }
+                    else baseWeight = RestingEdge(i + 1) - RestingEdge(i);
+                    total += demand * baseWeight;
                     _edges[i + 1] = (float)total;
                 }
                 if (_deformed)
                     for (int i = 1; i <= _columns; i++) _edges[i] /= (float)total;
             }
             return _deformed ? _edges : _restingEdges;
+        }
+
+        // Natural note width before collisions borrow space from neighboring frets.
+        internal float ActivityWidth(int column, double time)
+        {
+            Sample(time);
+            return (float)(_activityWeightsAtSample[column] / _activityWeightTotal) * _highwayWidth;
         }
 
         internal (float Center, float Width) StripAt(Strip strip, double time)

@@ -489,6 +489,9 @@ namespace YARG.Menu.ProfileList
                     n => _profile.MarkExpandingFrets = n == 0);
                 ToggleRow(nameof(YargProfile.DynamicMarkerSize), _profile.DynamicMarkerSize, on => _profile.DynamicMarkerSize = on);
                 ToggleRow(nameof(YargProfile.DynamicFretWidths), _profile.DynamicFretWidths, on => _profile.DynamicFretWidths = on);
+                ChoiceRow(nameof(YargProfile.FretActivityMode), (EliteFretActivityMode[])Enum.GetValues(typeof(EliteFretActivityMode)),
+                    _profile.FretActivityMode, mode => Localize.Key("Enum.EliteFretActivityMode", mode),
+                    mode => _profile.FretActivityMode = mode);
                 ToggleRow(nameof(YargProfile.ExpandFretsForFlams), _profile.ExpandFretsForFlams, on => _profile.ExpandFretsForFlams = on);
                 ChoiceRow(nameof(YargProfile.RapidAlternationThreshold), (EliteRapidAlternation[])Enum.GetValues(typeof(EliteRapidAlternation)),
                     _profile.RapidAlternationThreshold, mode => Localize.Key("Enum.EliteRapidAlternation", mode),

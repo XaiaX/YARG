@@ -530,10 +530,19 @@ namespace YARG.Tests.PlayMode
                 var options = (IEnumerable) dropdown.GetType().GetProperty("options").GetValue(dropdown);
                 Assert.That(options.Cast<object>().Select(o => o.GetType().GetProperty("text").GetValue(o)),
                     Is.EqualTo(new[] { "None", "1/16", "1/8", "1/4", "Auto" }));
+                var activityRow = content.transform.Find(nameof(YargProfile.FretActivityMode));
+                var activity = activityRow.GetComponentsInChildren<Component>(true).First(c => c.GetType().Name == "TMP_Dropdown");
+                var activityOptions = (IEnumerable)activity.GetType().GetProperty("options").GetValue(activity);
+                Assert.That(activityOptions.Cast<object>().Select(o => o.GetType().GetProperty("text").GetValue(o)),
+                    Is.EqualTo(new[] { "Off", "Fully Dynamic", "Hybrid Dynamic" }));
+                InvokeValueChanged(activity, 2);
+                Assert.That(elite.FretActivityMode, Is.EqualTo(EliteFretActivityMode.HybridDynamic));
                 InvokeValueChanged(dropdown, 4);
                 Assert.That(elite.RapidAlternationThreshold, Is.EqualTo(EliteRapidAlternation.Auto));
                 Select(ProfileRow(GetProfileMenu(), guitar));
                 Assert.That(row.gameObject.activeSelf, Is.False);
+                Assert.That(activityRow.gameObject.activeSelf, Is.False);
+                Assert.That(guitar.FretActivityMode, Is.EqualTo(EliteFretActivityMode.Off));
                 Assert.That(guitar.RapidAlternationThreshold, Is.EqualTo(EliteRapidAlternation.None));
             }
             finally

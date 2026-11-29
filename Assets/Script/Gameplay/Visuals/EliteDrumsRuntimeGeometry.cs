@@ -728,7 +728,7 @@ namespace YARG.Gameplay.Visuals
             int position = player.GetVisualPosition(note);
             bool lefty = player.Player.Profile.LeftyFlip;
             int laneIndex = lefty ? layout.Lanes.Count - 1 - position : position;
-            width = layout.GetLaneWidth(laneIndex, player.HighwayWidth);
+            width = player.NoteBaseWidth(position, note.Time);
             center = layout.GetLaneX(laneIndex, player.HighwayWidth, lefty);
             bool cymbal = EliteDrumsPlayer.IsCymbal(note.Pad);
             bool shared = layout.Lanes[laneIndex].Kind == EliteDrumsLayoutSlotKind.Ordinary
@@ -736,6 +736,12 @@ namespace YARG.Gameplay.Visuals
             bool paired = shared && GetCollisionPartner(player, note) != null;
             if (player.TryGetArrivalColumn(note, out float arrivalCenter, out float arrivalWidth))
             {
+                if (player.UsesActivityWidths && EliteDrumsPlayer.IsFootPad(note.Pad))
+                {
+                    center = arrivalCenter;
+                    width = Mathf.Min(width, arrivalWidth);
+                    return;
+                }
                 // An unreserved hand follows its side as the fret widens.
                 float shift = shared && !paired && !layout.FitGemsToFret ? Mathf.Max(0f, arrivalWidth - width) * .5f : 0f;
                 float roadLimit = (player.HighwayWidth - width) * .5f;

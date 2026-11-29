@@ -297,7 +297,7 @@ namespace YARG.Gameplay.Player
             _fretArray.Initialize(_ordering, LaneCount, kickPrefab,
                 new ColorProfile.EliteDrumsFretColorAdapter(colors, slotEffects), Player.ThemePreset,
                 VisualStyle.FiveLaneDrums);
-            _fretArray.SetColumnEdges(Layout.GetRestingEdges(Player.Profile.LeftyFlip));
+            _fretArray.SetColumnEdges(UsesActivityWidths ? _rollLayout.Sample(0) : Layout.GetRestingEdges(Player.Profile.LeftyFlip));
             if (Player.Profile.AutomaticFretColors)
                 _fretArray.ApplyAutomaticColors(Layout, colors, Player.Profile.LeftyFlip, _cymbalLayout, Player.Profile.FretGradient);
             _kickFretFlash.Initialize(colors.GetParticleColor((int) ColorProfile.EliteDrumsFret.Kick).ToUnityColor());
@@ -546,11 +546,21 @@ namespace YARG.Gameplay.Player
             var cadence = Player.Profile.OpenHatPulseCadence;
             _openHatPulsePlan = cadence == DrumOpenHatPulseCadence.Auto && SyncTrack != null
                 ? OpenHatPulsePlan.FromChart(NoteTrack.Notes, SyncTrack) : OpenHatPulsePlan.Preview;
+            var mode = Player.Profile.FretActivityMode;
+            float[] activeWeights = null;
+            if (mode == EliteFretActivityMode.FullyDynamic || (mode == EliteFretActivityMode.HybridDynamic &&
+                Layout.TotalWeight > LaneCount * EliteDrumsLayoutPreset.MIN_FRET_WEIGHT))
+            {
+                activeWeights = new float[LaneCount];
+                for (int column = 0; column < LaneCount; column++)
+                    activeWeights[column] = mode == EliteFretActivityMode.FullyDynamic
+                        ? EliteDrumsLayoutPreset.MAX_FRET_WEIGHT : Layout.GetLaneWeight(ApplyLefty(column));
+            }
             _rollLayout = new EliteDrumsRollLayout(GetRollStrips(), NoteTrack.Notes, LaneCount, Player.Profile.LeftyFlip,
                 GetReceptorKey, note => EliteDrumsRuntimeGeometry.GetCollisionPartner(this, note), GetVisualPosition,
                 SyncTrack, GetCenterDotFootprint, Player.Profile.DynamicFretWidths, Player.Profile.ExpandFretsForFlams, UsesKickBars,
                 Layout.GetRestingEdges(Player.Profile.LeftyFlip), HighwayWidth, Layout.FitGemsToFret,
-                Player.Profile.RapidAlternationThreshold);
+                Player.Profile.RapidAlternationThreshold, activeWeights);
             _fretBoundaryDotSpacing = 0;
             UpdateFretBoundaryDotRows();
         }
@@ -676,7 +686,7 @@ namespace YARG.Gameplay.Player
                 _rollLayout?.HasExpansion == true && TryGetArrivalColumn(note, out center, out width))
             {
                 int column = GetVisualPosition(note);
-                float resting = RestingWidth(column);
+                float resting = NoteBaseWidth(column, note.Time);
                 // Authored roll members follow their strip, and flams have their own placement.
                 bool freeHand = !note.IsHandFlam && !(EngineParams.EnableLanes && note.IsLane);
                 float split = freeHand ? _rollLayout.HandPairProgress(column, note.Time) : 0f;
@@ -753,6 +763,10 @@ namespace YARG.Gameplay.Player
         // The lane mesh is one unit wide. Fit its outer borders inside the real
         // compacted column width, leaving a small gap between neighboring strips.
         private static float GetLaneScale(float width) => width * LANE_WIDTH_FRACTION;
+
+        internal bool UsesActivityWidths => _rollLayout?.UsesActivityWidths == true;
+        internal float NoteBaseWidth(int column, double time) =>
+            UsesActivityWidths ? _rollLayout.ActivityWidth(column, time) : RestingWidth(column);
 
         private float RestingWidth(int column) => Layout.GetLaneWidth(ApplyLefty(column), HighwayWidth);
         private float RestingCenter(int column) => Layout.GetLaneX(ApplyLefty(column), HighwayWidth, Player.Profile.LeftyFlip);
