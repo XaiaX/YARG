@@ -118,7 +118,7 @@ namespace YARG.Gameplay.Visuals
                     bool hasRollSlot = GetFittingRegion(player, note, out float center, out float width,
                         out _, out _);
                     var profile = player.Player.Profile;
-                    if (TryGetProportionalLane(player, note, out int lane))
+                    if (TryGetWeightedHandLane(player, note, out int lane))
                     {
                         if (player.Layout.FitGemsToFret) GetFitReferenceWidth(player, lane);
                         width = EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH;
@@ -185,12 +185,12 @@ namespace YARG.Gameplay.Visuals
             return false;
         }
 
-        private static bool TryGetProportionalLane(EliteDrumsPlayer player, EliteDrumNote note, out int lane)
+        private static bool TryGetWeightedHandLane(EliteDrumsPlayer player, EliteDrumNote note, out int lane)
         {
             lane = 0;
             return IsHandFlamPad(note.Pad) &&
                 player.Layout.SourceToLane.TryGetValue(EliteDrumsPlayer.GetLayoutSource(note.Pad), out lane) &&
-                EliteDrumsRuntimeGeometry.UseProportionalGems(player.Layout, player.AppliesHighwayGrowth);
+                EliteDrumsRuntimeGeometry.UsesWeightedGemLayout(player.Layout, player.AppliesHighwayGrowth);
         }
 
         private EliteDrumsRuntimeGeometry.ModelGeometry ModelForType(ThemeNoteType type, bool star)
@@ -634,8 +634,8 @@ namespace YARG.Gameplay.Visuals
             int group = kick ? GetKickGroup(NoteRef, !Player.UsesKickBars) : splitFlam ? GetSplitGroup() :
                 SelectModelGroup(NoteRef, profile);
             NoteGroup = groups[group];
-            bool proportional = TryGetProportionalLane(Player, NoteRef, out int lane);
-            if (proportional)
+            bool weighted = TryGetWeightedHandLane(Player, NoteRef, out int lane);
+            if (weighted)
             {
                 PlaceWeightedHandGem(group, splitFlam, lane, center, slotCenter, slotWidth);
                 // Both SP variants already share this placement and independent collision clearance.
@@ -662,14 +662,14 @@ namespace YARG.Gameplay.Visuals
                         StarPowerNoteGroups[group].ConfigureKickLanes(laneCount, boundaries);
                 }
                 bool dedicated = kick && !Player.UsesKickBars;
-                float depthScale = dedicated && EliteDrumsRuntimeGeometry.UseProportionalGems(Player.Layout, Player.AppliesHighwayGrowth)
-                    ? width / EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH : 1f;
+                float depthScale = dedicated
+                    ? EliteDrumsRuntimeGeometry.GetDedicatedKickDepthScale(Player.Layout, Player.AppliesHighwayGrowth, width)
+                    : 1f;
                 if (dedicated && Player.Layout.FitGemsToFret)
                 {
                     if (Player.TryGetArrivalColumn(NoteRef, out _, out float arrivalWidth))
                         width = Mathf.Min(width, arrivalWidth);
                     width *= EliteDrumsRuntimeGeometry.FIT_FRACTION;
-                    depthScale *= EliteDrumsRuntimeGeometry.FIT_FRACTION;
                 }
                 transform.localScale = Vector3.Scale(transform.localScale, new Vector3(1f, depthScale, depthScale));
                 FitFootWidth(group, width, center);
@@ -680,7 +680,7 @@ namespace YARG.Gameplay.Visuals
             }
             else
                 FitGemWidth(group, width, center);
-            if (_hasRollSlot && !proportional)
+            if (_hasRollSlot && !weighted)
                 PlaceInRollSlot(group, splitFlam, width, slotCenter, slotWidth);
             if (!splitFlam)
             {
@@ -719,7 +719,7 @@ namespace YARG.Gameplay.Visuals
                 }
             }
 
-            // Measure at the single authored pitch before scaling the complete silhouette uniformly.
+            // Measure at the authored pitch so both scaling modes share the same footprint.
             const float pitch = EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH;
             transform.localPosition = Vector3.zero;
             if (split) InitializeSplitFlam(group, 0f, pitch);
@@ -735,7 +735,12 @@ namespace YARG.Gameplay.Visuals
                 else Include(v, group);
             }
             float partnerWidth = 0f;
-            if (partner != null)
+            if (_hasRollSlot && profile.DynamicFretWidths && !NoteRef.IsHandFlam && partner?.IsHandFlam != true)
+            {
+                // Use the same five-fret reference for ordinary slotted heads with or without a partner.
+                partnerWidth = pitch;
+            }
+            else if (partner != null)
             {
                 bool splitPartner = UsesSplitFlam(partner, profile);
                 int otherGroup = splitPartner ? GetSplitGroup(partner, profile.UseCymbalModels) : SelectModelGroup(partner, profile);
@@ -758,8 +763,8 @@ namespace YARG.Gameplay.Visuals
                 float outside = (Player.HighwayWidth - width) * .5f;
                 if (outside > 0f) center *= (Player.HighwayWidth * .5f - half) / outside;
             }
-            EliteDrumsRuntimeGeometry.PlaceProportional(transform, width, reference, available, center,
-                min, max, partnerWidth, layout.FitGemsToFret, confined);
+            EliteDrumsRuntimeGeometry.PlaceWeightedGem(transform, layout, width, reference, available, center,
+                min, max, partnerWidth, confined);
 
             void Include(int kind, int index) =>
                 Geometry(kind, index).EncapsulatePlacedX(GeometryGroups(kind)[index].transform, ref min, ref max);

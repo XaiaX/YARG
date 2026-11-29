@@ -303,19 +303,27 @@ namespace YARG.Tests.EditMode
             }
 
             Show(profile, GameMode.EliteDrums);
+            Assert.That(content.Find(nameof(profile.ColoredFretDots))?.gameObject.activeSelf ?? false, Is.False);
             var small = content.Find(nameof(profile.SmallFretDotPercent));
             var large = content.Find(nameof(profile.FretDotSizePercent));
             Assert.That(small.GetSiblingIndex(), Is.EqualTo(large.GetSiblingIndex() + 1));
-            var sizing = content.Find(nameof(profile.MarkCollisionFrets)).GetComponentInChildren(Production("TMPro.TMP_Dropdown"));
-            sizing.GetType().GetProperty("value").SetValue(sizing, 1);
-            Assert.That(profile.MarkCollisionFrets, Is.False);
-            Assert.That(other.MarkCollisionFrets, Is.True);
+            var placement = content.Find(nameof(profile.MarkExpandingFrets)).GetComponentInChildren(Production("TMPro.TMP_Dropdown"));
+            var dynamicSize = content.Find(nameof(profile.DynamicMarkerSize)).GetComponentInChildren<Toggle>();
+            placement.GetType().GetProperty("value").SetValue(placement, 1);
+            Assert.That(profile.MarkExpandingFrets, Is.False);
+            Assert.That(other.MarkExpandingFrets, Is.True);
+            Assert.That(profile.DynamicMarkerSize, Is.False);
+            dynamicSize.isOn = true;
+            Assert.That(profile.DynamicMarkerSize, Is.True);
+            Assert.That(other.DynamicMarkerSize, Is.False);
+            Assert.That(profile.MarkExpandingFrets, Is.False);
             var widths = content.Find(nameof(profile.DynamicFretWidths));
             widths.GetComponentInChildren<Toggle>().isOn = false;
             Assert.That(profile.DynamicFretWidths, Is.False);
             Assert.That(other.DynamicFretWidths, Is.True);
             Show(other, GameMode.FiveFretGuitar);
             Assert.That(widths.gameObject.activeSelf, Is.False);
+            Assert.That(content.Find(nameof(profile.ColoredFretDots)).gameObject.activeSelf, Is.True);
             var always = content.Find(nameof(profile.AlwaysShowFretDots));
             always.GetComponentInChildren<Toggle>().isOn = true;
             Assert.That(other.AlwaysShowFretDots, Is.True);

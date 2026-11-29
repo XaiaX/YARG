@@ -538,7 +538,7 @@ namespace YARG.Gameplay.Visuals
         internal const float AUTHORED_FRET_WIDTH = TrackPlayer.TRACK_WIDTH / 5f;
         internal const float FIT_FRACTION = .9f;
 
-        internal static bool UseProportionalGems(EliteDrumsResolvedLayout layout, bool absoluteFretWidths) =>
+        internal static bool UsesWeightedGemLayout(EliteDrumsResolvedLayout layout, bool absoluteFretWidths) =>
             layout.FitGemsToFret || layout.HasUnequalFretWidths || absoluteFretWidths;
 
         // Each reference is measured once per theme/layout. Include both SP models, all dynamics
@@ -605,11 +605,12 @@ namespace YARG.Gameplay.Visuals
             placement.Right.Encapsulate(model, ref min, ref max);
         }
 
-        // Gem geometry is authored at one five-fret pitch. Scale the *entire* glyph including
-        // any split companion, preserving cymbal slope, flam angle, height, and depth.
-        internal static void PlaceProportional(Transform element, float restWidth, float referenceWidth,
-            float availableWidth, float center, float min, float max, float partnerWidth, bool fit, bool confined)
+        // Scale the complete glyph, including split flam companions, about its measured center.
+        internal static void PlaceWeightedGem(Transform element, EliteDrumsResolvedLayout layout,
+            float restWidth, float referenceWidth, float availableWidth, float center,
+            float min, float max, float partnerWidth, bool confined)
         {
+            bool fit = layout.FitGemsToFret;
             float scale = fit ? FIT_FRACTION * restWidth / referenceWidth : restWidth / AUTHORED_FRET_WIDTH;
             if (confined || fit)
             {
@@ -617,9 +618,18 @@ namespace YARG.Gameplay.Visuals
                 if (widest > 0f)
                     scale = Mathf.Min(scale, availableWidth * (fit ? FIT_FRACTION : 1f) / widest);
             }
-            element.localScale *= scale;
+            float depthScale = layout.ScaleGemHeightAndDepth ? scale : 1f;
+            element.localScale = Vector3.Scale(element.localScale, new Vector3(scale, depthScale, depthScale));
             element.localPosition = new Vector3(center - (min + max) * .5f * scale,
                 element.localPosition.y, element.localPosition.z);
+        }
+
+        internal static float GetDedicatedKickDepthScale(EliteDrumsResolvedLayout layout, bool absoluteFretWidths,
+            float restWidth)
+        {
+            if (!layout.ScaleGemHeightAndDepth || !UsesWeightedGemLayout(layout, absoluteFretWidths)) return 1f;
+            float scale = restWidth / AUTHORED_FRET_WIDTH;
+            return layout.FitGemsToFret ? scale * FIT_FRACTION : scale;
         }
 
         internal static EliteDrumNote GetCollisionPartner(EliteDrumsPlayer player, EliteDrumNote note)
@@ -726,8 +736,7 @@ namespace YARG.Gameplay.Visuals
             bool paired = shared && GetCollisionPartner(player, note) != null;
             if (player.TryGetArrivalColumn(note, out float arrivalCenter, out float arrivalWidth))
             {
-                // Only actual collisions use smaller heads. Across the transition
-                // a lone hand keeps its normal footprint against its own side.
+                // An unreserved hand follows its side as the fret widens.
                 float shift = shared && !paired && !layout.FitGemsToFret ? Mathf.Max(0f, arrivalWidth - width) * .5f : 0f;
                 float roadLimit = (player.HighwayWidth - width) * .5f;
                 center = layout.FitGemsToFret ? arrivalCenter : Mathf.Clamp(arrivalCenter + (cymbal != lefty ? shift : -shift), -roadLimit, roadLimit);

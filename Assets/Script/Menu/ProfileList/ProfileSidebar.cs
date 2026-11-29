@@ -481,20 +481,22 @@ namespace YARG.Menu.ProfileList
             bool elite = _profile.GameMode == GameMode.EliteDrums;
             if (!elite && _profile.GameMode is not (GameMode.FiveFretGuitar or GameMode.ProKeys)) return;
             ToggleRow(nameof(YargProfile.AlwaysShowFretDots), _profile.AlwaysShowFretDots == true, on => _profile.AlwaysShowFretDots = on);
-            ToggleRow(nameof(YargProfile.ColoredFretDots), _profile.ColoredFretDots == true, on => _profile.ColoredFretDots = on);
+            if (!elite) ToggleRow(nameof(YargProfile.ColoredFretDots), _profile.ColoredFretDots == true, on => _profile.ColoredFretDots = on);
             if (elite)
             {
-                ChoiceRow(nameof(YargProfile.MarkCollisionFrets), new[] { 0, 1 }, _profile.MarkCollisionFrets ? 0 : 1,
-                    n => Localize.Key(n == 0 ? "Menu.ProfileList.MarkCollisionLanes" : "Menu.ProfileList.GrowDots"),
-                    n => _profile.MarkCollisionFrets = n == 0);
+                ChoiceRow(nameof(YargProfile.MarkExpandingFrets), new[] { 0, 1 }, _profile.MarkExpandingFrets != false ? 0 : 1,
+                    n => Localize.Key(n == 0 ? "Menu.ProfileList.ExpandingFretCenters" : "Menu.ProfileList.AllFretBoundaries"),
+                    n => _profile.MarkExpandingFrets = n == 0);
+                ToggleRow(nameof(YargProfile.DynamicMarkerSize), _profile.DynamicMarkerSize, on => _profile.DynamicMarkerSize = on);
                 ToggleRow(nameof(YargProfile.DynamicFretWidths), _profile.DynamicFretWidths, on => _profile.DynamicFretWidths = on);
                 ToggleRow(nameof(YargProfile.ExpandFretsForFlams), _profile.ExpandFretsForFlams, on => _profile.ExpandFretsForFlams = on);
+                ChoiceRow(nameof(YargProfile.RapidAlternationThreshold), (EliteRapidAlternation[])Enum.GetValues(typeof(EliteRapidAlternation)),
+                    _profile.RapidAlternationThreshold, mode => Localize.Key("Enum.EliteRapidAlternation", mode),
+                    mode => _profile.RapidAlternationThreshold = mode);
                 ToggleRow(nameof(YargProfile.AutomaticFretColors), _profile.AutomaticFretColors, on => _profile.AutomaticFretColors = on);
                 ChoiceRow(nameof(YargProfile.FretGradient), new[] { 0, 1, 2 }, (int)_profile.FretGradient,
                     n => Localize.Key("Menu.ProfileList.FretGradient" + (EliteFretGradient)n),
                     n => _profile.FretGradient = (EliteFretGradient)n);
-                ToggleRow(nameof(YargProfile.ColoredHeldFretDots), _profile.ColoredHeldFretDots == true,
-                    on => _profile.ColoredHeldFretDots = on);
             }
             ChoiceRow(nameof(YargProfile.FretDotSubdivision), new[] { 8, 16, 32, 64, 128 }, _profile.FretDotSubdivision ?? 32,
                 n => $"1/{n}", n => _profile.FretDotSubdivision = n);
@@ -515,8 +517,12 @@ namespace YARG.Menu.ProfileList
                 ChoiceRow(nameof(YargProfile.SmallFretDotPercent), sizes, small,
                     n => n == 0 ? Localize.Key("Menu.ProfileList.SmallDotNone") : $"{n / 4f:0.##}%", n => _profile.SmallFretDotPercent = n / 4f);
                 var smallRow = _sidebarContent.transform.Find(nameof(YargProfile.SmallFretDotPercent));
+                var placement = _sidebarContent.transform.Find(nameof(YargProfile.MarkExpandingFrets));
+                var dynamicSize = _sidebarContent.transform.Find(nameof(YargProfile.DynamicMarkerSize));
+                placement.SetAsLastSibling();
+                dynamicSize.SetAsLastSibling();
+                large.SetAsLastSibling();
                 smallRow.SetAsLastSibling();
-                smallRow.SetSiblingIndex(large.GetSiblingIndex() + 1);
             }
 
             Transform CreateRow(string key, string template)
@@ -541,7 +547,7 @@ namespace YARG.Menu.ProfileList
                 toggle.SetIsOnWithoutNotify(value);
             }
 
-            void ChoiceRow(string key, int[] choices, int value, Func<int,string> label, Action<int> save)
+            void ChoiceRow<T>(string key, T[] choices, T value, Func<T, string> label, Action<T> save)
             {
                 var row = _sidebarContent.transform.Find(key);
                 TMP_Dropdown dropdown;

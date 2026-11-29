@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using YARG.Core.Chart;
+using YARG.Core.Game;
 using YARG.Gameplay.Player;
 
 namespace YARG.Gameplay.Visuals
@@ -48,9 +49,9 @@ namespace YARG.Gameplay.Visuals
             internal readonly EliteDrumNote CymbalCue;
             internal readonly float SplitOffset;
             internal readonly float Expansion;
-            internal readonly bool CollisionFret;
-            internal BoundaryDot(float x, int colorColumn = -1, float expansion = 0f, bool collisionFret = false, float splitOffset = 0f, EliteDrumNote cymbalCue = null) =>
-                (X, ColorColumn, Expansion, CollisionFret, SplitOffset, CymbalCue) = (x, colorColumn, expansion, collisionFret, splitOffset, cymbalCue);
+            internal readonly bool UseSmallSize;
+            internal BoundaryDot(float x, int colorColumn = -1, float expansion = 0f, float splitOffset = 0f, EliteDrumNote cymbalCue = null, bool useSmallSize = false) =>
+                (X, ColorColumn, Expansion, SplitOffset, CymbalCue, UseSmallSize) = (x, colorColumn, expansion, splitOffset, cymbalCue, useSmallSize);
         }
 
         internal readonly struct BoundaryDotRow
@@ -65,6 +66,7 @@ namespace YARG.Gameplay.Visuals
         private sealed class Window
         {
             internal List<EliteDrumNote> Cymbals;
+            internal bool HasHandPair;
             internal double Begin, Full, Release, End; // quarter-note coordinates
         }
 
@@ -80,6 +82,7 @@ namespace YARG.Gameplay.Visuals
         private readonly float _highwayWidth = TrackPlayer.TRACK_WIDTH;
         private double _sampleTime = double.NaN;
         private bool _deformed;
+        private bool _dotCymbalsPrepared;
         private (double Time, int Columns)[] _noteHeads;
         internal bool HasExpansion { get; }
 
@@ -94,7 +97,8 @@ namespace YARG.Gameplay.Visuals
             Func<EliteDrumNote, EliteDrumNote> collisionPartner, Func<int, int> columnOf,
             SyncTrack sync, Func<EliteDrumNote, int> centerDotFootprint, bool dynamicWidths = true,
             bool expandFretsForFlams = false, bool usesKickBars = true, float[] restingEdges = null,
-            float highwayWidth = TrackPlayer.TRACK_WIDTH, bool fitGems = false)
+            float highwayWidth = TrackPlayer.TRACK_WIDTH, bool fitGems = false,
+            EliteRapidAlternation rapidAlternation = EliteRapidAlternation.None)
         {
             _columns = columns;
             _restingEdges = restingEdges;
@@ -158,6 +162,9 @@ namespace YARG.Gameplay.Visuals
                 }
             }
 
+            if (dynamicWidths && rapidAlternation != EliteRapidAlternation.None && columns > 2 && sync?.Resolution > 0)
+                ReserveRapidAlternations(reservations, receptorOf, columnOf, rapidAlternation);
+
             HasExpansion = reservations.Count != 0;
             foreach (var reservation in reservations.OrderBy(r => r.First.Time))
             {
@@ -196,7 +203,10 @@ namespace YARG.Gameplay.Visuals
 
             foreach (var (drum, cymbal, column) in pairs)
             {
-                Sample(drum.ParentOrSelf.Time);
+                var time = drum.ParentOrSelf.Time;
+                var window = FindWindow(_windows[column], QuarterAt(time));
+                if (window != null) window.HasHandPair = true;
+                Sample(time);
                 _gemSlots.TryAdd(drum, Slot(column, lefty ? 1 : 0, 2));
                 _gemSlots.TryAdd(cymbal, Slot(column, lefty ? 0 : 1, 2));
             }
@@ -237,6 +247,58 @@ namespace YARG.Gameplay.Visuals
             _noteHeads = heads;
         }
 
+        private void ReserveRapidAlternations(List<(int Column, EliteDrumNote First, EliteDrumNote Last)> reservations,
+            Func<EliteDrumNote, int> receptorOf, Func<int, int> columnOf, EliteRapidAlternation threshold)
+        {
+            int perQuarter = threshold switch
+            {
+                EliteRapidAlternation.Sixteenth => 4,
+                EliteRapidAlternation.Eighth => 2,
+                _ => 1
+            };
+            // For Auto, collect the widest eligible pairs first so only relevant tempos vote.
+            var candidates = threshold == EliteRapidAlternation.Auto
+                ? new List<(int Column, EliteDrumNote First, EliteDrumNote Last)>() : reservations;
+            var previous = new (EliteDrumNote Chord, bool Drum, bool Cymbal)[_columns];
+            foreach (var chord in _notes)
+            {
+                if (chord.IsBigRockEnding) continue;
+                int drumColumns = 0, cymbalColumns = 0;
+                foreach (var head in chord.AllNotes)
+                {
+                    if (head.IsInvisibleTerminator || !EliteDrumsNoteElement.IsHandFlamPad(head.Pad)) continue;
+                    int mask = 1 << columnOf(receptorOf(head));
+                    if (EliteDrumsPlayer.IsCymbal(head.Pad)) cymbalColumns |= mask;
+                    else drumColumns |= mask;
+                }
+
+                // Read the whole onset together so chart ordering inside a chord cannot select a side.
+                for (int column = 0; column < _columns; column++)
+                {
+                    int mask = 1 << column;
+                    bool drum = (drumColumns & mask) != 0, cymbal = (cymbalColumns & mask) != 0;
+                    if (!drum && !cymbal) continue;
+                    var prior = previous[column];
+                    if ((drum && prior.Cymbal) || (cymbal && prior.Drum))
+                    {
+                        long ticks = (long)chord.Tick - prior.Chord.Tick;
+                        if (ticks > 0 && perQuarter * ticks <= _sync.Resolution)
+                            candidates.Add((column, prior.Chord, chord));
+                    }
+                    previous[column] = (chord, drum, cymbal);
+                }
+            }
+
+            if (threshold != EliteRapidAlternation.Auto || candidates.Count == 0) return;
+            var plan = OpenHatPulsePlan.FromOnsets(candidates.Select(pair => pair.Last), _sync);
+            foreach (var pair in candidates)
+            {
+                int rate = Math.Max(1, (int)plan.AutoPulsesPerQuarter(pair.Last.Tick));
+                if ((long)(pair.Last.Tick - pair.First.Tick) * rate <= _sync.Resolution)
+                    reservations.Add(pair);
+            }
+        }
+
         private Window PlanWindow(EliteDrumNote first, EliteDrumNote last)
         {
             const int QUARTERS_PER_HALF_NOTE = 2;
@@ -274,11 +336,24 @@ namespace YARG.Gameplay.Visuals
 
         // Only gather color cues for automatic colored dots. Keep the last collision's
         // cymbal through contraction, and use the next one during the approach.
-        internal void PrepareDotCymbals(Func<EliteDrumNote, int> columnOf)
+        internal void PrepareDotCymbals(Func<EliteDrumNote, int> columnOf, bool includeAlternatingHeads = false)
         {
-            if (!HasExpansion) return;
-            foreach (var note in _gemSlots.Keys.Where(n => EliteDrumsPlayer.IsCymbal(n.Pad)).OrderBy(n => n.Time))
+            if (_dotCymbalsPrepared || !HasExpansion) return;
+            _dotCymbalsPrepared = true;
+            if (includeAlternatingHeads)
             {
+                foreach (var chord in _notes)
+                    foreach (var head in chord.AllNotes)
+                        AddCue(head);
+            }
+            else
+            {
+                foreach (var head in _gemSlots.Keys.OrderBy(n => n.Time)) AddCue(head);
+            }
+
+            void AddCue(EliteDrumNote note)
+            {
+                if (note.IsInvisibleTerminator || !EliteDrumsPlayer.IsCymbal(note.Pad)) return;
                 var window = FindWindow(_windows[columnOf(note)], QuarterAt(note.Time));
                 if (window != null) (window.Cymbals ??= new List<EliteDrumNote>()).Add(note);
             }
@@ -303,12 +378,11 @@ namespace YARG.Gameplay.Visuals
         {
             var dots = new BoundaryDot[colorAllCenters ? _columns : _columns - 1];
             for (int i = 0; i < dots.Length; i++)
-                dots[i] = colorAllCenters ? GetCenterDot(i, null) : new BoundaryDot(GetBoundaryDotX(i + 1, null));
+                dots[i] = colorAllCenters ? GetCenterDot(i, null, useSmallSize: true) : new BoundaryDot(GetBoundaryDotX(i + 1, null));
             return dots;
         }
 
-        internal BoundaryDotRow[] GetBoundaryDotRows(double quarterSpacing, bool alwaysShow, bool colorHeldCenters,
-            bool colorAllCenters)
+        internal BoundaryDotRow[] GetBoundaryDotRows(double quarterSpacing, bool alwaysShow, bool markExpandingFrets)
         {
             if (!HasExpansion) return Array.Empty<BoundaryDotRow>();
 
@@ -329,59 +403,38 @@ namespace YARG.Gameplay.Visuals
             }
 
             var rows = new List<BoundaryDotRow>(quarters.Count);
-            var expanded = new bool[_columns];
-            var progress = new float[_columns];
-            var active = new bool[_columns];
-            var cueWindows = new Window[_columns];
-            var dots = new List<BoundaryDot>(_columns + 1);
+            var dots = new List<BoundaryDot>(_columns);
             double previousQuarter = double.NegativeInfinity;
             foreach (double quarter in quarters)
             {
-                // An off-grid ramp endpoint can coincide with another ramp's
-                // endpoint despite fractional-tick roundoff in quarter coordinates.
                 if (quarter - previousQuarter < QUARTER_TOLERANCE) continue;
                 previousQuarter = quarter;
-                bool moving = false;
-                float movingProgress = 0;
+                double time = TimeAtQuarter(quarter);
+                var edges = Sample(time);
+                int occupied = markExpandingFrets ? GetOccupiedCenterColumns(time) : 0;
+                dots.Clear();
+                float rowProgress = 0f;
                 for (int column = 0; column < _columns; column++)
                 {
                     var window = FindWindow(_windows[column], quarter, QUARTER_TOLERANCE);
-                    expanded[column] = window != null && quarter > window.Full + QUARTER_TOLERANCE &&
-                        quarter < window.Release - QUARTER_TOLERANCE;
-                    active[column] = window != null;
-                    cueWindows[column] = window;
-                    progress[column] = (float)LinearExpansion(window, quarter);
-                    if (window != null && !expanded[column])
+                    if (window == null)
                     {
-                        moving = true;
-                        movingProgress = Math.Max(movingProgress, progress[column]);
+                        if (alwaysShow && markExpandingFrets && (occupied & (1 << column)) == 0)
+                            dots.Add(GetCenterDot(column, edges, useSmallSize: true));
+                        continue;
                     }
-                }
+                    float progress = (float)LinearExpansion(window, quarter);
+                    rowProgress = Math.Max(rowProgress, progress);
+                    if (!markExpandingFrets || (occupied & (1 << column)) != 0) continue;
 
-                double time = TimeAtQuarter(quarter);
-                var edges = Sample(time);
-                bool allCenters = colorAllCenters && (moving || alwaysShow);
-                bool heldCenters = colorHeldCenters && !moving;
-                int occupied = allCenters || heldCenters ? GetOccupiedCenterColumns(time) : 0;
-                dots.Clear();
-                for (int seam = 0; seam <= _columns; seam++)
+                    var cues = window.Cymbals;
+                    var cue = cues == null ? null : cues[Math.Min(FirstOnset(cues, time), cues.Count - 1)];
+                    dots.Add(GetCenterDot(column, edges, progress, cue));
+                }
+                if (!markExpandingFrets)
                 {
-                    bool interior = seam > 0 && seam < _columns;
-                    bool adjacentToExpansion = (seam > 0 && expanded[seam - 1]) ||
-                        (seam < _columns && expanded[seam]);
-                    if (!allCenters && ((interior && (moving || alwaysShow)) || (!moving && !heldCenters && adjacentToExpansion)))
-                    {
-                        float fraction = Math.Max(seam > 0 ? progress[seam - 1] : 0, seam < _columns ? progress[seam] : 0);
-                        bool bordersWindow = (seam > 0 && active[seam - 1]) || (seam < _columns && active[seam]);
-                        dots.Add(new BoundaryDot(GetBoundaryDotX(seam, edges), expansion: bordersWindow ? fraction : movingProgress, collisionFret: bordersWindow));
-                    }
-                    if (seam < _columns && (allCenters || (heldCenters && expanded[seam])) &&
-                        (occupied & (1 << seam)) == 0)
-                    {
-                        var cues = cueWindows[seam]?.Cymbals;
-                        var cue = cues == null ? null : cues[Math.Min(FirstOnset(cues, time), cues.Count - 1)];
-                        dots.Add(GetCenterDot(seam, edges, active[seam] ? progress[seam] : movingProgress, active[seam], cue));
-                    }
+                    for (int seam = 1; seam < _columns; seam++)
+                        dots.Add(new BoundaryDot(GetBoundaryDotX(seam, edges), expansion: rowProgress));
                 }
                 // Even an entirely occupied row takes precedence over the normal grid.
                 if (dots.Count > 0 || alwaysShow) rows.Add(new BoundaryDotRow(time, dots.ToArray()));
@@ -425,10 +478,10 @@ namespace YARG.Gameplay.Visuals
             return heads.OrderBy(head => head.Key).Select(head => (head.Key, head.Value)).ToArray();
         }
 
-        private BoundaryDot GetCenterDot(int column, float[] edges, float expansion = 0f, bool collisionFret = false, EliteDrumNote cue = null) =>
-            new((GetBoundaryDotX(column, edges) + GetBoundaryDotX(column + 1, edges)) * .5f, column, expansion, collisionFret,
-                collisionFret ? (GetBoundaryDotX(column + 1, edges) - GetBoundaryDotX(column, edges)) *
-                    .25f * expansion * expansion * (3f - 2f * expansion) : 0f, cue);
+        private BoundaryDot GetCenterDot(int column, float[] edges, float expansion = 0f, EliteDrumNote cue = null, bool useSmallSize = false) =>
+            new((GetBoundaryDotX(column, edges) + GetBoundaryDotX(column + 1, edges)) * .5f, column, expansion,
+                (GetBoundaryDotX(column + 1, edges) - GetBoundaryDotX(column, edges)) *
+                    .25f * expansion * expansion * (3f - 2f * expansion), cue, useSmallSize);
 
         private float GetBoundaryDotX(int seam, float[] edges) =>
             ((edges?[seam] ?? RestingEdge(seam)) - .5f) * _highwayWidth;
@@ -496,11 +549,22 @@ namespace YARG.Gameplay.Visuals
             return low == windows.Count || quarter < windows[low].Begin - tolerance ? null : windows[low];
         }
 
+        internal float HandPairProgress(int column, double time)
+        {
+            if (_windows[column] == null) return 0f;
+            double quarter = QuarterAt(time);
+            var window = FindWindow(_windows[column], quarter);
+            return window?.HasHandPair == true ? (float)EasedExpansion(window, quarter) : 0f;
+        }
+
         internal float ExpansionAtQuarter(int column, double quarter) => (float)Weight(_windows[column], quarter);
 
-        private static double Weight(List<Window> windows, double quarter)
+        private static double Weight(List<Window> windows, double quarter) =>
+            EasedExpansion(FindWindow(windows, quarter), quarter);
+
+        private static double EasedExpansion(Window window, double quarter)
         {
-            double t = LinearExpansion(FindWindow(windows, quarter), quarter);
+            double t = LinearExpansion(window, quarter);
             return t * t * (3 - 2 * t);
         }
 

@@ -41,6 +41,64 @@ namespace YARG.Tests.PlayMode
             Assert.That(edge, Is.EqualTo(1f).Within(.0001f));
         }
 
+        private static readonly string[] RapidAlternationCases =
+            { "sixteenth", "eighth", "quarter", "auto-slow", "auto-moderate", "auto-fast", "lefty", "default", "fixed-width", "separate" };
+
+        [UnityTest]
+        public IEnumerator RapidAlternationIncludesTheSelectedGapOnSharedFrets(
+            [ValueSource(nameof(RapidAlternationCases))] string scenario)
+        {
+            var profile = Profile();
+            profile.RapidAlternationThreshold = scenario switch
+            {
+                "default" => EliteRapidAlternation.None,
+                "sixteenth" => EliteRapidAlternation.Sixteenth,
+                "quarter" => EliteRapidAlternation.Quarter,
+                "auto-slow" or "auto-moderate" or "auto-fast" => EliteRapidAlternation.Auto,
+                _ => EliteRapidAlternation.Eighth
+            };
+            profile.DynamicFretWidths = scenario != "fixed-width";
+            profile.LeftyFlip = scenario == "lefty";
+            int bpm = scenario switch { "auto-slow" => 45, "auto-moderate" => 90, "auto-fast" => 180, _ => 120 };
+            uint gap = scenario switch
+            {
+                "sixteenth" or "auto-slow" => 120,
+                "quarter" or "auto-fast" => 480,
+                _ => 240
+            };
+            double At(uint tick) => tick * 60d / (480 * bpm);
+            EliteDrumNote Head(EliteDrumPad pad, uint tick) => new(pad, DrumNoteType.Neutral,
+                EliteDrumsHatState.Indifferent, EliteDrumsHatPedalType.Stomp, false, DrumNoteFlags.None,
+                NoteFlags.None, EliteDrumsChannelFlag.None, At(tick), tick, false);
+            const uint first = 8 * 480, second = 32 * 480;
+            var chart = PreparedElitePlayerFixture.CreateChart(
+                Head(EliteDrumPad.Tom3, first), Head(EliteDrumPad.Kick, first + gap / 2),
+                Head(EliteDrumPad.RightCrash, first + gap),
+                Head(EliteDrumPad.Tom3, second), Head(EliteDrumPad.Snare, second + gap / 2),
+                Head(EliteDrumPad.RightCrash, second + gap + 1));
+            chart.SyncTrack.Tempos[0] = new TempoChange(bpm, 0, 0);
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(chart, profile, scenario == "separate" ?
+                EliteDrumsLayoutPreset.Full : EliteDrumsLayoutPreset.Compact, noFail: true);
+
+            var player = Fixture.Player;
+            var fret = Receptor(player, EliteDrumPad.Tom3).transform;
+            var update = player.GetType().GetMethod("UpdateRollFrets", INSTANCE);
+            float WidthAt(uint tick)
+            {
+                update.Invoke(player, new object[] { At(tick) });
+                return fret.localScale.x;
+            }
+
+            float resting = WidthAt(0);
+            float width = WidthAt(first);
+            if (scenario is "default" or "fixed-width" or "separate")
+                Assert.That(width, Is.EqualTo(resting).Within(.0001f));
+            else Assert.That(width, Is.GreaterThan(resting), "The exact threshold qualifies.");
+            Assert.That(WidthAt(first + gap), Is.EqualTo(width).Within(.0001f));
+            Assert.That(WidthAt(second), Is.EqualTo(resting).Within(.0001f), "One tick above the threshold stays at rest.");
+        }
+
         [UnityTest]
         public IEnumerator FlamExpansionKeepsSnareHeadsCenteredAtAuthoredSize()
         {
@@ -222,6 +280,50 @@ namespace YARG.Tests.PlayMode
 
         private static readonly bool[] MirroredLayouts = { false, true };
 
+        private static readonly string[] TomWidthLayouts = { "compact", "compact-lefty", "weighted", "weighted-lefty" };
+
+        [UnityTest]
+        public IEnumerator TomWidthStaysConsistentAcrossCrashAndSoloHits([ValueSource(nameof(TomWidthLayouts))] string scenario)
+        {
+            var tom2 = Note(EliteDrumPad.Tom2, 3.25);
+            var tom3 = Note(EliteDrumPad.Tom3, 4);
+            tom2.AddChildNote(Note(EliteDrumPad.RightCrash, 3.25));
+            tom3.AddChildNote(Note(EliteDrumPad.RightCrash, 4));
+            var later = Note(EliteDrumPad.RightCrash, 6);
+            later.AddChildNote(Note(EliteDrumPad.Tom3, 6));
+            var chart = PreparedElitePlayerFixture.CreateChart(tom2, Note(EliteDrumPad.Tom2, 3.5),
+                tom3, Note(EliteDrumPad.Tom3, 4.25), later);
+            var profile = Profile();
+            profile.LeftyFlip = scenario.EndsWith("lefty");
+            var preset = EliteDrumsLayoutPreset.Compact;
+            if (scenario.StartsWith("weighted")) preset.FretWeights[1] = 1.1f;
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(chart, profile, preset, noFail: true);
+            var player = Fixture.Player;
+            var boundsByPad = new Dictionary<int, (float min, float max)>();
+            foreach (var chord in Playable.Notes)
+            foreach (var head in chord.AllNotes)
+            {
+                if (head.Pad != (int)EliteDrumPad.Tom2 && head.Pad != (int)EliteDrumPad.Tom3) continue;
+                player.GetType().GetMethod("UpdateRollFrets", INSTANCE).Invoke(player, new object[] { head.Time });
+                player.GetType().GetMethod("SpawnNote", INSTANCE).Invoke(player, new object[] { head });
+                var element = player.GetComponentsInChildren(Production("YARG.Gameplay.Visuals.EliteDrumsNoteElement"))
+                    .Single(e => ReferenceEquals(e.GetType().GetProperty("NoteRef").GetValue(e), head));
+                var bounds = EliteLayoutRuntimePlayModeTests.ActiveMeshBounds(element, player.transform);
+                var fret = Receptor(player, (EliteDrumPad)head.Pad).transform;
+                float half = .2f * fret.localScale.x;
+                Assert.That(bounds.min, Is.GreaterThanOrEqualTo(fret.localPosition.x - half - .001f));
+                Assert.That(bounds.max, Is.LessThanOrEqualTo(fret.localPosition.x + half + .001f));
+                if (boundsByPad.TryGetValue(head.Pad, out var prior))
+                {
+                    Assert.That(bounds.min, Is.EqualTo(prior.min).Within(.001f));
+                    Assert.That(bounds.max, Is.EqualTo(prior.max).Within(.001f));
+                }
+                boundsByPad[head.Pad] = bounds;
+            }
+            Assert.That(boundsByPad, Has.Count.EqualTo(2));
+        }
+
         [UnityTest]
         public IEnumerator NeighboringHandHeadsFitTheirArrivalFrets([ValueSource(nameof(MirroredLayouts))] bool lefty)
         {
@@ -256,12 +358,6 @@ namespace YARG.Tests.PlayMode
                     var mesh = EliteLayoutRuntimePlayModeTests.ActiveMeshBounds(element, player.transform);
                     var fret = Receptor(player, (EliteDrumPad)head.Pad).transform;
                     float halfWidth = .2f * fret.localScale.x;
-                    if (chord.Time == 5)
-                    {
-                        Assert.That(mesh.max - mesh.min, Is.GreaterThan(2 * halfWidth),
-                            "A lone donor tom with a kick retains its ordinary size.");
-                        continue;
-                    }
                     Assert.That(mesh.min, Is.GreaterThanOrEqualTo(fret.localPosition.x - halfWidth - .001f),
                         $"Left edge of {(EliteDrumPad)head.Pad} at {chord.Time}s");
                     Assert.That(mesh.max, Is.LessThanOrEqualTo(fret.localPosition.x + halfWidth + .001f),
@@ -477,8 +573,11 @@ namespace YARG.Tests.PlayMode
                 var baseline = geometry[reference];
                 foreach (var note in padGroup.Where(n => n != reference))
                 {
-                    Assert.That(geometry[note].size.x, Is.EqualTo(baseline.size.x).Within(.002f),
-                        "A lone drum keeps its ordinary gem width while its fret moves.");
+                    if (compact)
+                        Assert.That(geometry[note].size.x, Is.LessThan(baseline.size.x - .002f),
+                            "Both donor and reserved hand notes follow the available width.");
+                    else
+                        Assert.That(geometry[note].size.x, Is.EqualTo(baseline.size.x).Within(.002f));
                     float center = player.transform.InverseTransformPoint(geometry[note].center).x;
                     float original = player.transform.InverseTransformPoint(baseline.center).x;
                     if (!compact) Assert.That(center, Is.EqualTo(original).Within(.003f));

@@ -37,7 +37,7 @@ namespace YARG.Gameplay.Visuals
         internal Func<EliteDrumNote, Color32> CymbalCueTint { get; set; }
         internal bool Diamond { get; set; }
         internal float SmallScale { get; set; } = 1f;
-        internal bool MarkCollisionFrets { get; set; }
+        internal bool DynamicMarkerSize { get; set; }
         internal float SizeScale { get; set; } = 1f;
 
         internal static EliteFretBoundaryDotVisual CreateFixedGrid(Transform parent,
@@ -67,19 +67,19 @@ namespace YARG.Gameplay.Visuals
             }
             int spacing = profile.FretDotSubdivision ?? 32;
             visual.SetRows(new EliteDrumsRollLayout(ordering.Count, sync, heads.ToArray()),
-                spacing is 8 or 16 or 32 or 64 or 128 ? spacing : 32, true, false, profile.ColoredFretDots == true, colors);
+                spacing is 8 or 16 or 32 or 64 or 128 ? spacing : 32, true, profile.ColoredFretDots == true, colors);
             return visual;
         }
 
-        internal void SetRows(EliteDrumsRollLayout layout, int subdivision, bool alwaysShow, bool colorHeldCenters,
-            bool colorAllCenters, Color32[] fretTints)
+        internal void SetRows(EliteDrumsRollLayout layout, int subdivision, bool alwaysShow, bool markExpandingFrets,
+            Color32[] fretTints)
         {
             _layout = layout;
             _quarterSpacing = 4d / subdivision;
-            _rows = layout.GetBoundaryDotRows(_quarterSpacing, alwaysShow, colorHeldCenters, colorAllCenters);
-            _normalDots = alwaysShow ? layout.GetNormalBoundaryDots(colorAllCenters) : Array.Empty<BoundaryDot>();
+            _rows = layout.GetBoundaryDotRows(_quarterSpacing, alwaysShow, markExpandingFrets);
+            _normalDots = alwaysShow ? layout.GetNormalBoundaryDots(markExpandingFrets) : Array.Empty<BoundaryDot>();
             _fretTints = fretTints ?? Array.Empty<Color32>();
-            _colorAllCenters = colorAllCenters;
+            _colorAllCenters = markExpandingFrets;
             Clear();
             if (_mesh != null || (_rows.Length == 0 && _normalDots.Length == 0)) return;
 
@@ -156,9 +156,9 @@ namespace YARG.Gameplay.Visuals
                 foreach (var dot in dots)
                 {
                     if (dot.ColorColumn >= 0 && (occupied & (1 << dot.ColorColumn)) != 0) continue;
-                    if (SmallScale == 0f && !dot.CollisionFret) continue;
-                    float progress = MarkCollisionFrets ? (dot.CollisionFret ? 1f : 0f) : dot.Expansion;
-                    float scale = Mathf.Lerp(SmallScale, SizeScale, progress);
+                    float scale = dot.UseSmallSize ? SmallScale : SizeScale;
+                    if (DynamicMarkerSize && !dot.UseSmallSize)
+                        scale = Mathf.Lerp(SmallScale, SizeScale, dot.Expansion);
                     if (scale <= 0f) continue;
                     if (dot.SplitOffset > 0 && SplitTints != null && SplitTints[dot.ColorColumn].Paired)
                     {

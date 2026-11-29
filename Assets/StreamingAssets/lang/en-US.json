@@ -124,6 +124,13 @@
 			"Bucket": "Bucket",
 			"Parallel": "Parallel"
 		},
+		"EliteRapidAlternation": {
+			"None": "None",
+			"Sixteenth": "1/16",
+			"Eighth": "1/8",
+			"Quarter": "1/4",
+			"Auto": "Auto"
+		},
 		"DrumOpenHatPulseCadence": {
 			"Auto": "Auto",
 			"Quarter": "1/4",
@@ -669,9 +676,9 @@
 			"AutomaticFretColors": "AUTOMATIC ELITE FRET COLORS",
 			"DynamicFretWidths": "DYNAMIC ELITE FRET WIDTHS",
 			"ExpandFretsForFlams": "EXPAND FRETS FOR FLAMS",
+			"RapidAlternationThreshold": "EXPAND FRETS FOR RAPID ALTERNATION",
 			"AlwaysShowFretDots": "ALWAYS SHOW FRET DOTS",
 			"ColoredFretDots": "FRET-COLORED CENTER DOTS",
-			"ColoredHeldFretDots": "CENTER DOTS ON HELD EXPANDED FRETS",
 			"FretDotSubdivision": "FRET DOT SPACING",
 			"FretDotSizePercent": "FRET DOT SIZE",
 			"LargeFretDot": "LARGE DOT",
@@ -680,9 +687,10 @@
 			"DiamondDots": "Diamond",
 			"SmallDotNone": "None",
 			"SmallFretDotPercent": "SMALL DOT",
-			"MarkCollisionFrets": "DOT SIZING",
-			"MarkCollisionLanes": "Mark Collision Frets",
-			"GrowDots": "Grow During Transitions",
+			"MarkExpandingFrets": "MARKER PLACEMENT",
+			"ExpandingFretCenters": "Mark Expanding Frets",
+			"AllFretBoundaries": "Mark All Fret Boundaries",
+			"DynamicMarkerSize": "DYNAMIC MARKER SIZE",
 			"OpenHatPulseCadence": "OPEN HI-HAT / CYMBAL FLAM PULSE CADENCE",
             "Microphones": "MICROPHONES",
             "MicrophoneConfiguration": "MICROPHONE CONFIGURATION",
@@ -841,6 +849,7 @@
 			"FretWeight": "Fret {0}",
 			"GrowHighway": "Grow highway in single player",
 			"FitGems": "Fit gems to fret",
+			"ScaleGemHeightAndDepth": "Scale gem height and depth",
 			"AssignmentMarkerLegend": "*...* Assigned here\n\n[...] Unassigned\n\nUnmarked entries are assigned elsewhere",
 			"Help": {
 				"Place": "Place {0} in this cell.",

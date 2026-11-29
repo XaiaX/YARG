@@ -57,17 +57,17 @@ namespace YARG.Menu.HighwayConfiguration
             for (int column = 0; column < EliteDrumsLayoutPreset.SLOT_COUNT; column++)
             {
                 int savedColumn = column;
-                float y = .84f - .058f * column;
+                float y = .84f - .054f * column;
                 SizingLabel(panel, string.Format(Localize.Key("Menu.EliteLayout.FretWeight"), column + 1),
-                    .055f, y, .24f, y + .056f);
-                var valueLabel = SizingLabel(panel, "", .84f, y, .98f, y + .056f);
+                    .055f, y, .24f, y + .052f);
+                var valueLabel = SizingLabel(panel, "", .84f, y, .98f, y + .052f);
                 var slider = Instantiate(_sizingSliderPrefab, panel, false);
                 sliders[column] = slider;
                 values[column] = valueLabel;
                 var sliderObject = slider.gameObject;
                 sliderObject.name = $"Fret {column + 1} width";
                 var rect = (RectTransform)sliderObject.transform;
-                PositionRect(rect, new Vector2(.25f, y + .028f), new Vector2(.81f, y + .028f));
+                PositionRect(rect, new Vector2(.25f, y + .026f), new Vector2(.81f, y + .026f));
                 rect.sizeDelta = new Vector2(0f, 10f);
                 valueLabel.alignment = TextAlignmentOptions.MidlineRight;
                 slider.minValue = .5f;
@@ -86,8 +86,10 @@ namespace YARG.Menu.HighwayConfiguration
                 _sizingNavigation.AddNavigatable(RuntimeNavigatable.AttachTextHighlight(sliderObject, null, valueLabel));
             }
 
-            AddSizingSwitch(panel, "GrowHighway", .225f, () => _draft.GrowHighway, value => _draft.GrowHighway = value);
-            AddSizingSwitch(panel, "FitGems", .148f, () => _draft.FitGemsToFret, value => _draft.FitGemsToFret = value);
+            AddSizingSwitch(panel, "GrowHighway", .278f, () => _draft.GrowHighway, value => _draft.GrowHighway = value);
+            AddSizingSwitch(panel, "FitGems", .207f, () => _draft.FitGemsToFret, value => _draft.FitGemsToFret = value);
+            AddSizingSwitch(panel, "ScaleGemHeightAndDepth", .136f,
+                () => _draft.ScaleGemHeightAndDepth, value => _draft.ScaleGemHeightAndDepth = value);
             var resetRect = SizingRect("Reset Widths", panel, new Vector2(.055f, .035f), new Vector2(.31f, .115f));
             var reset = SizingButton(resetRect, Localize.Key("Menu.EliteLayout.ResetWidths"));
             void ResetWidths()

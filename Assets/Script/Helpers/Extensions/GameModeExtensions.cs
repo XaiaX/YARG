@@ -123,7 +123,7 @@ namespace YARG.Helpers.Extensions
             if (gameMode is GameMode.FiveFretGuitar or GameMode.ProKeys or GameMode.EliteDrums)
             {
                 possibleOptions.Add((nameof(YargProfile.AlwaysShowFretDots), null));
-                possibleOptions.Add((nameof(YargProfile.ColoredFretDots), null));
+                if (gameMode != GameMode.EliteDrums) possibleOptions.Add((nameof(YargProfile.ColoredFretDots), null));
                 possibleOptions.Add((nameof(YargProfile.FretDotSubdivision), null));
                 possibleOptions.Add((nameof(YargProfile.FretDotSizePercent), null));
                 possibleOptions.Add((nameof(YargProfile.DiamondFretDots), null));
@@ -131,12 +131,13 @@ namespace YARG.Helpers.Extensions
             if (gameMode == GameMode.EliteDrums)
             {
                 possibleOptions.Add((nameof(YargProfile.SmallFretDotPercent), null));
-                possibleOptions.Add((nameof(YargProfile.MarkCollisionFrets), null));
+                possibleOptions.Add((nameof(YargProfile.MarkExpandingFrets), null));
+                possibleOptions.Add((nameof(YargProfile.DynamicMarkerSize), null));
                 possibleOptions.Add((nameof(YargProfile.DynamicFretWidths), null));
                 possibleOptions.Add((nameof(YargProfile.ExpandFretsForFlams), null));
+                possibleOptions.Add((nameof(YargProfile.RapidAlternationThreshold), null));
                 possibleOptions.Add((nameof(YargProfile.AutomaticFretColors), null));
                 possibleOptions.Add((nameof(YargProfile.FretGradient), null));
-                possibleOptions.Add((nameof(YargProfile.ColoredHeldFretDots), null));
             }
 
             // Split into a private method for readability

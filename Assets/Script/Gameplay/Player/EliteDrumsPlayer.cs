@@ -143,8 +143,7 @@ namespace YARG.Gameplay.Player
         private EliteFretBoundaryDotVisual _fretBoundaryDots;
         private FretBoundaryDotSubdivision _fretBoundaryDotSpacing;
         private bool _alwaysShowFretBoundaryDots;
-        private bool _colorHeldFretCenters;
-        private bool _colorAllFretCenters;
+        private bool _markExpandingFrets;
         private int? _mergedAction;
         private int? _mergedKeeperAction;
 
@@ -550,9 +549,8 @@ namespace YARG.Gameplay.Player
             _rollLayout = new EliteDrumsRollLayout(GetRollStrips(), NoteTrack.Notes, LaneCount, Player.Profile.LeftyFlip,
                 GetReceptorKey, note => EliteDrumsRuntimeGeometry.GetCollisionPartner(this, note), GetVisualPosition,
                 SyncTrack, GetCenterDotFootprint, Player.Profile.DynamicFretWidths, Player.Profile.ExpandFretsForFlams, UsesKickBars,
-                Layout.GetRestingEdges(Player.Profile.LeftyFlip), HighwayWidth, Layout.FitGemsToFret);
-            if (Player.Profile.AutomaticFretColors && (Player.Profile.ColoredHeldFretDots == true || Player.Profile.ColoredFretDots == true))
-                _rollLayout.PrepareDotCymbals(GetVisualPosition);
+                Layout.GetRestingEdges(Player.Profile.LeftyFlip), HighwayWidth, Layout.FitGemsToFret,
+                Player.Profile.RapidAlternationThreshold);
             _fretBoundaryDotSpacing = 0;
             UpdateFretBoundaryDotRows();
         }
@@ -583,8 +581,7 @@ namespace YARG.Gameplay.Player
         {
             if (_rollLayout == null) return;
             bool alwaysShow = Player.Profile.AlwaysShowFretDots == true;
-            bool colorHeldCenters = Player.Profile.ColoredHeldFretDots == true;
-            bool colorAllCenters = Player.Profile.ColoredFretDots == true;
+            bool markExpandingFrets = Player.Profile.MarkExpandingFrets != false;
             if (_fretBoundaryDots == null)
             {
                 if (!_rollLayout.HasExpansion && !alwaysShow) return;
@@ -594,23 +591,21 @@ namespace YARG.Gameplay.Player
                 _fretBoundaryDots.Diamond = Player.Profile.DiamondFretDots;
             }
             _fretBoundaryDots.SizeScale = Mathf.Clamp(Player.Profile.FretDotSizePercent, 25, 200) / 100f;
-            _fretBoundaryDots.MarkCollisionFrets = Player.Profile.MarkCollisionFrets;
+            _fretBoundaryDots.DynamicMarkerSize = Player.Profile.DynamicMarkerSize;
             _fretBoundaryDots.SmallScale = Player.Profile.SmallFretDotPercent == 0 ? 0f :
-                Player.Profile.DynamicFretWidths || Player.Profile.MarkCollisionFrets
-                    ? Mathf.Clamp(Player.Profile.SmallFretDotPercent, 6.25f, 200f) / 100f : _fretBoundaryDots.SizeScale;
+                Mathf.Clamp(Player.Profile.SmallFretDotPercent, 6.25f, 200f) / 100f;
             var spacing = (FretBoundaryDotSubdivision)(Player.Profile.FretDotSubdivision ?? 32);
             spacing = spacing is FretBoundaryDotSubdivision.Eighth or FretBoundaryDotSubdivision.Sixteenth
                 or FretBoundaryDotSubdivision.ThirtySecond or FretBoundaryDotSubdivision.SixtyFourth
                 or FretBoundaryDotSubdivision.HundredTwentyEighth
                 ? spacing : SettingsManager.DEFAULT_FRET_BOUNDARY_DOT_SPACING;
             if (spacing == _fretBoundaryDotSpacing && alwaysShow == _alwaysShowFretBoundaryDots &&
-                colorHeldCenters == _colorHeldFretCenters && colorAllCenters == _colorAllFretCenters) return;
+                markExpandingFrets == _markExpandingFrets) return;
             _fretBoundaryDotSpacing = spacing;
             _alwaysShowFretBoundaryDots = alwaysShow;
-            _colorHeldFretCenters = colorHeldCenters;
-            _colorAllFretCenters = colorAllCenters;
+            _markExpandingFrets = markExpandingFrets;
             Color32[] fretTints = null;
-            if (colorHeldCenters || colorAllCenters)
+            if (markExpandingFrets)
             {
                 fretTints = new Color32[LaneCount];
                 for (int column = 0; column < LaneCount; column++)
@@ -621,6 +616,7 @@ namespace YARG.Gameplay.Player
             }
             if (fretTints != null && Player.Profile.AutomaticFretColors)
             {
+                _rollLayout.PrepareDotCymbals(GetVisualPosition, Player.Profile.RapidAlternationThreshold != EliteRapidAlternation.None);
                 var pairs = new (Color32 Left, Color32 Right, bool Paired)[LaneCount];
                 for (int column = 0; column < LaneCount; column++)
                 {
@@ -635,7 +631,7 @@ namespace YARG.Gameplay.Player
                     EliteDrumsColorRoles.GetHandRole(note, Player.Profile.KeepOriginalCymbalColors)).ToUnityColor();
             }
             else _fretBoundaryDots.SplitTints = null;
-            _fretBoundaryDots.SetRows(_rollLayout, (int)spacing, alwaysShow, colorHeldCenters, colorAllCenters, fretTints);
+            _fretBoundaryDots.SetRows(_rollLayout, (int)spacing, alwaysShow, markExpandingFrets, fretTints);
         }
 
         private int GetCenterDotFootprint(EliteDrumNote note)
@@ -676,20 +672,27 @@ namespace YARG.Gameplay.Player
                 return true;
             }
 
-            // A full-size head on a donor fret can cross the seam into a simultaneous
-            // hand note next door. Fit it to its arrival fret only for that chord.
-            var chord = note.ParentOrSelf;
-            if (chord.ChildNotes.Count > 0 && EliteDrumsNoteElement.IsHandFlamPad(note.Pad) &&
-                TryGetArrivalColumn(note, out center, out width) &&
-                width < RestingWidth(GetVisualPosition(note)) - .00001f)
+            if (EliteDrumsNoteElement.IsHandFlamPad(note.Pad) &&
+                _rollLayout?.HasExpansion == true && TryGetArrivalColumn(note, out center, out width))
             {
                 int column = GetVisualPosition(note);
-                foreach (var other in chord.AllNotes)
+                float resting = RestingWidth(column);
+                // Authored roll members follow their strip, and flams have their own placement.
+                bool freeHand = !note.IsHandFlam && !(EngineParams.EnableLanes && note.IsLane);
+                float split = freeHand ? _rollLayout.HandPairProgress(column, note.Time) : 0f;
+                if (split > 0f)
                 {
-                    if (!other.IsInvisibleTerminator && EliteDrumsNoteElement.IsHandFlamPad(other.Pad) &&
-                        Math.Abs(GetVisualPosition(other) - column) == 1)
-                        return true;
+                    // A solo hit in the same passage uses its own side of the shared fret.
+                    float handWidth = Mathf.Lerp(Mathf.Min(resting, width), width * .5f, split);
+                    if (!Layout.FitGemsToFret)
+                    {
+                        bool right = IsCymbal(note.Pad) != Player.Profile.LeftyFlip;
+                        center += (right ? .5f : -.5f) * (width - handWidth);
+                    }
+                    width = handWidth;
+                    return true;
                 }
+                if (width < resting - .00001f) return true;
             }
             center = width = 0f;
             return false;

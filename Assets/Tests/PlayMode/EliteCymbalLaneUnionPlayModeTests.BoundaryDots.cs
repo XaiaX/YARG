@@ -21,6 +21,7 @@ namespace YARG.Tests.PlayMode
             var chart = CreateBoundaryDotTransitionChart();
             var profile = Profile();
             profile.LeftyFlip = lefty;
+            profile.MarkExpandingFrets = false;
             Fixture = new InitializedElitePlayerFixture();
             yield return Fixture.Initialize(chart, profile, EliteDrumsLayoutPreset.Compact,
                 noFail: true, enableLanes: false);
@@ -48,7 +49,7 @@ namespace YARG.Tests.PlayMode
 
             // The first ramp starts at 1 s and is fully expanded at 2 s.
             // Its quarter point distinguishes linear sizing from the fret geometry's easing.
-            profile.MarkCollisionFrets = false;
+            profile.DynamicMarkerSize = true;
             profile.SmallFretDotPercent = 25;
             foreach (var (time, fraction) in new[] { (1d, .25f), (1.25, .4375f), (2d, 1f),
                 (4.5, 1f), (5.25, .8125f), (5.625, .25f) })
@@ -59,15 +60,32 @@ namespace YARG.Tests.PlayMode
                 Assert.That(width, Is.EqualTo(.068f * fraction).Within(.0001f), $"Dot width at {time}s");
             }
 
-            profile.MarkCollisionFrets = true;
-            profile.ColoredFretDots = true;
-            update.Invoke(player, new object[] { 1d });
-            var firstRow = mesh.vertices;
-            var widths = Enumerable.Range(0, 5).Select(i => firstRow[4*i+2].x - firstRow[4*i].x).ToArray();
-            var expectedWidths = new[] { .017f, .017f, .017f, .068f, .068f };
-            if (lefty) Array.Reverse(expectedWidths);
-            Assert.That(widths, Is.EqualTo(expectedWidths).Within(.0001f), "Only the collision columns start large.");
-            profile.ColoredFretDots = false;
+            foreach (bool centers in new[] { false, true })
+            {
+                profile.MarkExpandingFrets = centers;
+                foreach (bool dynamicSize in new[] { false, true })
+                {
+                    profile.DynamicMarkerSize = dynamicSize;
+                    update.Invoke(player, new object[] { 1.25 });
+                    var vertices = mesh.vertices;
+                    var widths = Enumerable.Range(0, vertices.Length / 4)
+                        .Where(i => Mathf.Abs((vertices[4 * i].z + vertices[4 * i + 2].z) * .5f + 2f) < .0001f)
+                        .Select(i => vertices[4 * i + 2].x - vertices[4 * i].x).ToArray();
+                    Assert.That(widths, Has.Length.EqualTo(centers ? 2 : 4));
+                    Assert.That(widths, Is.All.EqualTo(.068f * (dynamicSize ? .4375f : 1f)).Within(.0001f));
+                }
+            }
+            profile.SmallFretDotPercent = 0;
+            foreach (bool centers in new[] { false, true })
+            {
+                profile.MarkExpandingFrets = centers;
+                profile.DynamicMarkerSize = true;
+                Assert.That(CentersAt(1d, 1d), Is.Empty, "A dynamic marker starts at zero with Small Dot set to None.");
+                Assert.That(CentersAt(1.25, 1.25), Has.Count.EqualTo(centers ? 2 : 4));
+                profile.DynamicMarkerSize = false;
+                Assert.That(CentersAt(1d, 1d), Has.Count.EqualTo(centers ? 2 : 4));
+            }
+            profile.MarkExpandingFrets = false;
 
             var frets = new[] { EliteDrumPad.Snare, EliteDrumPad.HiHat, EliteDrumPad.Tom1,
                 EliteDrumPad.Tom2, EliteDrumPad.Tom3 };
@@ -80,18 +98,14 @@ namespace YARG.Tests.PlayMode
             {
                 AssertSeamsAt(time, new[] { 1, 2, 3, 4 });
             }
-            // The two adjacent widened frets share their middle marker. The outer
-            // rail is part of this hold, including when Lefty moves it to the left.
-            foreach (double time in new[] { 2.25, 2.5, 2.75 })
-                AssertSeamsAt(time, lefty ? new[] { 0, 1, 2 } : new[] { 3, 4, 5 });
-            foreach (double time in new[] { 4.25, 4.5, 4.75 })
-                AssertSeamsAt(time, lefty ? new[] { 0, 1 } : new[] { 4, 5 });
+            foreach (double time in new[] { 2.25, 2.5, 2.75, 4.25, 4.5, 4.75 })
+                AssertSeamsAt(time, new[] { 1, 2, 3, 4 });
             foreach (double time in new[] { .75, 1.125, 2.125, 5.125, 5.75 })
                 Assert.That(CentersAt(time, time), Is.Empty, $"No dot row at {time}s");
             Assert.That(CentersAt(1, 1), Has.Count.EqualTo(4), "A backward seek restores previous rows.");
 
             profile.AlwaysShowFretDots = true;
-            AssertSeamsAt(2.5, lefty ? new[] { 0, 1, 2, 3, 4 } : new[] { 1, 2, 3, 4, 5 });
+            AssertSeamsAt(2.5, new[] { 1, 2, 3, 4 });
             AssertSeamsAt(3.5, new[] { 1, 2, 3, 4 });
 
             void AssertSeamsAt(double time, int[] seams)
@@ -138,7 +152,7 @@ namespace YARG.Tests.PlayMode
             occupied.AddChildNote(new EliteDrumNote(EliteDrumPad.Tom2, DrumNoteType.Neutral,
                 EliteDrumsHatState.Indifferent, EliteDrumsHatPedalType.Stomp, false, DrumNoteFlags.None,
                 NoteFlags.None, EliteDrumsChannelFlag.None, 2.7504, occupied.Tick, false));
-            profile.ColoredHeldFretDots = false;
+            profile.MarkExpandingFrets = false;
             profile.AlwaysShowFretDots = false;
             Fixture = new InitializedElitePlayerFixture();
             yield return Fixture.Initialize(CreateBoundaryDotTransitionChart(occupied), profile, layout,
@@ -155,9 +169,9 @@ namespace YARG.Tests.PlayMode
             var tom3 = Receptor(player, EliteDrumPad.Tom3).transform;
 
             var defaultDots = AtStrikeLine(2.5);
-            Assert.That(defaultDots, Has.Length.EqualTo(3));
+            Assert.That(defaultDots, Has.Length.EqualTo(4));
             Assert.That(defaultDots.Select(dot => dot.Tint.a), Is.All.EqualTo((byte)0));
-            profile.ColoredHeldFretDots = true;
+            profile.MarkExpandingFrets = true;
 
             var held = AtStrikeLine(2.5);
             Assert.That(held.Select(dot => dot.Tint), Is.EqualTo(lefty ? new[] { green, orange } : new[] { orange, green }));
@@ -165,16 +179,32 @@ namespace YARG.Tests.PlayMode
             Assert.That(held.Single(dot => dot.Tint.Equals(green)).X, Is.EqualTo(tom3.localPosition.x).Within(.0001f));
             Assert.That(AtStrikeLine(2.75).Select(dot => dot.Tint), Is.EqualTo(new[] { orange }));
             var transitioning = AtStrikeLine(3.5);
-            Assert.That(transitioning, Has.Length.EqualTo(4));
-            Assert.That(transitioning.Select(dot => dot.Tint.a), Is.All.EqualTo((byte)0));
+            Assert.That(transitioning.Select(dot => dot.Tint), Is.EqualTo(lefty ? new[] { green, orange } : new[] { orange, green }));
             Assert.That(AtStrikeLine(4.5).Select(dot => dot.Tint), Is.EqualTo(new[] { green }));
 
             profile.AlwaysShowFretDots = true;
             var combined = AtStrikeLine(2.5);
-            Assert.That(combined.Count(dot => dot.Tint.a == 0), Is.EqualTo(4));
-            Assert.That(combined.Where(dot => dot.Tint.a != 0), Is.EqualTo(held));
-            Assert.That(AtStrikeLine(2.75).Count(dot => dot.Tint.a == 0), Is.EqualTo(4));
-            Assert.That(AtStrikeLine(3.5), Is.EqualTo(transitioning));
+            Assert.That(combined, Has.Length.EqualTo(5));
+            Assert.That(combined, Does.Contain(held[0]));
+            Assert.That(combined, Does.Contain(held[1]));
+            Assert.That(AtStrikeLine(2.75), Has.Length.EqualTo(4));
+            Assert.That(AtStrikeLine(.5).Select(dot => dot.Tint.a), Is.EqualTo(new byte[] { 255, 255, 255, 255, 255 }));
+            Assert.That(AtStrikeLine(3.5), Has.Length.EqualTo(5));
+            var mesh = player.transform.Find("Elite fret boundary dots").GetComponent<MeshFilter>().sharedMesh;
+            foreach (bool dynamicSize in new[] { true, false })
+            {
+                profile.DynamicMarkerSize = dynamicSize;
+                profile.SmallFretDotPercent = 50;
+                AtStrikeLine(1.25);
+                var vertices = mesh.vertices;
+                var widths = Enumerable.Range(0, vertices.Length / 4)
+                    .Where(i => Mathf.Abs((vertices[4 * i].z + vertices[4 * i + 2].z) * .5f + 2f) < .0001f)
+                    .Select(i => vertices[4 * i + 2].x - vertices[4 * i].x).OrderBy(w => w).ToArray();
+                Assert.That(widths, Is.EqualTo(new[] { .034f, .034f, .034f,
+                    dynamicSize ? .0425f : .068f, dynamicSize ? .0425f : .068f }).Within(.0001f));
+                profile.SmallFretDotPercent = 0;
+                Assert.That(AtStrikeLine(2.5), Has.Length.EqualTo(2));
+            }
 
             (float X, Color32 Tint)[] AtStrikeLine(double time) => GetBoundaryDotsAtStrikeLine(player, time);
         }
@@ -195,22 +225,19 @@ namespace YARG.Tests.PlayMode
             var chart = CreateBoundaryDotTransitionChart(terminator, Note(EliteDrumPad.HatPedal, .75),
                 projectedChord, Note(EliteDrumPad.Kick, 1.5));
             profile.ColoredFretDots = true;
-            profile.ColoredHeldFretDots = false;
+            profile.MarkExpandingFrets = true;
             profile.AlwaysShowFretDots = false;
             Fixture = new InitializedElitePlayerFixture();
             yield return Fixture.Initialize(chart, profile, layout, noFail: true, enableLanes: false);
 
-            AssertColoredCenters(1.25, EliteDrumPad.Tom1, EliteDrumPad.Tom3);
+            AssertColoredCenters(1.25, EliteDrumPad.Tom3);
             Assert.That(Row(1.5), Is.Empty, "A full-width kick owns every center on its subdivision.");
-            Assert.That(Row(2.5).Select(dot => dot.Tint.a), Is.EqualTo(new byte[] { 0, 0, 0 }));
-            profile.ColoredHeldFretDots = true;
             AssertColoredCenters(2.5, EliteDrumPad.Tom2, EliteDrumPad.Tom3);
             profile.AlwaysShowFretDots = true;
             AssertColoredCenters(.5, EliteDrumPad.Snare, EliteDrumPad.HiHat, EliteDrumPad.Tom1,
                 EliteDrumPad.Tom2, EliteDrumPad.Tom3);
             AssertColoredCenters(.75, EliteDrumPad.Tom2, EliteDrumPad.Tom3);
-            AssertColoredCenters(2.5, EliteDrumPad.Snare, EliteDrumPad.HiHat, EliteDrumPad.Tom1,
-                EliteDrumPad.Tom2, EliteDrumPad.Tom3);
+            AssertColoredCenters(2.5, EliteDrumPad.Snare, EliteDrumPad.HiHat, EliteDrumPad.Tom1, EliteDrumPad.Tom2, EliteDrumPad.Tom3);
             Assert.That(Row(1.5), Is.Empty, "Always Show must not replace a completely occupied row.");
 
             (float X, Color32 Tint)[] Row(double time) => GetBoundaryDotsAtStrikeLine(Fixture.Player, time);
@@ -231,7 +258,7 @@ namespace YARG.Tests.PlayMode
             var profile = Profile();
             profile.AutomaticFretColors = true;
             profile.LeftyFlip = lefty;
-            profile.ColoredHeldFretDots = true;
+            profile.MarkExpandingFrets = true;
             profile.AlwaysShowFretDots = false;
             profile.ColoredFretDots = false;
             Fixture = new InitializedElitePlayerFixture();
@@ -293,6 +320,7 @@ namespace YARG.Tests.PlayMode
         {
             var chart = PreparedElitePlayerFixture.CreateChart(Stream("snare", EliteDrumPad.Snare, 2, 6));
             var profile = Profile();
+            profile.MarkExpandingFrets = false;
             profile.AlwaysShowFretDots = false;
             Fixture = new InitializedElitePlayerFixture();
             yield return Fixture.Initialize(chart, profile, EliteDrumsLayoutPreset.Full, noFail: true);

@@ -244,6 +244,9 @@ namespace YARG.Tests.PlayMode
             var panel = popup.transform.Find("Fret widths panel");
             var grow = panel.Find("GrowHighway").GetComponent<Toggle>();
             var fit = panel.Find("FitGems").GetComponent<Toggle>();
+            var heightAndDepth = panel.Find("ScaleGemHeightAndDepth").GetComponent<Toggle>();
+            Assert.That(heightAndDepth.isOn, Is.False);
+            heightAndDepth.isOn = true;
             grow.isOn = true;
             Assert.That(fit.isOn, Is.False);
             fit.isOn = true;
@@ -256,6 +259,8 @@ namespace YARG.Tests.PlayMode
             }
             Assert.That(draft.GrowHighway && draft.FitGemsToFret, Is.True);
             Assert.That(source.GrowHighway || source.FitGemsToFret, Is.False);
+            Assert.That(draft.ScaleGemHeightAndDepth, Is.True);
+            Assert.That(source.ScaleGemHeightAndDepth, Is.False);
             sliders[1].value = 2f;
             sliders[9].value = .5f;
             Call(menu, "Back");
@@ -266,6 +271,7 @@ namespace YARG.Tests.PlayMode
             Assert.That(saved.FretWeights[1], Is.EqualTo(2f));
             Assert.That(saved.FretWeights[9], Is.EqualTo(.5f));
             Assert.That(saved.GrowHighway && saved.FitGemsToFret, Is.True);
+            Assert.That(saved.ScaleGemHeightAndDepth, Is.True);
             Assert.That(EliteDrumsLayoutResolver.Resolve(saved).TotalWeight, Is.EqualTo(6f));
 
             Call(menu, "ShiftRight");

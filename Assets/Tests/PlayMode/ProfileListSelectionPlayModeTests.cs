@@ -509,6 +509,41 @@ namespace YARG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator RapidAlternationDropdownEditsOnlyTheSelectedEliteProfile()
+        {
+            var localization = Production("YARG.Localization.LocalizationManager");
+            var language = (Dictionary<string, string>)localization.GetField("_localizationMap", PRIVATE_STATIC).GetValue(null);
+            var previousLanguage = language.ToArray();
+            try
+            {
+                Assert.That(localization.GetMethod("TryParseAndLoadLanguage", PRIVATE_STATIC).Invoke(null, new object[] { "en-US" }),
+                    Is.EqualTo(true));
+                var elite = _addedProfiles.Single(profile => profile.GameMode == GameMode.EliteDrums);
+                var guitar = _addedProfiles.Single(profile => profile.GameMode == GameMode.FiveFretGuitar);
+                Select(ProfileRow(GetProfileMenu(), elite));
+                yield return null;
+                var sidebar = GetSidebar();
+                var content = (GameObject)PrivateField(sidebar.GetType(), "_sidebarContent").GetValue(sidebar);
+                var row = content.transform.Find(nameof(YargProfile.RapidAlternationThreshold));
+                Assert.That(row.gameObject.activeInHierarchy, Is.True);
+                var dropdown = row.GetComponentsInChildren<Component>(true).First(c => c.GetType().Name == "TMP_Dropdown");
+                var options = (IEnumerable) dropdown.GetType().GetProperty("options").GetValue(dropdown);
+                Assert.That(options.Cast<object>().Select(o => o.GetType().GetProperty("text").GetValue(o)),
+                    Is.EqualTo(new[] { "None", "1/16", "1/8", "1/4", "Auto" }));
+                InvokeValueChanged(dropdown, 4);
+                Assert.That(elite.RapidAlternationThreshold, Is.EqualTo(EliteRapidAlternation.Auto));
+                Select(ProfileRow(GetProfileMenu(), guitar));
+                Assert.That(row.gameObject.activeSelf, Is.False);
+                Assert.That(guitar.RapidAlternationThreshold, Is.EqualTo(EliteRapidAlternation.None));
+            }
+            finally
+            {
+                language.Clear();
+                foreach (var entry in previousLanguage) language.Add(entry.Key, entry.Value);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ProfileEditorInitializesWithoutWrites()
         {
 #if UNITY_EDITOR

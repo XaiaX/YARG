@@ -119,12 +119,12 @@ namespace YARG
             foreach (var profile in PlayerContainer.Profiles)
             {
                 if (profile.AlwaysShowFretDots.HasValue && profile.ColoredFretDots.HasValue &&
-                    profile.ColoredHeldFretDots.HasValue && profile.FretDotSubdivision.HasValue) continue;
+                    profile.MarkExpandingFrets.HasValue && profile.FretDotSubdivision.HasValue) continue;
                 bool elite = profile.GameMode == YARG.Core.GameMode.EliteDrums;
                 var legacy = SettingsManager.Settings;
                 profile.AlwaysShowFretDots ??= elite && legacy.AlwaysShowEliteFretBoundaryDots.Value;
                 profile.ColoredFretDots ??= elite && legacy.ColorEliteAllFretCenters.Value;
-                profile.ColoredHeldFretDots ??= elite && legacy.ColorEliteHeldFretCenters.Value;
+                profile.MarkExpandingFrets ??= elite && legacy.ColorEliteHeldFretCenters.Value;
                 profile.FretDotSubdivision ??= elite ? (int)legacy.EliteFretBoundaryDotSpacing.Value : 32;
                 migratedDots = true;
             }

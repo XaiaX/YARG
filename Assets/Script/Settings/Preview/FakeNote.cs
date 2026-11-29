@@ -478,7 +478,7 @@ namespace YARG.Settings.Preview
                     elite.IsBar && !layoutPedal && info.EliteLayout?.KickMode == EliteDrumsLayoutKickMode.Bars
                     ? highwayWidth : (float?)null;
                 int handLane = -1;
-                bool proportional = false;
+                bool weighted = false;
                 float x = elite.IsBar
                     ? layoutPedal
                         ? pedalCenter
@@ -497,13 +497,9 @@ namespace YARG.Settings.Preview
                     x = kickLayout.GetLaneX(lane, highwayWidth, FakeTrackPlayer.LeftyFlip);
                     float laneWidth = kickLayout.GetLaneWidth(lane, highwayWidth);
                     transform.localScale = transform.localScale.WithX(1f);
-                    float depthScale = EliteDrumsRuntimeGeometry.UseProportionalGems(kickLayout, kickLayout.GrowHighway)
-                        ? laneWidth / EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH : 1f;
+                    float depthScale = EliteDrumsRuntimeGeometry.GetDedicatedKickDepthScale(kickLayout, kickLayout.GrowHighway, laneWidth);
                     if (kickLayout.FitGemsToFret)
-                    {
                         laneWidth *= EliteDrumsRuntimeGeometry.FIT_FRACTION;
-                        depthScale *= EliteDrumsRuntimeGeometry.FIT_FRACTION;
-                    }
                     transform.localScale = Vector3.Scale(transform.localScale, new Vector3(1f, depthScale, depthScale));
                     fittedWidth = laneWidth;
                 }
@@ -532,8 +528,8 @@ namespace YARG.Settings.Preview
                         // Obtain the resolved lane before the measured pair fit below.
                         handLane = info.EliteLayout.SourceToLane[source];
                         x = info.EliteLayout.GetLaneX(handLane, highwayWidth, FakeTrackPlayer.LeftyFlip);
-                        proportional = EliteDrumsRuntimeGeometry.UseProportionalGems(info.EliteLayout, info.EliteLayout.GrowHighway);
-                        float pairWidth = proportional ? EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH :
+                        weighted = EliteDrumsRuntimeGeometry.UsesWeightedGemLayout(info.EliteLayout, info.EliteLayout.GrowHighway);
+                        float pairWidth = weighted ? EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH :
                             info.EliteLayout.GetLaneWidth(handLane, highwayWidth);
                         // Match live gems: resize the authored model from its five-lane baseline,
                         // while the wrapper retains only the descriptor's model width.
@@ -548,7 +544,7 @@ namespace YARG.Settings.Preview
                 {
                     x = -x;
                 }
-                float offset = dedicatedEliteKick || proportional ? 0f : elite.Offset;
+                float offset = dedicatedEliteKick || weighted ? 0f : elite.Offset;
                 if (elite.Width == 2f / 3f && info.EliteLayout != null)
                     offset *= info.EliteLayout.GetLaneWidth(TrackPlayer.TRACK_WIDTH) /
                         (TrackPlayer.TRACK_WIDTH / 5f);
@@ -584,8 +580,8 @@ namespace YARG.Settings.Preview
                 if (info.EliteLayout != null && (fusedEliteFlam || splitEliteFlam || NoteRef.ElitePairPartner != null))
                 {
                     transform.localScale = transform.localScale.WithX(1f);
-                    float center = proportional ? 0f : transform.localPosition.x;
-                    float laneWidth = proportional ? EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH : info.EliteLayout.GetLaneWidth(TrackPlayer.TRACK_WIDTH);
+                    float center = weighted ? 0f : transform.localPosition.x;
+                    float laneWidth = weighted ? EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH : info.EliteLayout.GetLaneWidth(TrackPlayer.TRACK_WIDTH);
                     var ownGeometry = Geometry(_currentNoteGroup);
                     if (splitEliteFlam)
                     {
@@ -610,7 +606,7 @@ namespace YARG.Settings.Preview
                         companion.ConfigureOpenHatGlow(FakeTrackPlayer.OpenHatGlow, FakeTrackPlayer.OpenHatPulsesPerQuarter, preview: true, leftyFlip: FakeTrackPlayer.LeftyFlip);
                         companion.SetMetalColor(metalColor);
                     }
-                    else if (!proportional && NoteRef.ElitePairPartner?.EliteDescriptor is { } partner)
+                    else if (!weighted && NoteRef.ElitePairPartner?.EliteDescriptor is { } partner)
                     {
                         bool partnerStar = NoteRef.ElitePairPartner.ForceStarPower ?? FakeTrackPlayer.ForceStarPowerNotes;
                         var partnerType = ResolveEliteFlamType(NoteRef.ElitePairPartner, EliteModelType(partner.ModelType));
@@ -630,7 +626,7 @@ namespace YARG.Settings.Preview
                             info.LaneCount, center, laneWidth, center);
                     }
                 }
-                if (proportional)
+                if (weighted)
                 {
                     float available = info.EliteLayout.GetLaneWidth(handLane, highwayWidth);
                     float restWidth = available;
@@ -672,8 +668,8 @@ namespace YARG.Settings.Preview
                         if (outside > 0f) x *= (highwayWidth * .5f - half) / outside;
                     }
                     transform.localScale = new Vector3(1f, highwayPreset.NoteHeight, 1f);
-                    EliteDrumsRuntimeGeometry.PlaceProportional(transform, restWidth, reference, available,
-                        x, min, max, partnerWidth, info.EliteLayout.FitGemsToFret, paired);
+                    EliteDrumsRuntimeGeometry.PlaceWeightedGem(transform, info.EliteLayout, restWidth, reference, available,
+                        x, min, max, partnerWidth, paired);
                 }
             }
         }

@@ -715,11 +715,14 @@ namespace YARG.Tests.PlayMode
             }
         }
 
+        private static readonly bool[] GemScaleModes = { false, true };
+
         [UnityTest]
-        public IEnumerator WeightedDrumLanesScaleHandGeometryInAllThreeDimensions()
+        public IEnumerator WeightedDrumLanesUseSelectedGemAxes([ValueSource(nameof(GemScaleModes))] bool scaleHeightAndDepth)
         {
             var preset = EliteDrumsLayoutPreset.Compact;
             preset.FretWeights[0] = 2f;
+            preset.ScaleGemHeightAndDepth = scaleHeightAndDepth;
             var snare = Note(EliteDrumPad.Snare);
             var tom = Note(EliteDrumPad.Tom1, time: 2d, tick: 960);
             _fixture = new InitializedElitePlayerFixture();
@@ -752,8 +755,10 @@ namespace YARG.Tests.PlayMode
             Assert.That(beam.transform.localScale.z, Is.EqualTo(1f).Within(.0001f));
             ReturnCoverageElement(beam);
             var narrow = Size(tom);
-            for (int axis = 0; axis < 3; axis++)
-                Assert.That(wide[axis], Is.EqualTo(narrow[axis] * 2f).Within(.0001f));
+            Assert.That(wide.x, Is.EqualTo(narrow.x * 2f).Within(.0001f));
+            float ratio = scaleHeightAndDepth ? 2f : 1f;
+            Assert.That(wide.y, Is.EqualTo(narrow.y * ratio).Within(.0001f));
+            Assert.That(wide.z, Is.EqualTo(narrow.z * ratio).Within(.0001f));
         }
 
         [UnityTest]

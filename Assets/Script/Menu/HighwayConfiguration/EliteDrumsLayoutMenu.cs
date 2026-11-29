@@ -1099,6 +1099,7 @@ namespace YARG.Menu.HighwayConfiguration
 
         private static bool Equivalent(EliteDrumsLayoutPreset a, EliteDrumsLayoutPreset b) =>
             a.GrowHighway == b.GrowHighway && a.FitGemsToFret == b.FitGemsToFret &&
+            a.ScaleGemHeightAndDepth == b.ScaleGemHeightAndDepth &&
             a.FretWeights.SequenceEqual(b.FretWeights) && a.Slots.Zip(b.Slots, (left, right) => left.Kind == right.Kind &&
                 left.Drum == right.Drum && left.Cymbal == right.Cymbal).All(equal => equal);
 

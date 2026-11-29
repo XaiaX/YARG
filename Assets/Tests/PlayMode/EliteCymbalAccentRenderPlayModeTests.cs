@@ -157,7 +157,7 @@ namespace YARG.Tests.PlayMode
             }
         }
 
-        private IEnumerator BuildElitePreview(bool? experimentalCymbals, int laneCount)
+        private IEnumerator BuildElitePreview(bool? experimentalCymbals, int laneCount, EliteDrumsLayoutPreset layout = null)
         {
             _world = new GameObject("Elite highway preview");
             var previewBuilderType = Production("YARG.Settings.Metadata.TrackPreviewBuilder");
@@ -170,13 +170,13 @@ namespace YARG.Tests.PlayMode
             Set(_builder, "StartingGameMode", GameMode.EliteDrums);
             if (experimentalCymbals.HasValue)
                 Set(_builder, "UseVolumeCymbals", experimentalCymbals.Value);
-            Set(_builder, "EliteLayoutOverride", laneCount switch
+            Set(_builder, "EliteLayoutOverride", layout ?? (laneCount switch
             {
                 5 => EliteDrumsLayoutPreset.Compact,
                 8 => EliteDrumsLayoutPreset.Full,
                 10 => TenLaneLayout(),
                 _ => throw new ArgumentOutOfRangeException(nameof(laneCount))
-            });
+            }));
             var buildTask = Call(_builder, "BuildPreviewWorld", _world.transform);
             var awaiter = buildTask.GetType().GetMethod("GetAwaiter").Invoke(buildTask, null);
             awaiter.GetType().GetMethod("GetResult", Type.EmptyTypes).Invoke(awaiter, null);
@@ -293,7 +293,36 @@ namespace YARG.Tests.PlayMode
             yield return AssertChordVisible(chord);
         }
 
-        private IEnumerator AssertChordVisible(Component[] chord)
+        private static readonly (int Lanes, bool Proportional)[] WeightedPreviewLayouts =
+            { (5, false), (5, true), (8, false), (8, true) };
+
+        [UnityTest]
+        public IEnumerator WeightedGemSizingIsVisibleOnTheHighway(
+            [ValueSource(nameof(WeightedPreviewLayouts))] (int Lanes, bool Proportional) mode)
+        {
+            var layout = mode.Lanes == 5 ? EliteDrumsLayoutPreset.Compact : EliteDrumsLayoutPreset.Full;
+            int tom1 = Array.FindIndex(layout.Slots, slot => slot.Drum == "tom1");
+            layout.FretWeights[tom1] = 1.10f;
+            layout.ScaleGemHeightAndDepth = mode.Proportional;
+            yield return BuildElitePreview(true, mode.Lanes, layout);
+            var pool = Field(_player, "_notePool");
+            Call(pool, "ReturnAllObjects");
+            Call(_builder, "SpotlightEliteColor", EliteDrumsColorRole.Tom1, false);
+            Call(_player, "Advance", .21d);
+            var chord = ((IEnumerable)Get(pool, "AllSpawned")).Cast<Component>().ToArray();
+            var scales = chord.ToDictionary(g => (EliteDrumsColorRole)Get(Get(Get(g, "NoteRef"), "EliteDescriptor"), "Role"),
+                g => g.transform.localScale);
+            var wide = scales[EliteDrumsColorRole.Tom1];
+            var normal = scales[EliteDrumsColorRole.Tom2];
+            Assert.That(wide.x / normal.x, Is.EqualTo(1.10f).Within(.001f));
+            float expected = mode.Proportional ? 1.10f : 1f;
+            Assert.That(wide.y / normal.y, Is.EqualTo(expected).Within(.001f));
+            Assert.That(wide.z / normal.z, Is.EqualTo(expected).Within(.001f));
+            string axes = mode.Proportional ? "proportional" : "horizontal";
+            yield return AssertChordVisible(chord, Path.Combine(Path.GetTempPath(), $"yarg-weighted-gems-{mode.Lanes}-{axes}.png"));
+        }
+
+        private IEnumerator AssertChordVisible(Component[] chord, string capturePath = null)
         {
             foreach (var gem in chord)
             {
@@ -308,6 +337,7 @@ namespace YARG.Tests.PlayMode
             yield return WaitForRenderedFrame();
             camera.Render();
             var all = ReadFrame(_captureTarget);
+            if (capturePath != null) WriteFramePng(all, _captureTarget.width, _captureTarget.height, capturePath);
             foreach (var gem in chord)
             {
                 var renderers = gem.GetComponentsInChildren<Renderer>().Where(r => r.enabled).ToArray();
