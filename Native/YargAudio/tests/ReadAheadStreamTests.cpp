@@ -349,11 +349,14 @@ void testPositionSnapshotRetriesAfterConsumption(bool nonBlocking) {
 }
 
 void testPositionAdvancesBetweenOutputPulls() {
+    FakeClock clock;
+    fakeClock = &clock;
     MockBass state;
-    state.availableFrames.store(256);
+    // Keep the queue fixed so worker refills cannot mask elapsed playback time.
+    state.availableFrames.store(128);
     auto core = makeCore(state);
     auto mix = makeMix();
-    auto stream = ReadAheadStream::create(core, mix, config(128), nullptr);
+    auto stream = ReadAheadStream::create(core, mix, config(128), nullptr, &fakeTimestamp);
     REQUIRE(stream);
     REQUIRE(stream->prefill(2000) == YARG_AUDIO_OK);
 
@@ -364,15 +367,17 @@ void testPositionAdvancesBetweenOutputPulls() {
 
     int positionError = -1;
     stream->getSourcePosition(23, 100, positionError);
+    REQUIRE(positionError == YARG_AUDIO_OK);
     const auto firstDelay = state.lastPositionDelay.load();
-    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    clock.timestamp += 25'000'000;
     stream->getSourcePosition(23, 100, positionError);
     const auto secondDelay = state.lastPositionDelay.load();
 
     REQUIRE(positionError == YARG_AUDIO_OK);
     REQUIRE(secondDelay < firstDelay);
-    REQUIRE(firstDelay - secondDelay >= sizeof(float));
+    REQUIRE(firstDelay - secondDelay == 25 * sizeof(float));
     REQUIRE(stream->destroy(nullptr));
+    fakeClock = nullptr;
 }
 
 void testCallbackTimingDoesNotMovePositionBackward() {

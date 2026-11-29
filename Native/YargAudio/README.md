@@ -45,6 +45,14 @@ ctest --preset linux-x64-release
 
 Use `windows-x64-release` or `macos-universal-release` on those platforms.
 
+The macOS library target explicitly requests linker-generated ad-hoc signatures
+for both x86_64 and arm64. Apple ld otherwise signs only Apple Silicon by
+default, allowing Unity to add a different Intel signature during export.
+Keep these linker signatures on the native dylib; the Mac app finishing step
+signs Burst and the outer app separately. Packaging validates the nonblocking
+clock export in both slices and requires source/player/archive library hashes
+to match.
+
 ## Compatibility
 
 Linux binaries are built inside an Ubuntu 20.04 container (glibc 2.31,

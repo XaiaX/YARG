@@ -51,6 +51,9 @@ if(MSVC)
 else()
     target_compile_options(yarg_audio PRIVATE -Wall -Wextra -Wpedantic)
     if(APPLE)
+        # Apple ld signs arm64 by default, but not x86_64. Sign both slices
+        # here so Unity does not add a different signature during export.
+        target_link_options(yarg_audio PRIVATE -Wl,-adhoc_codesign)
         set_target_properties(yarg_audio PROPERTIES
             BUILD_WITH_INSTALL_RPATH YES
             INSTALL_NAME_DIR "@rpath"
