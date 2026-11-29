@@ -93,6 +93,128 @@ namespace YARG.Tests.PlayMode
                 "Seeking backwards restores the same layout.");
         }
 
+        private static readonly string[] IdleWeightScenarios = { "full", "hybrid-minimum", "capped", "off" };
+
+        [UnityTest]
+        public IEnumerator EightLaneActivityUsesTheProfileIdleWeight(
+            [ValueSource(nameof(IdleWeightScenarios))] string scenario)
+        {
+            var profile = Profile();
+            profile.InactiveFretWeight = .05f;
+            var preset = EliteDrumsLayoutPreset.Full;
+            profile.FretActivityMode = scenario switch
+            {
+                "hybrid-minimum" => EliteFretActivityMode.HybridDynamic,
+                "off" => EliteFretActivityMode.Off,
+                _ => EliteFretActivityMode.FullyDynamic
+            };
+            if (scenario == "hybrid-minimum") Array.Fill(preset.FretWeights, .25f);
+            if (scenario == "capped") profile.MaxDynamicFretScale = 1f;
+
+            var chart = PreparedElitePlayerFixture.CreateChart(Note(EliteDrumPad.Snare, 12));
+            chart.SyncTrack.GenerateBeatlines(24d);
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(chart, profile, preset, noFail: true);
+            var player = Fixture.Player;
+            var baseWidth = player.GetType().GetMethod("NoteBaseWidth", INSTANCE);
+            float Width(int fret, double time) => (float)baseWidth.Invoke(player, new object[] { fret, time });
+            float expectedActiveShare = scenario switch
+            {
+                "hybrid-minimum" => .25f / (.25f + 7 * .05f),
+                "capped" => 1f / 5,
+                "off" => 1f / 8,
+                _ => 2f / (2f + 7 * .05f)
+            };
+            foreach (double time in new[] { 12d, 24d, 12d })
+            {
+                float activeShare = time == 12 ? expectedActiveShare : 1f / 8;
+                Assert.That(Width(0, time), Is.EqualTo(2 * activeShare).Within(.00001f));
+                for (int i = 1; i < 8; i++)
+                    Assert.That(Width(i, time), Is.EqualTo(2 * (1 - activeShare) / 7).Within(.00001f));
+            }
+        }
+
+        private static readonly float[] ActivityWidthLimits = { 1f, 1.25f };
+
+        [UnityTest]
+        public IEnumerator ActivityWidthLimitPrecedesExpansion(
+            [ValueSource(nameof(ActivityWidthLimits))] float limit)
+        {
+            var profile = Profile();
+            profile.FretActivityMode = EliteFretActivityMode.FullyDynamic;
+            profile.MaxDynamicFretScale = limit;
+            profile.RapidAlternationThreshold = EliteRapidAlternation.Eighth;
+            profile.ExpandFretsForFlams = true;
+            var collision = Note(EliteDrumPad.Tom1, 20);
+            collision.AddChildNote(Note(EliteDrumPad.LeftCrash, 20));
+            var chart = PreparedElitePlayerFixture.CreateChart(Note(EliteDrumPad.Snare, 2), collision,
+                Note(EliteDrumPad.Snare, 36, flat: true),
+                Note(EliteDrumPad.Tom1, 52), Note(EliteDrumPad.LeftCrash, 52.25));
+            chart.SyncTrack.GenerateBeatlines(56d);
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(chart, profile, EliteDrumsLayoutPreset.Compact, noFail: true);
+            var player = Fixture.Player;
+            var getEdges = player.GetType().GetMethod("TryGetKickBoundaries", INSTANCE);
+            var baseWidth = player.GetType().GetMethod("NoteBaseWidth", INSTANCE);
+            foreach (var (time, column) in new[] { (2d, 0), (20d, 2), (36d, 0), (52d, 2), (2d, 0) })
+            {
+                var edges = (float[])getEdges.Invoke(player, new object[] { Note(EliteDrumPad.Kick, time) });
+                Assert.That(edges[0], Is.Zero);
+                Assert.That(edges[5], Is.EqualTo(1f).Within(.00001f));
+                for (int i = 0; i < 5; i++)
+                {
+                    float ordinary = i == column ? limit / 5 : (1 - limit / 5) / 4;
+                    Assert.That((float)baseWidth.Invoke(player, new object[] { i, time }),
+                        Is.EqualTo(2f * ordinary).Within(.00001f));
+                    if (time == 2) Assert.That(edges[i + 1] - edges[i], Is.EqualTo(ordinary).Within(.00001f));
+                }
+                if (time != 2) Assert.That(edges[column + 1] - edges[column], Is.GreaterThan(limit / 5));
+            }
+        }
+
+        private static readonly string[] CappedEightLaneCases = { "fixed", "grown", "weighted-grown", "hybrid-lefty", "one-standard" };
+
+        [UnityTest]
+        public IEnumerator EightLaneActivityLimitUsesTheStandardFiveLaneReference(
+            [ValueSource(nameof(CappedEightLaneCases))] string scenario)
+        {
+            var preset = EliteDrumsLayoutPreset.Full;
+            bool hybrid = scenario == "hybrid-lefty";
+            preset.GrowHighway = scenario is "grown" or "weighted-grown";
+            if (scenario == "weighted-grown") Array.Fill(preset.FretWeights, 2f);
+            if (hybrid) preset.FretWeights[1] = .5f;
+            var profile = Profile();
+            profile.FretActivityMode = hybrid ? EliteFretActivityMode.HybridDynamic : EliteFretActivityMode.FullyDynamic;
+            profile.LeftyFlip = hybrid;
+            profile.MaxDynamicFretScale = scenario == "one-standard" ? 1f : 1.25f;
+            float capWidth = profile.MaxDynamicFretScale * .4f;
+            var pair = Note(EliteDrumPad.Snare, 20);
+            pair.AddChildNote(Note(EliteDrumPad.HiHat, 20));
+            var chart = PreparedElitePlayerFixture.CreateChart(Note(EliteDrumPad.Snare, 2), pair);
+            chart.SyncTrack.GenerateBeatlines(24d);
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(chart, profile, preset, noFail: true);
+            var player = Fixture.Player;
+            var getEdges = player.GetType().GetMethod("TryGetKickBoundaries", INSTANCE);
+            float road = (float)player.GetType().GetProperty("HighwayWidth").GetValue(player);
+            Assert.That(road, Is.EqualTo(scenario == "weighted-grown" ? 4f : preset.GrowHighway ? 3.2f : 2f).Within(.00001f));
+            foreach (double time in new[] { 2d, 20d, 2d })
+            {
+                var edges = (float[])getEdges.Invoke(player, new object[] { Note(EliteDrumPad.Kick, time) });
+                float Width(int col) => (edges[col + 1] - edges[col]) * road;
+                Assert.That(edges[0], Is.Zero);
+                Assert.That(edges[8], Is.EqualTo(1f).Within(.00001f));
+                Assert.That(Width(hybrid ? 7 : 0), Is.EqualTo(capWidth).Within(.00001f));
+                if (time == 20)
+                {
+                    if (hybrid) Assert.That(Width(6), Is.EqualTo(2 * Width(5)).Within(.00001f));
+                    else Assert.That(Width(1), Is.EqualTo(capWidth).Within(.00001f));
+                }
+                foreach (var col in Enumerable.Range(0, 8))
+                    Assert.That(Width(col), Is.InRange(.01f, capWidth + .00001f));
+            }
+        }
+
         private static readonly string[] RapidAlternationCases =
             { "sixteenth", "eighth", "quarter", "auto-slow", "auto-moderate", "auto-fast", "lefty", "default", "fixed-width", "separate" };
 

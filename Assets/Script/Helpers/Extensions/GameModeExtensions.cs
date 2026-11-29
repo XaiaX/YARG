@@ -135,6 +135,8 @@ namespace YARG.Helpers.Extensions
                 possibleOptions.Add((nameof(YargProfile.DynamicMarkerSize), null));
                 possibleOptions.Add((nameof(YargProfile.DynamicFretWidths), null));
                 possibleOptions.Add((nameof(YargProfile.FretActivityMode), null));
+                possibleOptions.Add((nameof(YargProfile.MaxDynamicFretScale), null));
+                possibleOptions.Add((nameof(YargProfile.InactiveFretWeight), null));
                 possibleOptions.Add((nameof(YargProfile.ExpandFretsForFlams), null));
                 possibleOptions.Add((nameof(YargProfile.RapidAlternationThreshold), null));
                 possibleOptions.Add((nameof(YargProfile.AutomaticFretColors), null));

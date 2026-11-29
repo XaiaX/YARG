@@ -100,6 +100,10 @@ namespace YARG.Menu.ProfileList
         [SerializeField]
         private TMP_Dropdown _flamLayoutDropdown;
         [SerializeField]
+        private Slider _fretWidthSliderPrefab;
+        private (Slider Slider, TMP_Text Label) _fretWidthLimit;
+        private (Slider Slider, TMP_Text Label) _inactiveFretWeight;
+        [SerializeField]
         private TMP_Dropdown _engineDropdown;
         [SerializeField]
         private TMP_Dropdown _themeDropdown;
@@ -491,7 +495,34 @@ namespace YARG.Menu.ProfileList
                 ToggleRow(nameof(YargProfile.DynamicFretWidths), _profile.DynamicFretWidths, on => _profile.DynamicFretWidths = on);
                 ChoiceRow(nameof(YargProfile.FretActivityMode), (EliteFretActivityMode[])Enum.GetValues(typeof(EliteFretActivityMode)),
                     _profile.FretActivityMode, mode => Localize.Key("Enum.EliteFretActivityMode", mode),
-                    mode => _profile.FretActivityMode = mode);
+                    mode =>
+                    {
+                        _profile.FretActivityMode = mode;
+                        RefreshFretWidthSliders();
+                    });
+                if (_fretWidthLimit.Slider == null)
+                {
+                    var maxWidth = CreateRow(nameof(YargProfile.MaxDynamicFretScale), ProfileSettingStrings.DRUM_FLAM_LAYOUT);
+                    _fretWidthLimit = CreateFretWidthSlider(maxWidth,
+                        YargProfile.MIN_ACTIVITY_FRET_SCALE * FRET_SCALE_STEPS_PER_UNIT,
+                        YargProfile.MAX_ACTIVITY_FRET_SCALE * FRET_SCALE_STEPS_PER_UNIT + 1);
+                    _fretWidthLimit.Slider.onValueChanged.AddListener(step =>
+                    {
+                        _profile.MaxDynamicFretScale = step == _fretWidthLimit.Slider.maxValue ? 0f : step / FRET_SCALE_STEPS_PER_UNIT;
+                        RefreshFretWidthSliders();
+                    });
+
+                    var idleWeight = CreateRow(nameof(YargProfile.InactiveFretWeight), ProfileSettingStrings.DRUM_FLAM_LAYOUT);
+                    _inactiveFretWeight = CreateFretWidthSlider(idleWeight,
+                        YargProfile.MIN_INACTIVE_FRET_WEIGHT * IDLE_WEIGHT_STEPS_PER_UNIT,
+                        YargProfile.DEFAULT_INACTIVE_FRET_WEIGHT * IDLE_WEIGHT_STEPS_PER_UNIT);
+                    _inactiveFretWeight.Slider.onValueChanged.AddListener(step =>
+                    {
+                        _profile.InactiveFretWeight = step / IDLE_WEIGHT_STEPS_PER_UNIT;
+                        RefreshFretWidthSliders();
+                    });
+                }
+                RefreshFretWidthSliders();
                 ToggleRow(nameof(YargProfile.ExpandFretsForFlams), _profile.ExpandFretsForFlams, on => _profile.ExpandFretsForFlams = on);
                 ChoiceRow(nameof(YargProfile.RapidAlternationThreshold), (EliteRapidAlternation[])Enum.GetValues(typeof(EliteRapidAlternation)),
                     _profile.RapidAlternationThreshold, mode => Localize.Key("Enum.EliteRapidAlternation", mode),
@@ -565,6 +596,47 @@ namespace YARG.Menu.ProfileList
                 dropdown.SetValueWithoutNotify(Array.IndexOf(choices, value));
                 dropdown.onValueChanged.AddListener(i => save(choices[i]));
             }
+        }
+
+        private const int FRET_SCALE_STEPS_PER_UNIT = 20;
+
+        private const int IDLE_WEIGHT_STEPS_PER_UNIT = 100;
+
+        private (Slider Slider, TMP_Text Label) CreateFretWidthSlider(Transform row, float minStep, float maxStep)
+        {
+            var template = row.GetComponentInChildren<TMP_Dropdown>(true);
+            var label = Instantiate(template.captionText, row, false);
+            template.gameObject.SetActive(false);
+            var valueRect = label.rectTransform;
+            valueRect.anchorMin = new Vector2(.73f, .04f);
+            valueRect.anchorMax = new Vector2(.98f, .50f);
+            valueRect.offsetMin = valueRect.offsetMax = Vector2.zero;
+            label.alignment = TextAlignmentOptions.MidlineRight;
+            label.raycastTarget = false;
+
+            var slider = Instantiate(_fretWidthSliderPrefab, row, false);
+            var rect = (RectTransform)slider.transform;
+            rect.anchorMin = new Vector2(.04f, .27f);
+            rect.anchorMax = new Vector2(.70f, .27f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(0f, 10f);
+            slider.wholeNumbers = true;
+            slider.minValue = minStep;
+            slider.maxValue = maxStep;
+            return (slider, label);
+        }
+
+        private void RefreshFretWidthSliders()
+        {
+            float limit = _profile.MaxDynamicFretScale;
+            _fretWidthLimit.Slider.SetValueWithoutNotify(limit > 0 ? limit * FRET_SCALE_STEPS_PER_UNIT : _fretWidthLimit.Slider.maxValue);
+            _fretWidthLimit.Label.text = limit > 0 ? $"{limit:0.00}×" : Localize.Key("Menu.ProfileList.UnlimitedFretWidth");
+            float idle = _profile.InactiveFretWeight;
+            _inactiveFretWeight.Slider.SetValueWithoutNotify(idle * IDLE_WEIGHT_STEPS_PER_UNIT);
+            _inactiveFretWeight.Label.text = $"{idle:0.00}";
+            bool enabled = _profile.FretActivityMode != EliteFretActivityMode.Off;
+            _fretWidthLimit.Slider.interactable = enabled;
+            _inactiveFretWeight.Slider.interactable = enabled;
         }
 
         private void EnableSettingsForGameMode()

@@ -75,7 +75,10 @@ namespace YARG.Gameplay.Visuals
         private readonly List<Window>[] _windows;
         private readonly List<Window>[] _activityWindows;
         private readonly float[] _activeWeights;
+        private readonly float _inactiveWeight;
         private readonly float[] _activityWeightsAtSample;
+        private readonly float[] _sortedActivityWeights;
+        private readonly double _maxActivityShare;
         private double _activityWeightTotal;
         internal bool UsesActivityWidths => _activeWeights != null;
         private readonly IReadOnlyList<EliteDrumNote> _notes;
@@ -103,10 +106,12 @@ namespace YARG.Gameplay.Visuals
             SyncTrack sync, Func<EliteDrumNote, int> centerDotFootprint, bool dynamicWidths = true,
             bool expandFretsForFlams = false, bool usesKickBars = true, float[] restingEdges = null,
             float highwayWidth = TrackPlayer.TRACK_WIDTH, bool fitGems = false,
-            EliteRapidAlternation rapidAlternation = EliteRapidAlternation.None, float[] activeWeights = null)
+            EliteRapidAlternation rapidAlternation = EliteRapidAlternation.None, float[] activeWeights = null,
+            float maxDynamicFretScale = 0f, float inactiveWeight = YargProfile.DEFAULT_INACTIVE_FRET_WEIGHT)
         {
             _columns = columns;
             _activeWeights = activeWeights;
+            _inactiveWeight = inactiveWeight;
             _restingEdges = UsesActivityWidths ? null : restingEdges;
             _highwayWidth = highwayWidth;
             _notes = notes;
@@ -118,6 +123,12 @@ namespace YARG.Gameplay.Visuals
             if (UsesActivityWidths)
             {
                 _activityWeightsAtSample = new float[columns];
+                if (maxDynamicFretScale > 0)
+                {
+                    _maxActivityShare = Math.Max(1d / columns,
+                        maxDynamicFretScale * EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH / highwayWidth);
+                    _sortedActivityWeights = new float[columns];
+                }
                 _activityWindows = new List<Window>[columns];
                 PlanFretActivity(strips, receptorOf, columnOf, usesKickBars);
             }
@@ -328,7 +339,7 @@ namespace YARG.Gameplay.Visuals
                 }
             }
 
-            bool ChangesWeight(int column) => _activeWeights[column] > EliteDrumsLayoutPreset.MIN_FRET_WEIGHT;
+            bool ChangesWeight(int column) => _activeWeights[column] > _inactiveWeight;
         }
 
         private void AddWindow(List<Window>[] byColumn, int column, EliteDrumNote first, EliteDrumNote last)
@@ -638,22 +649,14 @@ namespace YARG.Gameplay.Visuals
                 double quarter = QuarterAt(time), total = 0;
                 double extra = 2 * EliteDrumsRuntimeGeometry.GetPairWidthFactor(_columns) - 1;
                 _deformed = UsesActivityWidths;
-                _activityWeightTotal = 0;
+                if (UsesActivityWidths) SampleActivityWeights(quarter);
                 for (int i = 0; i < _columns; i++)
                 {
                     double amount = Weight(_windows[i], quarter);
                     _deformed |= amount > 0;
                     double width = 1 + extra * amount;
                     double demand = width * (_columns - 1) / (_columns - width);
-                    double baseWeight;
-                    if (UsesActivityWidths)
-                    {
-                        const float idleWeight = EliteDrumsLayoutPreset.MIN_FRET_WEIGHT;
-                        baseWeight = idleWeight + (_activeWeights[i] - idleWeight) * Weight(_activityWindows[i], quarter);
-                        _activityWeightsAtSample[i] = (float)baseWeight;
-                        _activityWeightTotal += baseWeight;
-                    }
-                    else baseWeight = RestingEdge(i + 1) - RestingEdge(i);
+                    double baseWeight = UsesActivityWidths ? _activityWeightsAtSample[i] : RestingEdge(i + 1) - RestingEdge(i);
                     total += demand * baseWeight;
                     _edges[i + 1] = (float)total;
                 }
@@ -661,6 +664,41 @@ namespace YARG.Gameplay.Visuals
                     for (int i = 1; i <= _columns; i++) _edges[i] /= (float)total;
             }
             return _deformed ? _edges : _restingEdges;
+        }
+
+        private void SampleActivityWeights(double quarter)
+        {
+            _activityWeightTotal = 0;
+            float largest = 0;
+            for (int i = 0; i < _columns; i++)
+            {
+                double activity = Weight(_activityWindows[i], quarter);
+                float weight = (float)(_inactiveWeight + (_activeWeights[i] - _inactiveWeight) * activity);
+                _activityWeightsAtSample[i] = weight;
+                _activityWeightTotal += weight;
+                largest = Math.Max(largest, weight);
+            }
+            if (_sortedActivityWeights == null || largest <= _activityWeightTotal * _maxActivityShare) return;
+
+            // Give each oversized fret its cap, then divide the remaining width in proportion
+            // to the other weights. Collision and flam expansion runs on this ordinary layout.
+            Array.Copy(_activityWeightsAtSample, _sortedActivityWeights, _columns);
+            Array.Sort(_sortedActivityWeights);
+            double remainingWeight = _activityWeightTotal;
+            double remainingShare = 1;
+            double ceiling = remainingWeight * _maxActivityShare;
+            for (int i = _columns - 1; i > 0 && _sortedActivityWeights[i] > ceiling; i--)
+            {
+                remainingWeight -= _sortedActivityWeights[i];
+                remainingShare -= _maxActivityShare;
+                ceiling = remainingWeight * _maxActivityShare / remainingShare;
+            }
+            _activityWeightTotal = 0;
+            for (int i = 0; i < _columns; i++)
+            {
+                _activityWeightsAtSample[i] = Math.Min(_activityWeightsAtSample[i], (float)ceiling);
+                _activityWeightTotal += _activityWeightsAtSample[i];
+            }
         }
 
         // Natural note width before collisions borrow space from neighboring frets.

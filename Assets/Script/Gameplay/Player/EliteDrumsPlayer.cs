@@ -260,6 +260,13 @@ namespace YARG.Gameplay.Player
             int activePlayers = GameManager.YargPlayers?.Count(p => !p.SittingOut) ?? GameManager.TotalPlayers;
             AppliesHighwayGrowth = Layout.GrowHighway && activePlayers <= 1;
             _highwayWidth = AppliesHighwayGrowth ? TRACK_WIDTH * Layout.TotalWeight / 5f : TRACK_WIDTH;
+            if (AppliesHighwayGrowth && Player.Profile.FretActivityMode != EliteFretActivityMode.Off &&
+                Player.Profile.MaxDynamicFretScale > 0)
+            {
+                // A highway wider than the sum of all caps could never be filled.
+                float maxFretWidth = Player.Profile.MaxDynamicFretScale * EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH;
+                _highwayWidth = Math.Min(_highwayWidth, Layout.Lanes.Count * maxFretWidth);
+            }
             var compact = EliteDrumsLayoutResolver.Resolve(EliteDrumsLayoutPreset.Compact);
             UsesHistoricalPedalBars = Layout.Lanes.Count == compact.Lanes.Count &&
                 Layout.Lanes.Select(lane => string.Join(",", lane.EffectiveIds))
@@ -549,7 +556,7 @@ namespace YARG.Gameplay.Player
             var mode = Player.Profile.FretActivityMode;
             float[] activeWeights = null;
             if (mode == EliteFretActivityMode.FullyDynamic || (mode == EliteFretActivityMode.HybridDynamic &&
-                Layout.TotalWeight > LaneCount * EliteDrumsLayoutPreset.MIN_FRET_WEIGHT))
+                Layout.TotalWeight > LaneCount * Player.Profile.InactiveFretWeight))
             {
                 activeWeights = new float[LaneCount];
                 for (int column = 0; column < LaneCount; column++)
@@ -560,7 +567,7 @@ namespace YARG.Gameplay.Player
                 GetReceptorKey, note => EliteDrumsRuntimeGeometry.GetCollisionPartner(this, note), GetVisualPosition,
                 SyncTrack, GetCenterDotFootprint, Player.Profile.DynamicFretWidths, Player.Profile.ExpandFretsForFlams, UsesKickBars,
                 Layout.GetRestingEdges(Player.Profile.LeftyFlip), HighwayWidth, Layout.FitGemsToFret,
-                Player.Profile.RapidAlternationThreshold, activeWeights);
+                Player.Profile.RapidAlternationThreshold, activeWeights, Player.Profile.MaxDynamicFretScale, Player.Profile.InactiveFretWeight);
             _fretBoundaryDotSpacing = 0;
             UpdateFretBoundaryDotRows();
         }

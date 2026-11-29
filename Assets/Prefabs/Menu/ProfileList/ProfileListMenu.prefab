@@ -6366,6 +6366,7 @@ MonoBehaviour:
   _useCymbalModelsToggle: {fileID: 4436803752884059520}
   _starPowerActivationTypeDropdown: {fileID: 2746416087152779589}
   _flamLayoutDropdown: {fileID: 3927215292638606474}
+  _fretWidthSliderPrefab: {fileID: 8696487122370294474, guid: abd40d758b3e1a74486df5d631e4a775, type: 3}
   _engineDropdown: {fileID: 3309179628695891860}
   _themeDropdown: {fileID: 4805044007390359996}
   _colorProfileDropdown: {fileID: 5317595837428790396}
