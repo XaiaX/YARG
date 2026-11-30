@@ -32,6 +32,8 @@ namespace YARG.Menu.ProfileInfo
         private YargPlayer _player;
         private ControlBinding _binding;
 
+        internal TextMeshProUGUI LabelStyle => _bindingNameText;
+
         public void Init(EditBindsTab editBindsTab, YargPlayer player, ControlBinding binding)
         {
             _editBindsTab = editBindsTab;

@@ -18,6 +18,7 @@ using YARG.Gameplay.Visuals;
 using YARG.Helpers;
 using YARG.Helpers.Authoring;
 using YARG.Helpers.Extensions;
+using YARG.Input;
 using YARG.Player;
 using YARG.Settings;
 using YARG.Themes;
@@ -975,6 +976,7 @@ namespace YARG.Gameplay.Player
         private void OnPadHit(EliteDrumsAction action, bool noteWasHit, bool bonus,
             bool wasOverhitInLane, DrumNoteType type, float velocity)
         {
+            if (action == EliteDrumsAction.EliteHiHatPedalHit) action = EliteDrumsAction.EliteStomp;
             if (Engine.IsCodaActive)
             {
                 CurrentCoda?.HitLane(Engine.CurrentTime, (int) action);
@@ -1065,10 +1067,11 @@ namespace YARG.Gameplay.Player
         private static int GetInputPad(EliteDrumsAction action) => action switch
             {
                 EliteDrumsAction.Kick => (int) EliteDrumPad.Kick,
-                EliteDrumsAction.EliteStomp or EliteDrumsAction.EliteSplash => (int) EliteDrumPad.HatPedal,
+                EliteDrumsAction.EliteStomp or EliteDrumsAction.EliteSplash or
+                    EliteDrumsAction.EliteHiHatPedalHit => (int) EliteDrumPad.HatPedal,
                 EliteDrumsAction.EliteSnare => (int) EliteDrumPad.Snare,
                 EliteDrumsAction.EliteClosedHiHat or EliteDrumsAction.EliteOpenHiHat or
-                    EliteDrumsAction.EliteSizzleHiHat => (int) EliteDrumPad.HiHat,
+                    EliteDrumsAction.EliteSizzleHiHat or EliteDrumsAction.EliteHiHat => (int) EliteDrumPad.HiHat,
                 EliteDrumsAction.EliteLeftCrash => (int) EliteDrumPad.LeftCrash,
                 EliteDrumsAction.EliteTom1 => (int) EliteDrumPad.Tom1,
                 EliteDrumsAction.EliteTom2 => (int) EliteDrumPad.Tom2,
@@ -1140,8 +1143,31 @@ namespace YARG.Gameplay.Player
             // Elite bindings retain the legacy actions for generated targets, but only the
             // selected chart's action family may reach its typed engine or replay recording.
             var action = input.GetAction<EliteDrumsAction>();
+            if (action is EliteDrumsAction.EliteHiHat or EliteDrumsAction.EliteHiHatPedalState or
+                EliteDrumsAction.EliteHiHatPedalHit)
+            {
+                if (Player.Profile.EliteDrumsDownchartTarget != null) return true;
+                if (action == EliteDrumsAction.EliteHiHatPedalState && input.Integer == 1)
+                {
+                    // Only a real binding edge reaches this path. State snapshots below
+                    // bypass interception and cannot manufacture another pedal strike.
+                    QueueGameplayInput(input);
+                    input = GameInput.Create(input.Time, EliteDrumsAction.EliteHiHatPedalHit, true);
+                }
+                if (action == EliteDrumsAction.EliteHiHat && input.Axis > 0 && float.IsFinite(input.Axis))
+                {
+                    var pedal = (HiHatPedalStateBinding)Player.Bindings[GameMode.EliteDrums]
+                        .TryGetBindingByKey("EliteDrums.HiHatPedalState");
+                    // Record the state used by this strike, including changes made before
+                    // song start or while paused. Replay must not sample a live device.
+                    QueueGameplayInput(GameInput.Create(input.Time, EliteDrumsAction.EliteHiHatPedalState,
+                        pedal.ReadStateAtStrike()));
+                }
+                return false;
+            }
             if (action == EliteDrumsAction.EliteHiHatPosition)
-                return !EngineParams.HiHatClosureSuppression || input.Integer != 1;
+                return Player.Profile.EliteDrumsDownchartTarget != null || input.Integer != 1 ||
+                    (!EngineParams.StompSatisfiesSplash && !EngineParams.HiHatClosureSuppression);
             if (Player.Profile.EliteDrumsDownchartTarget is null)
             {
                 if (Player.Profile.CurrentDifficulty == Difficulty.Beginner &&

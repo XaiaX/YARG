@@ -1313,6 +1313,16 @@
 			"Kick": "Kick Pedal"
 		},
 		"EliteDrums": {
+			"Groups": {
+				"SnareToms": "Snare and Toms",
+				"Cymbals": "Cymbals",
+				"DiscreteHiHat": "Discrete Hi-Hat Inputs",
+				"PedalControlledHiHat": "Pedal-Controlled Hi-Hat",
+				"FourLane": "4-Lane Compatibility",
+				"FiveLane": "5-Lane Compatibility"
+			},
+			"HiHat": "Hi-Hat Strike (Use Pedal State)",
+			"HiHatPedalState": "Hi-Hat Pedal State (Held Button / CC)",
 			"Stomp": "Hi-Hat Pedal Stomp",
 			"HiHatPosition": "Hi-Hat Position (CC)",
 			"Splash": "Hi-Hat Pedal Splash",

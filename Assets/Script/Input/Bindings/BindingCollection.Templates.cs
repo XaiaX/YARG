@@ -94,19 +94,24 @@ namespace YARG.Input
         {
             new DrumPadButtonBinding("Drums.Kick", (int) EliteDrumsAction.Kick),
 
-            new DrumPadButtonBinding("EliteDrums.Stomp", (int) EliteDrumsAction.EliteStomp),
-            new HiHatPositionBinding(),
-            new DrumPadButtonBinding("EliteDrums.Splash", (int) EliteDrumsAction.EliteSplash),
             new DrumPadButtonBinding("EliteDrums.Snare", (int) EliteDrumsAction.EliteSnare),
-            new DrumPadButtonBinding("EliteDrums.ClosedHiHat", (int) EliteDrumsAction.EliteClosedHiHat),
-            new DrumPadButtonBinding("EliteDrums.SizzleHiHat", (int) EliteDrumsAction.EliteSizzleHiHat),
-            new DrumPadButtonBinding("EliteDrums.OpenHiHat", (int) EliteDrumsAction.EliteOpenHiHat),
-            new DrumPadButtonBinding("EliteDrums.LeftCrash", (int) EliteDrumsAction.EliteLeftCrash),
             new DrumPadButtonBinding("EliteDrums.Tom1", (int) EliteDrumsAction.EliteTom1),
             new DrumPadButtonBinding("EliteDrums.Tom2", (int) EliteDrumsAction.EliteTom2),
             new DrumPadButtonBinding("EliteDrums.Tom3", (int) EliteDrumsAction.EliteTom3),
+
+            new DrumPadButtonBinding("EliteDrums.LeftCrash", (int) EliteDrumsAction.EliteLeftCrash),
             new DrumPadButtonBinding("EliteDrums.Ride", (int) EliteDrumsAction.EliteRide),
             new DrumPadButtonBinding("EliteDrums.RightCrash", (int) EliteDrumsAction.EliteRightCrash),
+
+            new DrumPadButtonBinding("EliteDrums.ClosedHiHat", (int) EliteDrumsAction.EliteClosedHiHat),
+            new DrumPadButtonBinding("EliteDrums.SizzleHiHat", (int) EliteDrumsAction.EliteSizzleHiHat),
+            new DrumPadButtonBinding("EliteDrums.OpenHiHat", (int) EliteDrumsAction.EliteOpenHiHat),
+            new DrumPadButtonBinding("EliteDrums.Stomp", (int) EliteDrumsAction.EliteStomp),
+            new DrumPadButtonBinding("EliteDrums.Splash", (int) EliteDrumsAction.EliteSplash),
+            new HiHatPositionBinding(),
+
+            new DrumPadButtonBinding("EliteDrums.HiHat", (int) EliteDrumsAction.EliteHiHat),
+            new HiHatPedalStateBinding(),
 
             new DrumPadButtonBinding("EliteDrums.FourLaneRedDrum", (int) EliteDrumsAction.FourLaneRedDrum),
             new DrumPadButtonBinding("EliteDrums.FourLaneYellowDrum", (int) EliteDrumsAction.FourLaneYellowDrum),
@@ -120,7 +125,7 @@ namespace YARG.Input
             new DrumPadButtonBinding("EliteDrums.FiveLaneBlueDrum", (int) EliteDrumsAction.FiveLaneBlueDrum),
             new DrumPadButtonBinding("EliteDrums.FiveLaneGreenDrum", (int) EliteDrumsAction.FiveLaneGreenDrum),
             new DrumPadButtonBinding("EliteDrums.FiveLaneYellowCymbal", (int) EliteDrumsAction.FiveLaneYellowCymbal),
-            new DrumPadButtonBinding("EliteDrums.FiveLaneOrangeCymbal", (int) EliteDrumsAction.FiveLaneOrangeCymbal)
+            new DrumPadButtonBinding("EliteDrums.FiveLaneOrangeCymbal", (int) EliteDrumsAction.FiveLaneOrangeCymbal),
         };
 
         public static BindingCollection CreateProGuitarBindings() => new(GameMode.ProGuitar)

@@ -165,11 +165,12 @@ namespace YARG.Tests.EditMode
             Assert.That(History[2].PedalClosed, Is.True);
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void SavedHiHatPositionProducesOnlyCalibratedClosureEdges(bool inverted)
+        [TestCase(false, "EliteDrums.HiHatPosition", 14)]
+        [TestCase(true, "EliteDrums.HiHatPosition", 14)]
+        [TestCase(false, "EliteDrums.HiHatPedalState", 16)]
+        [TestCase(true, "EliteDrums.HiHatPedalState", 16)]
+        public void SavedHiHatPositionProducesOnlyCalibratedClosureEdges(bool inverted, string key, int action)
         {
-            const string key = "EliteDrums.HiHatPosition";
             var device = Device(707, 9);
             Assign(device);
             Assert.That(Bind(device, key, 4, true), Is.True);
@@ -195,6 +196,9 @@ namespace YARG.Tests.EditMode
             Call(_bindings, "EnableInputs");
             Call(binding, "UpdateForFrame", 0d);
             Assert.That(inputs, Is.Empty, "Resolving the device must not manufacture a closure.");
+            if (action == 16)
+                Assert.That(Call(binding, "ReadStateAtStrike"), Is.False,
+                    "An unobserved inverted CC must not close the hat merely by resolving.");
 
             var inputSystem = Type("UnityEngine.InputSystem.InputSystem");
             var queue = inputSystem.GetMethod("QueueDeltaStateEvent").MakeGenericMethod(typeof(byte));
@@ -221,11 +225,36 @@ namespace YARG.Tests.EditMode
             }
 
             Assert.That(inputs, Has.Count.EqualTo(3));
-            Assert.That(inputs.All(input => input.GetAction<EliteDrumsAction>() == EliteDrumsAction.EliteHiHatPosition));
+            Assert.That(inputs.All(input => input.Action == action));
             Assert.That(inputs.Select(input => input.Button).ToArray(), Is.EqualTo(new[] { true, false, true }));
         }
 
         private delegate void ActionRecorder(ref GameInput input);
+
+        [Test]
+        public void PedalControlledHatHasSeparateStrikeAndStateBindings()
+        {
+            Assert.That(Get(GetBinding("EliteDrums.HiHat"), "Action"), Is.EqualTo(15));
+            Assert.That(Get(GetBinding("EliteDrums.HiHatPedalState"), "Action"), Is.EqualTo(16));
+            var device = Device(707, 9);
+            Assign(device);
+            Assert.That(Bind(device, "EliteDrums.HiHat", 42), Is.True);
+            Assert.That(Bind(device, "EliteDrums.HiHatPedalState", 4, true), Is.True);
+            Assert.That(Get(GetBinding("EliteDrums.HiHatPosition"), "Action"), Is.EqualTo(14),
+                "Existing CC closure mappings keep their historical action.");
+        }
+
+        [Test]
+        public void PedalStateCcUsesItsCalibratedStateInDiagnostics()
+        {
+            var device = Device(707, 9);
+            Assign(device);
+            Assert.That(Bind(device, "EliteDrums.HiHatPedalState", 4, true), Is.True);
+            Capture();
+            Publish(707, 0xB9, 4, 127);
+            Publish(707, 0xB9, 4, 0);
+            Assert.That(History.Select(record => record.PedalClosed), Is.EqualTo(new bool?[] { true, false }));
+        }
 
         [TestCase(0xA9, 42, 91, 3, true, 2, 91)]
         [TestCase(0xD9, 91, 255, 2, true, 1, 91)]

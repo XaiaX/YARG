@@ -387,6 +387,11 @@ namespace YARG.Gameplay.Player
             // Allow the input to be explicitly ignored before processing it
             if (InterceptInput(ref input)) return;
 
+            QueueGameplayInput(input);
+        }
+
+        protected void QueueGameplayInput(GameInput input)
+        {
             BaseEngine.QueueInput(ref input);
             OnInputQueued(input);
             _replayInputs.Add(input);

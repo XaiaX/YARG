@@ -1,9 +1,11 @@
 using Cysharp.Threading.Tasks;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using YARG.Core;
 using YARG.Helpers.Extensions;
 using YARG.Input;
+using YARG.Localization;
 using YARG.Menu.Navigation;
 using YARG.Player;
 
@@ -108,6 +110,22 @@ namespace YARG.Menu.ProfileInfo
             // Create the list of bindings
             foreach (var binding in collection)
             {
+                if (collection.Mode == GameMode.EliteDrums)
+                {
+                    string section = binding.Key switch
+                    {
+                        "EliteDrums.Snare" => "SnareToms",
+                        "EliteDrums.LeftCrash" => "Cymbals",
+                        "EliteDrums.ClosedHiHat" => "DiscreteHiHat",
+                        "EliteDrums.HiHat" => "PedalControlledHiHat",
+                        "EliteDrums.FourLaneRedDrum" => "FourLane",
+                        "EliteDrums.FiveLaneRedDrum" => "FiveLane",
+                        _ => null
+                    };
+                    if (section != null)
+                        AddSectionHeader(Localize.Key("Bindings.EliteDrums.Groups", section));
+                }
+
                 switch (binding)
                 {
                     case ButtonBinding button:
@@ -142,6 +160,30 @@ namespace YARG.Menu.ProfileInfo
                     _micBindGroup.gameObject.SetActive(false);
                 }
             }
+        }
+
+        private void AddSectionHeader(string text)
+        {
+            var source = _buttonGroupPrefab.GetComponentInChildren<BindHeader>(true).LabelStyle;
+            var row = new GameObject("Binding Section", typeof(RectTransform), typeof(LayoutElement));
+            row.layer = _bindsList.gameObject.layer;
+            row.transform.SetParent(_bindsList, false);
+
+            var layout = row.GetComponent<LayoutElement>();
+            layout.minHeight = 60f;
+            layout.preferredHeight = 60f;
+            layout.flexibleHeight = 0f;
+
+            var label = row.AddComponent<TextMeshProUGUI>();
+            label.font = source.font;
+            label.fontSharedMaterial = source.fontSharedMaterial;
+            label.fontSize = source.fontSize * (5f / 6f);
+            label.fontStyle = source.fontStyle | FontStyles.Bold;
+            label.color = source.color;
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.margin = new Vector4(20f, 12f, 0f, 0f);
+            label.raycastTarget = false;
+            label.text = text;
         }
 
         public UniTask<bool> ShowControlDialog(YargPlayer player, ControlBinding binding)

@@ -7,12 +7,16 @@ using YARG.Input.Serialization;
 
 namespace YARG.Input
 {
-    internal sealed class HiHatPositionBinding : ButtonBinding
+    internal class HiHatPositionBinding : ButtonBinding
     {
         internal const float MIN_CLOSED_THRESHOLD = .01f;
         private const float DEFAULT_CLOSED_THRESHOLD = .8f;
 
-        public HiHatPositionBinding() : base("EliteDrums.HiHatPosition", (int) EliteDrumsAction.EliteHiHatPosition)
+        public HiHatPositionBinding() : this("EliteDrums.HiHatPosition", EliteDrumsAction.EliteHiHatPosition)
+        {
+        }
+
+        protected HiHatPositionBinding(string name, EliteDrumsAction action) : base(name, (int) action)
         {
         }
 
