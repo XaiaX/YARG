@@ -90,8 +90,11 @@ namespace YARG.Tests.PlayMode
             {
                 initial, ColorProfile.Default, false, commit, (Action)(() => { }), isCurrent,
                 acceptLayout, acceptColor, acceptLeftyFlip, YARG.Core.DrumFlamLayout.Parallel, false, true,
-                YARG.Core.DrumOpenHatGlow.WholeSurface, YARG.Core.DrumOpenHatPulseCadence.Eighth, true, EliteFretGradient.Diagonal
+                YARG.Core.DrumOpenHatGlow.WholeSurface, YARG.Core.DrumOpenHatPulseCadence.Eighth, true, EliteFretGradient.Diagonal,
+                YARG.Core.EliteFlatFlamStyle.CenterBandWide, null
             });
+            Assert.That(menu.GetType().GetField("_flatFlamStyle", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(menu),
+                Is.EqualTo(YARG.Core.EliteFlatFlamStyle.CenterBandWide));
             Assert.That(menu.GetType().GetField("_fretGradient", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(menu), Is.EqualTo(EliteFretGradient.Diagonal));
             Assert.That(menu.GetType().GetField("_automaticFretColors", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(menu), Is.True);
             Assert.That(menu.GetType().GetField("_useVolumeCymbals", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(menu), Is.True);

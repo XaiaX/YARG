@@ -38,6 +38,70 @@ namespace YARG.Gameplay.Visuals
         private readonly List<Material> _secondaryInnerMaterials = new();
 
         private AnimatorOverrideController _ownedSustainController;
+        private MeshRenderer _band;
+        private MaterialPropertyBlock _bandTint;
+        private UnityEngine.Color _bandColor;
+        private float _bandRemaining;
+        private bool _bandMiss, _bandHeld;
+        private static readonly int _color = Shader.PropertyToID("_Color");
+        private static readonly int _baseColor = Shader.PropertyToID("_BaseColor");
+
+        internal void ShowThinBand(ThinBandShape shape)
+        {
+            if (_band != null || _topMaterials.Count == 0) return;
+            // Hide the opaque fret body while leaving its themed particles, lights and animator available.
+            foreach (var body in GetComponentsInChildren<MeshRenderer>(true))
+                body.forceRenderingOff = true;
+            var surface = new GameObject("Strike band", typeof(MeshFilter), typeof(MeshRenderer));
+            surface.layer = gameObject.layer;
+            surface.transform.SetParent(transform, false);
+            if (shape == ThinBandShape.Cymbal) surface.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            surface.transform.localScale = new Vector3(EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH * .985f, .022f, .105f);
+            surface.transform.localPosition = new Vector3(0f, .018f, 0f);
+            surface.GetComponent<MeshFilter>().sharedMesh = ThinBandMesh.For(shape);
+            _band = surface.GetComponent<MeshRenderer>();
+            var material = _topMaterials[0];
+            _band.sharedMaterials = new[] { material, material, material };
+            _bandTint = new MaterialPropertyBlock();
+            _bandTint.SetTexture("_BaseTex", ThinBandMesh.OutwardShade);
+            _bandTint.SetFloat("_ShineAmount", 0f);
+            _band.SetPropertyBlock(_bandTint, 0);
+            UpdateBandColors();
+        }
+
+        private void UpdateBandColors()
+        {
+            _bandColor = _topMaterials[0].color;
+            SetBandTint(1, _bandColor * .78f);
+            UpdateBandPulse();
+        }
+
+        private void SetBandTint(int material, UnityEngine.Color tint)
+        {
+            tint.a = 1f;
+            _bandTint.SetColor(_color, tint);
+            _bandTint.SetColor(_baseColor, tint);
+            _bandTint.SetColor(_emissionColor, tint);
+            _band.SetPropertyBlock(_bandTint, material);
+        }
+
+        private void FlashBand(bool missed)
+        {
+            if (_band == null) return;
+            _bandMiss = missed;
+            _bandRemaining = .13f;
+            UpdateBandPulse();
+        }
+
+        private void UpdateBandPulse()
+        {
+            float intensity = _bandRemaining / .13f;
+            var rest = _bandColor * .53f;
+            var flash = _bandMiss ? rest * .4f : UnityEngine.Color.Lerp(_bandColor, UnityEngine.Color.white, .75f) * 1.6f;
+            var baseTint = _bandHeld ? UnityEngine.Color.Lerp(rest, UnityEngine.Color.white, .25f) : rest;
+            SetBandTint(ThinBandMesh.CENTER, UnityEngine.Color.Lerp(baseTint, flash, intensity));
+        }
+
         private static readonly int _kitCymbal = Shader.PropertyToID("_EliteFretCymbal");
         private static readonly int _kitX = Shader.PropertyToID("_EliteFretAxisX");
         private static readonly int _kitZ = Shader.PropertyToID("_EliteFretAxisZ");
@@ -260,6 +324,12 @@ namespace YARG.Gameplay.Visuals
         public void Update()
         {
             UpdateColor();
+            if (_band != null && _bandColor != _topMaterials[0].color) UpdateBandColors();
+            if (_bandRemaining > 0f)
+            {
+                _bandRemaining = Mathf.Max(0f, _bandRemaining - Time.deltaTime);
+                UpdateBandPulse();
+            }
         }
 
         public void SetPressed(bool pressed)
@@ -403,12 +473,14 @@ namespace YARG.Gameplay.Visuals
         public void PlayHitAnimation()
         {
             using var timing = TargetedPerformance.Measure(TargetedOperation.FretHitAnimator);
+            FlashBand(false);
             ThemeBind.Animator.SetTrigger(_hit);
         }
 
         public void PlayCymbalHitAnimation()
         {
             using var timing = TargetedPerformance.Measure(TargetedOperation.FretHitAnimator);
+            FlashBand(false);
             ThemeBind.Animator.SetTrigger(_cymbalHit);
         }
 
@@ -432,6 +504,7 @@ namespace YARG.Gameplay.Visuals
 
         public void PlayMissAnimation()
         {
+            FlashBand(true);
             ThemeBind.Animator.SetTrigger(_miss);
         }
 
@@ -486,6 +559,11 @@ namespace YARG.Gameplay.Visuals
 
         public void SetSustained(bool sustained)
         {
+            if (_band != null && _bandHeld != sustained)
+            {
+                _bandHeld = sustained;
+                UpdateBandPulse();
+            }
             if (sustained)
             {
                 ThemeBind.SustainEffect.Play();

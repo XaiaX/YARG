@@ -113,6 +113,38 @@ namespace YARG.Tests.EditMode
             Assert.That(inset.FindPropertyRelative("ColorMultiplier").floatValue, Is.EqualTo(.73f));
         }
 
+        [TestCase("EliteFlatFlam", "Gem surface")]
+        [TestCase("EliteFlatFlamGhost", "Ghost surface")]
+        [TestCase("EliteFlatFlamAccent", "Gem surface")]
+        public void CompactFlamShoulderTabsUseTheExistingMetalSlotAndLeaveTheTopOpen(string type, string surfaceName)
+        {
+            var original = Model(type).GetComponentsInChildren<MeshFilter>().Single(f => f.name == surfaceName).sharedMesh;
+            var compact = Resources.Load<Mesh>("Compact " + original.name);
+            Assert.That(compact, Is.Not.Null);
+            Assert.That(compact.subMeshCount, Is.EqualTo(original.subMeshCount));
+            foreach (int slot in new[] { 0, 2, 3 })
+                Assert.That(compact.GetTriangles(slot), Is.EqualTo(original.GetTriangles(slot)));
+            Assert.That(compact.colors.Take(original.vertexCount), Is.EqualTo(original.colors));
+            Assert.That(compact.uv.Take(original.vertexCount), Is.EqualTo(original.uv));
+
+            var added = compact.GetTriangles(1).Skip(original.GetTriangles(1).Length).ToArray();
+            var vertices = compact.vertices;
+            Assert.That(added, Has.Length.EqualTo(180));
+            float center = original.bounds.center.z;
+            for (int i = 0; i < added.Length; i += 3)
+            {
+                var triangle = new[] { vertices[added[i]], vertices[added[i + 1]], vertices[added[i + 2]] };
+                Assert.That(triangle.All(v => v.z < center - .017f) || triangle.All(v => v.z > center + .017f),
+                    Is.True, "The two tabs must leave an uninterrupted strip of lens across the crest.");
+            }
+            foreach (int side in new[] { -1, 1 })
+            {
+                var cap = added.Select(i => vertices[i]).Where(v => (v.z - center) * side > 0f).ToArray();
+                Assert.That(cap.Max(v => v.y), Is.GreaterThan(original.bounds.max.y));
+                Assert.That(cap.Max(v => v.x) - cap.Min(v => v.x), Is.GreaterThan(original.bounds.size.x * .20f));
+            }
+        }
+
         [Test]
         public void VFlamOuterFrameIsTallerAndSpineRisesAboveTheGem()
         {

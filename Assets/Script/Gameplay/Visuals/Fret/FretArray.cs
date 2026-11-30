@@ -48,6 +48,10 @@ namespace YARG.Gameplay.Visuals
         private float[] _columnEdges;
         private bool _resized;
         private Fret[] _automaticFrets;
+        private readonly List<(int Pad, Transform Target)> _thinBands = new();
+
+        private Transform _thinBandSupport;
+        internal MeshRenderer ThinBandDivider { get; private set; }
 
         internal static (Color Drum, Color Cymbal, bool Paired) GetLaneTints(
             EliteDrumsResolvedLane lane, EliteDrumsColors colors, EliteDrumsLayoutPreset preset)
@@ -93,6 +97,65 @@ namespace YARG.Gameplay.Visuals
                 var tints = GetLaneTints(lane, colors, preset);
                 fret.SetKitColors(tints.Drum, tints.Cymbal, lefty, tints.Paired, gradient);
                 if (tints.Paired) _automaticFrets[column] = fret;
+            }
+        }
+
+        internal void SetColumnVisibility(bool visible)
+        {
+            foreach (var fret in _columnFrets)
+                if (fret != null) fret.gameObject.SetActive(visible);
+        }
+
+        internal void PlaceStaggeredRows(EliteStaggeredRows rows, EliteDrumsResolvedLayout layout,
+            EliteDrumsColors colors, EliteDrumsLayoutPreset preset, bool automaticColors)
+        {
+            _thinBands.Clear();
+            if (rows.ThinBands)
+            {
+                if (_thinBandSupport == null)
+                {
+                    var support = Resources.Load<GameObject>("EliteStrikeSupport");
+                    _thinBandSupport = Instantiate(support, transform, false).transform;
+                    ThinBandDivider = _thinBandSupport.Find("Center metal strip").GetComponent<MeshRenderer>();
+                    foreach (var child in _thinBandSupport.GetComponentsInChildren<Renderer>())
+                        child.gameObject.layer = gameObject.layer;
+                }
+                _thinBandSupport.localScale = new Vector3(_trackWidth, 1f, 1f);
+            }
+            if (_thinBandSupport != null) _thinBandSupport.gameObject.SetActive(rows.ThinBands);
+            var placed = new HashSet<int>();
+            foreach (var (pad, _) in rows.Ordering)
+            {
+                if (!rows.TryGetHand(pad, out var slot) || !placed.Add(slot.Index)) continue;
+                var fret = _frets[pad];
+                fret.transform.localPosition = new Vector3(slot.Center, 0f, slot.ReceptorOffset);
+                fret.transform.localScale = new Vector3(slot.Width / EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH, 1f, .85f);
+                if (rows.ThinBands)
+                {
+                    bool kick = pad == (int) EliteDrumNote.EliteDrumPad.Kick || pad == Player.EliteDrumsPlayer.SECOND_KICK_RECEPTOR;
+                    var shape = kick ? ThinBandShape.Kick : Player.EliteDrumsPlayer.IsCymbal(pad) ? ThinBandShape.Cymbal : ThinBandShape.Drum;
+                    fret.ShowThinBand(shape);
+                    _thinBands.Add((pad, fret.transform));
+                    fret.transform.localScale = new Vector3(slot.Width / EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH, 1f, 1f);
+                }
+                if (!automaticColors) continue;
+                string source = pad == Player.EliteDrumsPlayer.SECOND_KICK_RECEPTOR ? "kick2" :
+                    pad == (int) EliteDrumNote.EliteDrumPad.Kick && layout.KickMode == EliteDrumsLayoutKickMode.Split
+                        ? "kick1" : Player.EliteDrumsPlayer.GetLayoutSource(pad);
+                var lane = layout.Lanes[layout.SourceToLane[source]];
+                var tints = GetLaneTints(lane, colors, preset);
+                var tint = Player.EliteDrumsPlayer.IsCymbal(pad) ? tints.Cymbal : tints.Drum;
+                fret.SetKitColors(tint, tint, false, false, default);
+            }
+        }
+
+        internal void UpdateThinBands(EliteStaggeredRows rows, double time)
+        {
+            foreach (var (pad, target) in _thinBands)
+            {
+                if (!rows.TryGetHand(pad, time, out var slot)) continue;
+                target.localPosition = new Vector3(slot.Center, 0f, slot.ReceptorOffset);
+                target.localScale = new Vector3(slot.Width / EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH, 1f, 1f);
             }
         }
 
@@ -171,6 +234,8 @@ namespace YARG.Gameplay.Visuals
                 }
             }
             _frets.Clear();
+            _thinBands.Clear();
+            if (_thinBandSupport != null) _thinBandSupport.gameObject.SetActive(false);
             _fretColorBindings.Clear();
             _usedFretIndexes.Clear();
             _activeFrets.Clear();

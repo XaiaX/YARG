@@ -13,6 +13,8 @@ using YARG.Core.Input;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Localization;
+using YARG.Menu.Dialogs;
+using YARG.Menu.Persistent;
 using YARG.Menu.Navigation;
 using YARG.Menu.Settings.Visuals;
 using YARG.Settings;
@@ -60,6 +62,9 @@ namespace YARG.Menu.Settings
         private TextMeshProUGUI _settingDescription;
 
         public Tab CurrentTab { get; private set; }
+        private ListDialog _settingsDialog;
+        private MetadataTab _dialogTab;
+        private Tab PreviewTab => _dialogTab ?? CurrentTab;
         public string SearchQuery => _searchBar.text;
 
         public event Action SettingChanged;
@@ -299,6 +304,22 @@ namespace YARG.Menu.Settings
                 return;
             }
 
+            if (name == ExperimentalTab.TAB_NAME)
+            {
+                if (_settingsDialog != null) return;
+                _dialogTab = (MetadataTab) SettingsManager.GetTabByName(name);
+                _settingsDialog = DialogManager.Instance.ShowList(Localize.Key("Settings.Tab", name));
+                _settingsDialog.BuildSettings(_dialogTab, (RectTransform) _scrollRect.transform, OnSelectionChanged, () =>
+                {
+                    _dialogTab.OnTabExit();
+                    _dialogTab = null;
+                    _settingsDialog = null;
+                    OnSelectionChanged(_settingsNavGroup.SelectedBehaviour, SelectionOrigin.Programmatically);
+                    RefreshPreview();
+                });
+                RefreshPreview();
+                return;
+            }
             _headerTabs.SelectTabById(name);
 
             // If the header tab does not exist, then force update to that tab
@@ -319,7 +340,8 @@ namespace YARG.Menu.Settings
         public void SelectSettingByIndex(int index)
         {
             // Force it to be the navigation selection type so the scroll view properly updates
-            _settingsNavGroup.SelectAt(index, SelectionOrigin.Navigation);
+            if (_settingsDialog != null) _settingsDialog.SelectSetting(index);
+            else _settingsNavGroup.SelectAt(index, SelectionOrigin.Navigation);
         }
 
         private void OnSelectionChanged(NavigatableBehaviour selected, SelectionOrigin selectionOrigin)
@@ -345,7 +367,7 @@ namespace YARG.Menu.Settings
             {
                 _settingName.text = string.Empty;
                 _settingDescription.text = string.Empty;
-                if (CurrentTab is ExperimentalTab experimental && selected is SettingsButton button)
+                if (PreviewTab is ExperimentalTab experimental && selected is SettingsButton button)
                 {
                     experimental.OnSettingSelected(button.RefreshIdentity);
                 }
@@ -367,7 +389,7 @@ namespace YARG.Menu.Settings
 
             // Let the tab react to the selection (e.g. the preset color editor
             // spotlights the lane whose color field was just selected).
-            CurrentTab?.OnSettingSelected(unlocalized);
+            PreviewTab?.OnSettingSelected(unlocalized);
         }
 
         public void RefreshPreview(bool waitForResolution = false)
@@ -375,7 +397,7 @@ namespace YARG.Menu.Settings
             // Prevent errors if this gets called when the settings aren't opened
             if (!_ready || !gameObject.activeSelf) return;
 
-            UpdatePreview(CurrentTab, waitForResolution).Forget();
+            UpdatePreview(PreviewTab, waitForResolution).Forget();
         }
 
         public void Refresh()
@@ -524,6 +546,7 @@ namespace YARG.Menu.Settings
             if (!_ready || !gameObject.activeSelf) return;
 
             CurrentTab?.OnSettingChanged();
+            _dialogTab?.OnSettingChanged();
             SettingChanged?.Invoke();
         }
 
@@ -597,6 +620,8 @@ namespace YARG.Menu.Settings
             {
                 return;
             }
+
+            if (_settingsDialog != null) DialogManager.Instance.ClearDialog();
 
             // Set the current tab back to null to avoid calling OnTabExit twice
             CurrentTab?.OnTabExit();

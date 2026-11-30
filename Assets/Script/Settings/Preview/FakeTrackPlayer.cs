@@ -293,6 +293,7 @@ namespace YARG.Settings.Preview
                 ApplyAutomaticFretColors(ColorProfile);
             }
         }
+        public EliteFlatFlamStyle FlatFlamStyle { get; set; }
         public DrumFlamLayout FlamLayout { get; set; } = DrumFlamLayout.V;
         public bool KeepOriginalCymbalColors { get; set; }
         public bool UseCymbalModels { get; set; } = true;
@@ -355,7 +356,7 @@ namespace YARG.Settings.Preview
         private GameObject _notePrefab;
 
         private GameObject CreatePreviewNotePrefab(ThemePreset theme, VisualStyle style) =>
-            FakeNote.CreateFakeNoteForProfile(theme, style, UseVolumeCymbals);
+            FakeNote.CreateFakeNoteForProfile(theme, style, UseVolumeCymbals, FlatFlamStyle);
 
         private void Start()
         {

@@ -774,7 +774,8 @@ namespace YARG.Settings.Preview
         public static GameObject CreateFakeNoteFromTheme(ThemePreset themePreset, VisualStyle style) =>
             CreateFakeNoteForProfile(themePreset, style, YargProfile.DEFAULT_USE_VOLUME_CYMBALS);
 
-        internal static GameObject CreateFakeNoteForProfile(ThemePreset themePreset, VisualStyle style, bool useVolumeCymbals)
+        internal static GameObject CreateFakeNoteForProfile(ThemePreset themePreset, VisualStyle style, bool useVolumeCymbals,
+            EliteFlatFlamStyle flatFlamStyle = EliteFlatFlamStyle.Classic)
         {
             var themeContainer = ThemeManager.Instance.GetThemeContainer(themePreset, style);
             var component = themeContainer.GetThemeComponent();
@@ -784,6 +785,7 @@ namespace YARG.Settings.Preview
             {
                 (regular, stars) = ThemeNoteModelFallbacks.ResolveEliteModels(regular, stars);
                 if (useVolumeCymbals) component.ApplyEliteVolumeCymbals(regular, stars);
+                ThemeManager.Instance.ApplyCenterBandFlatFlams(themeContainer, flatFlamStyle, regular, stars);
             }
             else if (style is VisualStyle.FourLaneDrums or VisualStyle.FiveLaneDrums)
                 (regular, stars) = ThemeNoteModelFallbacks.ResolveClassicDrumModels(regular, stars);

@@ -28,6 +28,7 @@ namespace YARG.Settings.Metadata
         // Standalone settings previews showcase the joined cymbal flams. Profile previews set their own choice.
         public bool AutomaticFretColors { get; set; }
         public EliteFretGradient FretGradient { get; set; }
+        public EliteFlatFlamStyle FlatFlamStyle { get; set; }
         public bool UseVolumeCymbals { get; set; } = YargProfile.DEFAULT_USE_VOLUME_CYMBALS;
         internal EliteGlowPreview GlowPreview { get; set; }
         public DrumOpenHatGlow OpenHatGlow { get; set; } = DrumOpenHatGlowExtensions.DEFAULT_MODE;
@@ -246,6 +247,7 @@ namespace YARG.Settings.Metadata
             trackPreview.ForceStarPower = ForceStarPower;
             trackPreview.ForceStarPowerNotes = ForceStarPowerNotes;
             trackPreview.LeftyFlip = LeftyFlip;
+            trackPreview.FlatFlamStyle = FlatFlamStyle;
             trackPreview.FlamLayout = FlamLayout;
             trackPreview.KeepOriginalCymbalColors = KeepOriginalCymbalColors;
             trackPreview.AutomaticFretColors = AutomaticFretColors;

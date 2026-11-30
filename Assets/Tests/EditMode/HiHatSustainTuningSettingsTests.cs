@@ -70,10 +70,10 @@ namespace YARG.Tests.EditMode
         }
 
         [Test]
-        public void ExperimentalTabContainsHiHatTuningControls()
+        public void EliteDrumExperimentsContainHiHatTuningControls()
         {
             var tabs = (IEnumerable)Production("YARG.Settings.SettingsManager").GetField("AllSettingsTabs").GetValue(null);
-            var experimental = tabs.Cast<object>().Single(tab => (string)tab.GetType().GetProperty("Name").GetValue(tab) == "Experimental");
+            var experimental = tabs.Cast<object>().Single(tab => (string)tab.GetType().GetProperty("Name").GetValue(tab) == "EliteDrumExperiments");
             var fields = ((IEnumerable)experimental.GetType().GetProperty("Settings").GetValue(experimental))
                 .Cast<object>().Select(field => field.GetType().GetProperty("FieldName")?.GetValue(field)).ToArray();
             foreach (string name in Names) Assert.That(fields, Does.Contain(name));
@@ -81,6 +81,27 @@ namespace YARG.Tests.EditMode
                 .Cast<object>().SelectMany(row => row.GetType().GetProperty("Buttons")?.GetValue(row) as string[]
                     ?? Array.Empty<string>());
             Assert.That(buttons, Does.Contain("ResetOpenHatGlow"));
+        }
+
+        [TestCase("Off", false, false, false)]
+        [TestCase("EdgeRails", true, false, false)]
+        [TestCase("BeaterFlames", true, false, false)]
+        [TestCase("EmberTrails", true, true, false)]
+        [TestCase("EmberTrailsAndFlames", true, true, true)]
+        public void KickWarningControlsFollowTheSelectedEffect(string style, bool duration, bool sparks, bool multiplier)
+        {
+            var settings = Container();
+            var effect = Setting(settings, "EliteDoubleKickWarningStyle");
+            var type = effect.GetType().GetProperty("Value").PropertyType;
+            effect.GetType().GetMethod("SetValueWithoutNotify").Invoke(effect, new[] { Enum.Parse(type, style) });
+            bool Editable(string name)
+            {
+                var field = Setting(settings, name);
+                return (bool) field.GetType().GetProperty("IsEditable").GetValue(field);
+            }
+            Assert.That(Editable("EliteDoubleKickWarningThroughMeasures"), Is.EqualTo(duration));
+            Assert.That(Editable("StaggerEliteKickSparkAnimation"), Is.EqualTo(sparks));
+            Assert.That(Editable("EliteDoubleKickFlamesRequireFullMultiplier"), Is.EqualTo(multiplier));
         }
 
         [Test]
@@ -128,7 +149,7 @@ namespace YARG.Tests.EditMode
                 Is.EqualTo(new[] { "Original", "GemFlow", "SustainShimmer" }));
             Assert.That(setting.GetType().GetProperty("Value").GetValue(setting), Is.EqualTo(values[1]));
             var tabs = (IEnumerable) Production("YARG.Settings.SettingsManager").GetField("AllSettingsTabs").GetValue(null);
-            var experimental = tabs.Cast<object>().Single(tab => (string) tab.GetType().GetProperty("Name").GetValue(tab) == "Experimental");
+            var experimental = tabs.Cast<object>().Single(tab => (string) tab.GetType().GetProperty("Name").GetValue(tab) == "EliteDrumExperiments");
             var fields = (IEnumerable) experimental.GetType().GetProperty("Settings").GetValue(experimental);
             Assert.That(fields.Cast<object>().Select(field => field.GetType().GetProperty("FieldName")?.GetValue(field)), Does.Contain(NAME));
 

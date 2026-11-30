@@ -32,10 +32,11 @@ namespace YARG.Tests.PlayMode
             new EliteDrumSourceDefinition($"open:{time}", (int)(time * 960), (int)EliteDrumPad.HiHat,
                 (uint)(time * 960), length, time, length / 960d));
 
-        private IEnumerator Initialize(bool lefty = false, EliteDrumNote[] notes = null, Action<SyncTrack> timing = null)
+        private IEnumerator Initialize(bool lefty = false, EliteDrumNote[] notes = null, Action<SyncTrack> timing = null, bool connect = true)
         {
             var profile = Profile();
             profile.LeftyFlip = lefty;
+            profile.ConnectSequentialOpenHats = connect;
             Fixture = new InitializedElitePlayerFixture();
             var chart = PreparedElitePlayerFixture.CreateChart(notes ?? new[] {
                 Open(1, 1920), Note(EliteDrumPad.Snare, 5) });
@@ -59,13 +60,13 @@ namespace YARG.Tests.PlayMode
         private static EliteDrumNote[] ConnectedOpens() => new[] { Open(1, 0), Open(1.125, 0),
             Open(1.25, 0), Open(1.375, 0), Open(1.5, 0), Note(EliteDrumPad.Snare, 5) };
 
-        private static Vector2[] UpcomingWidths(Component visual)
+        private static Vector2[] UpcomingWidths(Component visual, float after = 1.125f)
         {
             var mesh = visual.GetComponent<MeshFilter>().sharedMesh;
             var data = new List<Vector2>(); mesh.GetUVs(4, data);
             // Exclude the first interval's endpoint at the shared boundary. After
             // release it is no longer held, but retains its own historical width.
-            return data.Where((value, i) => mesh.uv2[i].y == 0 && mesh.uv[i].y > 1.125f).ToArray();
+            return data.Where((value, i) => mesh.uv[i].y > after).ToArray();
         }
 
         private static readonly bool[] ConnectedPedalStarts = { false, true };
@@ -109,7 +110,7 @@ namespace YARG.Tests.PlayMode
         {
             var notes = ConnectedOpens();
             if (pedal) notes[0] = Splash(1);
-            yield return Initialize(notes: notes);
+            yield return Initialize(notes: notes, connect: false);
             var visual = Visual(); Render(visual, .9);
             if (!pedal) Capture(new[] { visual, Receptor(Fixture.Player, EliteDrumPad.HiHat) }, "connected-waiting", 28);
             Press(Fixture.Player, pedal ? EliteDrumsAction.EliteSplash : EliteDrumsAction.EliteOpenHiHat, 1);
@@ -125,6 +126,64 @@ namespace YARG.Tests.PlayMode
                 Assert.That(mesh.colors[i].a, Is.EqualTo(mesh.uv2[i].y == 1 ? .33f : .28f).Within(.001),
                     "Inherited width must not activate the future glow.");
             if (!pedal) Capture(new[] { visual, Receptor(Fixture.Player, EliteDrumPad.HiHat) }, "connected-expanded-dim-future", 28);
+        }
+
+        [UnityTest]
+        public IEnumerator ConnectedSuccessorsShareWavePhaseGlowAndWidthUntilAnOverhit()
+        {
+            yield return Initialize(notes: ConnectedOpens());
+            var visual = Visual();
+            Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
+            var engine = (EliteDrumsEngine)Engine(Fixture.Player);
+            engine.Update(1.06);
+            Render(visual, 1.06);
+            var mesh = visual.GetComponent<MeshFilter>().sharedMesh;
+            var waves = new List<Vector4>();
+            mesh.GetUVs(3, waves);
+            foreach (var seam in new[] { 1.125f, 1.25f, 1.375f })
+            {
+                var indices = Enumerable.Range(0, mesh.vertexCount).Where(i => mesh.uv[i].y == seam).ToArray();
+                Assert.That(indices.Length, Is.GreaterThan(0));
+                foreach (int i in indices)
+                {
+                    Assert.That(mesh.uv2[i].y, Is.EqualTo(1));
+                    Assert.That(mesh.colors[i].a, Is.EqualTo(.33f).Within(.001));
+                    Assert.That(mesh.uv2[i].x, Is.GreaterThanOrEqualTo(1));
+                    Assert.That(waves[i].x, Is.EqualTo((seam - 1.06) * 2).Within(.0001));
+                    Assert.That(waves[i].w, Is.GreaterThan(0));
+                }
+            }
+            Assert.That(engine.HiHatSustains.Skip(1).SelectMany(s => s.Generators).Any(note => note.WasHit), Is.False);
+            engine.Overhit();
+            Render(visual, 1.06);
+            var upcoming = Enumerable.Range(0, mesh.vertexCount).Where(i => mesh.uv[i].y > 1.125f);
+            Assert.That(upcoming.All(i => mesh.uv2[i].y == 0 && Math.Abs(mesh.colors[i].a - .28f) < .001f), Is.True);
+        }
+
+        private static readonly EliteDrumsAction[] ClosureActions = { EliteDrumsAction.EliteClosedHiHat, EliteDrumsAction.EliteStomp };
+
+        [UnityTest]
+        public IEnumerator ClosureBetweenGeneratorsClearsUpcomingHeldGlow([ValueSource(nameof(ClosureActions))] EliteDrumsAction action)
+        {
+            yield return Initialize(notes: ConnectedOpens());
+            var engine = (EliteDrumsEngine)Engine(Fixture.Player);
+            var visual = Visual();
+            Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
+            engine.Update(1.13);
+            Assert.That(engine.ActiveHiHatSustain, Is.Null, "The first generator has expired while the next can still be hit.");
+            void Check(float held, float opacity)
+            {
+                Render(visual, 1.13);
+                var mesh = visual.GetComponent<MeshFilter>().sharedMesh;
+                var indices = Enumerable.Range(0, mesh.vertexCount).Where(i => mesh.uv[i].y > 1.375f).ToArray();
+                Assert.That(indices.Length, Is.GreaterThan(0));
+                Assert.That(indices.All(i => mesh.uv2[i].y == held && Math.Abs(mesh.colors[i].a - opacity) < .001f), Is.True);
+            }
+            Check(1, .33f);
+            Press(Fixture.Player, action, 1.131);
+            Check(0, .28f);
+            if (action == EliteDrumsAction.EliteStomp)
+                Assert.That(engine.EngineStats.Overhits, Is.Zero, "An uncharted pedal between generators remains score-neutral.");
         }
 
         [UnityTest]
@@ -213,8 +272,8 @@ namespace YARG.Tests.PlayMode
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
             ((EliteDrumsEngine)Engine(Fixture.Player)).Update(1.1);
             var visual = Visual(); Render(visual, 1.1);
-            Assert.That(UpcomingWidths(visual).Length, Is.GreaterThan(0));
-            Assert.That(UpcomingWidths(visual).All(value => value.x == 0), Is.True);
+            Assert.That(UpcomingWidths(visual, 1.99f).Length, Is.GreaterThan(0));
+            Assert.That(UpcomingWidths(visual, 1.99f).All(value => value.x == 0), Is.True);
         }
 
         [UnityTest]
@@ -331,7 +390,12 @@ namespace YARG.Tests.PlayMode
             // other four columns donates .06, giving the hat a .34-wide fret.
             float expectedCenter = .49f * (profile.LeftyFlip ? 1f : -1f);
             Assert.That(waiting.center, Is.EqualTo(expectedCenter).Within(.0001f));
-            Assert.That(waiting.width, Is.EqualTo(.4f).Within(.0001f), "A lone hat keeps its normal gem width.");
+            var head = ((EliteDrumsEngine)Engine(Fixture.Player)).HiHatSustains[0].Generators[0];
+            object[] slot = { head, 0f, 0f };
+            Assert.That(Fixture.Player.GetType().GetMethod("TryGetRollSlot", INSTANCE).Invoke(Fixture.Player, slot), Is.True);
+            Assert.That((float)slot[2], Is.EqualTo(.34f).Within(.0001f));
+            Assert.That(waiting.width, Is.EqualTo((float)slot[2]).Within(.0001f),
+                "The waiting head must fit the same compressed slot as its cymbal.");
 
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, .25);
             ((EliteDrumsEngine)Engine(Fixture.Player)).Update(.40);
@@ -468,6 +532,22 @@ namespace YARG.Tests.PlayMode
                 double time = (mesh.vertices[i].z + 2) / speed + .9;
                 double expected = ending == 2 ? 1 : (sustain.EndTime - time) / duration;
                 Assert.That(mesh.uv2[i].x, Is.EqualTo(expected).Within(.0001), "Clean ends must not inherit the full-lifetime decay.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator NaturalEndingFadesOverMusicalEighthAcrossTempoChange()
+        {
+            // The final eighth spans ticks 2640–2880. Its second half takes twice as long.
+            yield return Initialize(timing: sync => sync.Tempos.Add(new TempoChange(60, 2.875, 2760)));
+            var visual = Visual();
+            Render(visual, 2.75);
+            var mesh = visual.GetComponent<MeshFilter>().sharedMesh;
+            foreach (var sample in new[] { (2.75f, 1f), (2.875f, .5f), (3.125f, 0f) })
+            {
+                var indices = Enumerable.Range(0, mesh.vertexCount).Where(i => Math.Abs(mesh.uv[i].y - sample.Item1) < .0001).ToArray();
+                Assert.That(indices.Length, Is.GreaterThan(0));
+                Assert.That(indices.All(i => Math.Abs(mesh.uv2[i].x - sample.Item2) < .0001f), Is.True);
             }
         }
 
@@ -671,7 +751,7 @@ namespace YARG.Tests.PlayMode
         [UnityTest]
         public IEnumerator RenewedOpenHatEndsFadeBeforeTheNextGem()
         {
-            yield return Initialize(notes: new[] { Open(1, 1920), Open(2, 1920), Note(EliteDrumPad.Snare, 5) });
+            yield return Initialize(notes: new[] { Open(1, 1920), Open(2, 1920), Note(EliteDrumPad.Snare, 5) }, connect: false);
             var visual = Visual(); Render(visual, 0);
             var engine = (EliteDrumsEngine)Engine(Fixture.Player);
             Assert.That(engine.HiHatSustains[0].HasFade, Is.False, "Reproduce the chart-timed clean-cut case.");
@@ -848,6 +928,57 @@ namespace YARG.Tests.PlayMode
             Assert.That(mesh.vertices.Select(vertex => vertex.z).Distinct().Count(), Is.EqualTo(2),
                 "An early renewal must replace its preceding strip without overlapping faces.");
             Assert.That(mesh.bounds.min.z, Is.EqualTo(-2f).Within(.001), "A held tail must reach its fret even on an early hit.");
+        }
+
+        private static readonly double[] OpenStompGaps = { .125, .25 };
+
+        [UnityTest]
+        public IEnumerator StompHandoffStaysWideAndWaitsForTheOpenHit([ValueSource(nameof(OpenStompGaps))] double gap)
+        {
+            double open = 2 - gap;
+            yield return Initialize(notes: new[] { Open(open, 0), Note(EliteDrumPad.HatPedal, 2), Note(EliteDrumPad.Snare, 5) });
+            var visual = Visual();
+            Render(visual, open - .125);
+            var mesh = visual.GetComponent<MeshFilter>().sharedMesh;
+            var seam = Enumerable.Range(0, mesh.vertexCount).Where(i => Math.Abs(mesh.uv[i].y - open) < .00001).ToArray();
+            var envelopes = new List<Vector3>();
+            mesh.GetUVs(4, envelopes);
+            Assert.That(seam, Is.Not.Empty);
+            var hat = mesh.colors[seam[0]];
+            var waitingColors = mesh.colors;
+            Assert.That(seam.All(i => waitingColors[i] == hat && envelopes[i].x == 1 && mesh.uv2[i].y == 0));
+            var approach = Enumerable.Range(0, mesh.vertexCount).First(i => mesh.uv[i].y < open);
+            Assert.That(waitingColors[approach], Is.Not.EqualTo(hat));
+            Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, open);
+            Render(visual, open + .01);
+            Assert.That(mesh.uv2.Any(v => v.y == 1), Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator StompLeadInUsesTheProfilesStompColorsForNormalAndStarPower()
+        {
+            yield return Initialize(notes: new[] { Note(EliteDrumPad.HatPedal, 2), Note(EliteDrumPad.Snare, 5) });
+            var property = Fixture.Session.GetType().GetProperty("ColorProfile");
+            var profile = (YARG.Core.Game.ColorProfile)((YARG.Core.Game.ColorProfile)property.GetValue(Fixture.Session))
+                .CopyWithNewName("Stomp color coverage");
+            profile.EliteDrums.HatOpenNote = System.Drawing.Color.Magenta;
+            profile.EliteDrums.HatOpenStarpower = System.Drawing.Color.White;
+            profile.EliteDrums.StompNote = System.Drawing.Color.Lime;
+            profile.EliteDrums.StompStarpower = System.Drawing.Color.Cyan;
+            property.SetValue(Fixture.Session, profile);
+            Fixture.Player.GetType().GetMethod("ConfigureHiHatSustainVisual", INSTANCE)
+                .Invoke(Fixture.Player, new[] { Engine(Fixture.Player) });
+            var visual = Visual();
+            void CheckColor(Color expected)
+            {
+                Render(visual, 1.5);
+                var colors = visual.GetComponent<MeshFilter>().sharedMesh.colors.Where(c => c.a > 0).ToArray();
+                Assert.That(colors, Is.Not.Empty);
+                Assert.That(colors.All(c => c.r == expected.r && c.g == expected.g && c.b == expected.b), Is.True);
+            }
+            CheckColor(Color.green);
+            Playable.Notes[0].ActivateFlag(NoteFlags.StarPower);
+            CheckColor(Color.cyan);
         }
 
         [UnityTest]

@@ -687,7 +687,13 @@ namespace YARG.Gameplay.Visuals
         internal static int GetArrivalPedalRegion(EliteDrumsPlayer player, EliteDrumNote note,
             out float center, out float width)
         {
-            int column = player.GetVisualPosition((int)EliteDrumNote.EliteDrumPad.HiHat);
+            int hatPad = (int)EliteDrumNote.EliteDrumPad.HiHat;
+            if (player.StaggeredRows != null && player.StaggeredRows.TryGetHand(hatPad, note.Time, out var hat))
+            {
+                (center, width) = player.StaggeredRows.GetPedalFootprint(hat);
+                return 3;
+            }
+            int column = player.GetVisualPosition(hatPad);
             int count = player.Layout.Lanes.Count;
             int sections = GetPedalRegion(column, count, player.HighwayWidth, out center, out width);
             var boundaries = player.TryGetKickBoundaries(note);

@@ -15,6 +15,62 @@ namespace YARG.Tests.PlayMode
     {
         private const BindingFlags INSTANCE = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
+        [Test]
+        public void FlatPadFlamPreferenceFollowsEliteProfileAndSharedDrumModesKeepFlamLayout()
+        {
+            var host = new GameObject("Flat pad flam profile sidebar test");
+            host.SetActive(false);
+            try
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Menu/ProfileList/ProfileListMenu.prefab");
+                var instance = UnityEngine.Object.Instantiate(prefab, host.transform);
+                var sidebarType = Type.GetType("YARG.Menu.ProfileList.ProfileSidebar, Assembly-CSharp", true);
+                var sidebar = instance.GetComponentInChildren(sidebarType, true);
+                var rows = ((GameObject)sidebarType.GetField("_sidebarContent", INSTANCE).GetValue(sidebar)).transform;
+                var flamLayout = rows.Find("Flam Layout");
+                var dropdownType = ((Component)sidebarType.GetField("_flamLayoutDropdown", INSTANCE).GetValue(sidebar)).GetType();
+                var value = dropdownType.GetProperty("value");
+                var first = new YargProfile { GameMode = GameMode.EliteDrums };
+                var second = new YargProfile { GameMode = GameMode.EliteDrums, FlatFlamStyle = EliteFlatFlamStyle.CenterBandRegular };
+
+                void Show(YargProfile profile)
+                {
+                    sidebarType.GetField("_profile", INSTANCE).SetValue(sidebar, profile);
+                    sidebarType.GetMethod("EnableSettingsForGameMode", INSTANCE).Invoke(sidebar, null);
+                }
+
+                Show(first);
+                var row = rows.Find(nameof(YargProfile.FlatFlamStyle));
+                Assert.That(row, Is.Not.Null);
+                Assert.That(row.gameObject.activeSelf, Is.False);
+                Assert.That(row.GetSiblingIndex(), Is.EqualTo(flamLayout.GetSiblingIndex() + 1));
+                var dropdown = row.GetComponentInChildren(dropdownType, true);
+                Assert.That(((IList)dropdownType.GetProperty("options").GetValue(dropdown)).Count, Is.EqualTo(3));
+                value.SetValue(dropdown, (int)EliteFlatFlamStyle.CenterBandWide);
+                Assert.That(first.FlatFlamStyle, Is.EqualTo(EliteFlatFlamStyle.CenterBandWide));
+                Assert.That(first.FlamLayout, Is.EqualTo(DrumFlamLayout.V));
+
+                Show(second);
+                Assert.That(value.GetValue(dropdown), Is.EqualTo((int)EliteFlatFlamStyle.CenterBandRegular));
+                value.SetValue(dropdown, (int)EliteFlatFlamStyle.Classic);
+                Assert.That(second.FlatFlamStyle, Is.EqualTo(EliteFlatFlamStyle.Classic));
+                Assert.That(first.FlatFlamStyle, Is.EqualTo(EliteFlatFlamStyle.CenterBandWide));
+                foreach (var mode in new[] { GameMode.FourLaneDrums, GameMode.FiveLaneDrums })
+                {
+                    second.GameMode = mode;
+                    Show(second);
+                    Assert.That(row.gameObject.activeSelf, Is.False);
+                    Assert.That(flamLayout.gameObject.activeSelf, Is.True);
+                }
+
+                Show(first);
+                Assert.That(row.gameObject.activeSelf, Is.False);
+                Assert.That(row.GetSiblingIndex(), Is.EqualTo(flamLayout.GetSiblingIndex() + 1));
+                Assert.That(value.GetValue(dropdown), Is.EqualTo((int)EliteFlatFlamStyle.CenterBandWide));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
+
         [UnityTest]
         public IEnumerator ActualDropdownCallbacksUpdateOnlyTheCurrentlySelectedProfile()
         {

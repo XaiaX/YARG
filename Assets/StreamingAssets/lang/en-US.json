@@ -119,6 +119,11 @@
 			"Playcount": "Play Count",
 			"Random": "Random"
 		},
+		"EliteFlatFlamStyle": {
+			"Classic": "Original",
+			"CenterBandWide": "Center band (flam width)",
+			"CenterBandRegular": "Center band (single gem width)"
+		},
 		"DrumFlamLayout": {
 			"V": "V",
 			"Bucket": "Bucket",
@@ -672,8 +677,11 @@
 			"BotDelete": "Deleting this bot is permanent.",
 			"ConfigureEliteDrumsLayout": "ELITE DRUMS HIGHWAY",
 			"FlamLayout": "FLAM LAYOUT",
+			"FlatFlamStyle": "FLAT PAD FLAM MODEL",
 			"ExperimentalCymbals": "EXPERIMENTAL CYMBAL MODELS",
 			"OpenHatGlow": "OPEN HI-HAT GLOW",
+			"HiHatWaveSubdivision": "Hi-Hat Sustain Wave Spacing",
+			"ConnectSequentialOpenHats": "Connect Sequential Open Hats",
 			"FretGradient": "AUTOMATIC FRET GRADIENT",
 			"FretGradientInterlocking": "Interlocking",
 			"FretGradientVertical": "Vertical",
@@ -854,6 +862,11 @@
 			"Title": "Elite Drums Highway",
 			"AssignmentTitle": "Assign A Piece",
 			"FretWidths": "Fret Widths",
+			"MoreSettings": "More Settings",
+			"GemSettings": "Gems",
+			"FretSizingSettings": "Fret Sizing",
+			"FretColorSettings": "Fret Colors",
+			"MarkerSettings": "Markers",
 			"ResetWidths": "Reset Widths",
 			"FretWeight": "Fret {0}",
 			"GrowHighway": "Grow highway in single player",
@@ -1386,7 +1399,8 @@
 			"LightingPeripherals": "Lighting Peripherals",
 			"Debug": "Debug and Developer",
 			"FileManagement": "File Management",
-			"Experimental": "Experimental"
+			"Experimental": "Experimental",
+			"EliteDrumExperiments": "Elite Drums Experiments"
 		},
 		"Header": {
 			"Other": "Other",
@@ -1426,6 +1440,12 @@
 			"CrowdFX": "Crowd FX",
 			"OutputConfiguration": "Output Configuration",
 			"Accessibility": "Accessibility",
+			"EliteInputAndCharting": "Chart Conversion and Hi-Hat Judging",
+			"EliteHighwayExperiments": "Highway Layout",
+			"EliteDoubleKickWarnings": "2× Kick Warning",
+			"ElitePedalAndSustain": "Hat Pedal and Sustain",
+			"EliteOpenHatGlow": "Open Hi-Hat Glow",
+			"EliteCymbalFlamGlow": "Cymbal Flam Glow",
 			"Diagnostics": "Diagnostics"
 		},
 		"Button": {
@@ -1443,6 +1463,7 @@
 			"OpenPersistentDataPath": "Open Persistent Data Path",
 			"RemoveRemoteContent": "Remove Cached Content",
 			"OpenAsioControlPanel": "Open ASIO Control Panel",
+			"OpenEliteDrumExperiments": "Elite Drums Experiments",
 			"ResetOpenHatGlow": "Reset Open Hi-Hat Glow to Defaults",
 			"ShowMaestroPairingPin": "Show Maestro Pairing PIN",
 			"SkipToMaestroOff": "Skip to Maestro (Off)",
@@ -2475,6 +2496,19 @@
 			"ColorEliteAllFretCenters": {
 				"Name": "Use Fret-Colored Center Dots on All Frets",
 				"Description": "During fret movement and whenever Always Show Fret Boundary Dots is enabled, put dots at the center of each fret in its assigned color. A colored dot skips its row when a note head occupies that fret."
+			},
+			"EliteFretStudy": {
+				"Name": "Elite Fret Lab",
+				"Description": "Choose a highway comparison for the next song. The single-row cases hold the center steady and protect the active hi-hat. Thin Bands places cymbals above drums. Collision-Aware makes room for simultaneous hits.",
+				"Dropdown": {
+					"Profile": "Use Profile Settings",
+					"WideFlams": "Anchored · Wide Flams",
+					"CompactFlams": "Anchored · Compact Flams",
+					"CollisionsOnly": "Anchored · Collisions Only",
+					"StaggeredRows": "Staggered Rows · Compact Flams",
+					"FixedThinBands": "Thin Bands · Fixed",
+					"CollisionAwareThinBands": "Thin Bands · Collision-Aware"
+				}
 			},
 			"EliteDoubleKickWarningStyle": {
 				"Name": "2× Kick Warning",

@@ -157,7 +157,8 @@ namespace YARG.Tests.PlayMode
             }
         }
 
-        private IEnumerator BuildElitePreview(bool? experimentalCymbals, int laneCount, EliteDrumsLayoutPreset layout = null)
+        private IEnumerator BuildElitePreview(bool? experimentalCymbals, int laneCount, EliteDrumsLayoutPreset layout = null,
+            string flatFlamStyle = null)
         {
             _world = new GameObject("Elite highway preview");
             var previewBuilderType = Production("YARG.Settings.Metadata.TrackPreviewBuilder");
@@ -170,6 +171,12 @@ namespace YARG.Tests.PlayMode
             Set(_builder, "StartingGameMode", GameMode.EliteDrums);
             if (experimentalCymbals.HasValue)
                 Set(_builder, "UseVolumeCymbals", experimentalCymbals.Value);
+            if (flatFlamStyle != null)
+            {
+                var property = previewBuilderType.GetProperty("FlatFlamStyle");
+                Assert.That(property, Is.Not.Null, "The layout preview must receive the profile's flat flam choice.");
+                property.SetValue(_builder, Enum.Parse(property.PropertyType, flatFlamStyle));
+            }
             Set(_builder, "EliteLayoutOverride", layout ?? (laneCount switch
             {
                 5 => EliteDrumsLayoutPreset.Compact,
@@ -199,6 +206,93 @@ namespace YARG.Tests.PlayMode
         }
 
         private static readonly int[] HatPreviewLanes = { 5, 8 };
+
+        [Test]
+        public void NativeFlatFlamTemplatesKeepIndependentProfileWidths()
+        {
+            var element = Production("YARG.Gameplay.Visuals.EliteDrumsNoteElement");
+            var theme = Production("YARG.Themes.ThemePreset").GetField("Default", STATIC).GetValue(null);
+            var type = Production("YARG.Themes.ThemeNoteType");
+            _world = new GameObject("Unassembled Elite test note");
+            _world.SetActive(false);
+            _world.AddComponent(element);
+
+            GameObject Template(EliteFlatFlamStyle style) => (GameObject)Call(_themeManager,
+                "CreateEliteNotePrefab", theme, _world, false, style);
+            var classic = Template(EliteFlatFlamStyle.Classic);
+            var wide = Template(EliteFlatFlamStyle.CenterBandWide);
+            var regular = Template(EliteFlatFlamStyle.CenterBandRegular);
+            Assert.That(Template(EliteFlatFlamStyle.CenterBandWide), Is.SameAs(wide));
+            Assert.That(Template(EliteFlatFlamStyle.Classic), Is.SameAs(classic));
+            Assert.That(wide, Is.Not.SameAs(regular));
+            Assert.That(Get(classic.GetComponent(element), "HasCenterBandFlatFlams"), Is.False);
+
+            var pooledCopy = UnityEngine.Object.Instantiate(wide, _world.transform);
+            Assert.That(Get(pooledCopy.GetComponent(element), "HasCenterBandFlatFlams"), Is.True);
+            foreach (string model in new[] { "EliteFlatFlam", "EliteFlatFlamGhost", "EliteFlatFlamAccent" })
+            foreach (bool star in new[] { false, true })
+                Assert.That(Width(pooledCopy, model, star), Is.EqualTo(1.5f * Width(regular, model, star)).Within(.001f));
+
+            foreach (string model in new[] { "Normal", "EliteVFlam", "Kick" })
+                Assert.That(Width(wide, model, false), Is.EqualTo(Width(classic, model, false)).Within(.00001f));
+
+            float Width(GameObject prefab, string model, bool star)
+            {
+                var geometry = Call(prefab.GetComponent(element), "ModelForType", Enum.Parse(type, model), star);
+                var args = new object[] { 1f, 0f, 0f, 0f, false };
+                geometry.GetType().GetMethod("Extents", INSTANCE).Invoke(geometry, args);
+                return (float)args[3] - (float)args[2];
+            }
+        }
+
+        private static readonly (int Lanes, string Style)[] CenterBandCases =
+        {
+            (5, "CenterBandWide"), (5, "CenterBandRegular"), (8, "CenterBandWide"), (8, "CenterBandRegular")
+        };
+
+        [UnityTest]
+        public IEnumerator ProfileCenterBandRendersAcrossDynamics([ValueSource(nameof(CenterBandCases))] (int Lanes, string Style) mode)
+        {
+            yield return BuildElitePreview(true, mode.Lanes, flatFlamStyle: mode.Style);
+            var pool = Field(_player, "_notePool");
+            var noteType = Production("YARG.Themes.ThemeNoteType");
+            var generator = Production("YARG.Settings.Preview.EliteDrumsFakeNoteGenerator");
+            var target = Production("YARG.Helpers.CameraPreviewTexture");
+            _captureTarget = (RenderTexture)CallStatic(target, "CreateOwnedPreviewTexture", 1280, 720, "Flat flam");
+            CallStatic(target, "SetOwnedPreviewTargets", _world.transform, _captureTarget);
+            var camera = _world.GetComponentInChildren(Production("YARG.Gameplay.Visuals.HighwayCameraRendering")).GetComponent<Camera>();
+            yield return WaitForRenderedFrame();
+            foreach (string strength in new[] { "Ghost", "Normal", "Accent" })
+            {
+                Call(pool, "ReturnAllObjects");
+                var descriptor = CallStatic(generator, "Describe", EliteDrumsColorRole.Snare, Enum.Parse(noteType, strength));
+                Call(_builder, "SpotlightEliteRole", EliteDrumsColorRole.Snare, strength == "Ghost", descriptor);
+                Call(_player, "Advance", .21d);
+                var gem = ((IEnumerable)Get(pool, "AllSpawned")).Cast<Component>().Single();
+                var data = Get(gem, "NoteRef");
+                data.GetType().GetField("EliteHandFlam").SetValue(data, true);
+                data.GetType().GetField("EliteFlatFlam").SetValue(data, true);
+                Call(gem, "OnSettingChanged");
+                var filters = gem.GetComponentsInChildren<MeshFilter>();
+                Assert.That(filters.Any(f => f.name == "Center clamp"), Is.True, $"{strength} {mode}");
+                yield return AssertChordVisible(new[] { gem });
+                if (strength != "Accent") continue;
+                int id = Shader.PropertyToID("_YargFlamGlowPhase");
+                float previous = Shader.GetGlobalFloat(id);
+                try
+                {
+                    Shader.SetGlobalFloat(id, 1f);
+                    camera.Render();
+                    var bright = ReadFrame(_captureTarget);
+                    Shader.SetGlobalFloat(id, 1.5f);
+                    camera.Render();
+                    var dim = ReadFrame(_captureTarget);
+                    Assert.That(Enumerable.Range(0, bright.Length).Count(i => bright[i].r > dim[i].r + 5),
+                        Is.GreaterThan(10), "The colored flam surface must still pulse on the highway.");
+                }
+                finally { Shader.SetGlobalFloat(id, previous); }
+            }
+        }
 
         [UnityTest]
         public IEnumerator EliteColorSpotlightShowsPairedDynamicsOnTheSelectedModels()
@@ -386,7 +480,7 @@ namespace YARG.Tests.PlayMode
         {
             var manager = Production("YARG.Settings.SettingsManager");
             var tab = ((IEnumerable)manager.GetField("AllSettingsTabs").GetValue(null)).Cast<object>()
-                .Single(t => (string)Get(t, "Name") == "Experimental");
+                .Single(t => (string)Get(t, "Name") == "EliteDrumExperiments");
             var fakePlayer = Production("YARG.Settings.Preview.FakeTrackPlayer");
             var themeNote = Production("YARG.Themes.ThemeNote");
             _world = new GameObject("Experimental glow settings preview");

@@ -488,6 +488,10 @@ namespace YARG.Menu.ProfileList
             if (!elite) ToggleRow(nameof(YargProfile.ColoredFretDots), _profile.ColoredFretDots == true, on => _profile.ColoredFretDots = on);
             if (elite)
             {
+                ToggleRow(nameof(YargProfile.ConnectSequentialOpenHats), _profile.ConnectSequentialOpenHats,
+                    on => _profile.ConnectSequentialOpenHats = on);
+                ChoiceRow(nameof(YargProfile.HiHatWaveSubdivision), new[] { 32, 16, 8, 4, 2 }, _profile.HiHatWaveSubdivision,
+                    n => $"1/{n}", n => _profile.HiHatWaveSubdivision = n);
                 ChoiceRow(nameof(YargProfile.MarkExpandingFrets), new[] { 0, 1 }, _profile.MarkExpandingFrets != false ? 0 : 1,
                     n => Localize.Key(n == 0 ? "Menu.ProfileList.ExpandingFretCenters" : "Menu.ProfileList.AllFretBoundaries"),
                     n => _profile.MarkExpandingFrets = n == 0);
@@ -559,14 +563,6 @@ namespace YARG.Menu.ProfileList
                 smallRow.SetAsLastSibling();
             }
 
-            Transform CreateRow(string key, string template)
-            {
-                var row = Instantiate(_sidebarContent.transform.Find(template), _sidebarContent.transform);
-                row.name = key;
-                SetConfigurationLabel(row.Find("Option Name").GetComponent<TextMeshProUGUI>(), "Menu.ProfileList." + key);
-                return row;
-            }
-
             void ToggleRow(string key, bool value, Action<bool> save)
             {
                 var row = _sidebarContent.transform.Find(key);
@@ -581,21 +577,30 @@ namespace YARG.Menu.ProfileList
                 toggle.SetIsOnWithoutNotify(value);
             }
 
-            void ChoiceRow<T>(string key, T[] choices, T value, Func<T, string> label, Action<T> save)
+        }
+
+        private Transform CreateRow(string key, string template)
+        {
+            var row = Instantiate(_sidebarContent.transform.Find(template), _sidebarContent.transform);
+            row.name = key;
+            SetConfigurationLabel(row.Find("Option Name").GetComponent<TextMeshProUGUI>(), "Menu.ProfileList." + key);
+            return row;
+        }
+
+        private void ChoiceRow<T>(string key, T[] choices, T value, Func<T, string> label, Action<T> save)
+        {
+            var row = _sidebarContent.transform.Find(key);
+            TMP_Dropdown dropdown;
+            if (row == null)
             {
-                var row = _sidebarContent.transform.Find(key);
-                TMP_Dropdown dropdown;
-                if (row == null)
-                {
-                    dropdown = CreateRow(key, ProfileSettingStrings.DRUM_FLAM_LAYOUT).GetComponentInChildren<TMP_Dropdown>(true);
-                }
-                else dropdown = row.GetComponentInChildren<TMP_Dropdown>(true);
-                dropdown.onValueChanged = new TMP_Dropdown.DropdownEvent();
-                dropdown.ClearOptions();
-                dropdown.AddOptions(choices.Select(label).ToList());
-                dropdown.SetValueWithoutNotify(Array.IndexOf(choices, value));
-                dropdown.onValueChanged.AddListener(i => save(choices[i]));
+                dropdown = CreateRow(key, ProfileSettingStrings.DRUM_FLAM_LAYOUT).GetComponentInChildren<TMP_Dropdown>(true);
             }
+            else dropdown = row.GetComponentInChildren<TMP_Dropdown>(true);
+            dropdown.onValueChanged = new TMP_Dropdown.DropdownEvent();
+            dropdown.ClearOptions();
+            dropdown.AddOptions(choices.Select(label).ToList());
+            dropdown.SetValueWithoutNotify(Array.IndexOf(choices, value));
+            dropdown.onValueChanged.AddListener(i => save(choices[i]));
         }
 
         private const int FRET_SCALE_STEPS_PER_UNIT = 20;
@@ -644,6 +649,10 @@ namespace YARG.Menu.ProfileList
             RefreshFretDotSettings();
             if (_profile.GameMode == GameMode.EliteDrums)
             {
+                ChoiceRow(nameof(YargProfile.FlatFlamStyle), (EliteFlatFlamStyle[])Enum.GetValues(typeof(EliteFlatFlamStyle)),
+                    _profile.FlatFlamStyle, style => Localize.Key("Enum.EliteFlatFlamStyle", style), style => _profile.FlatFlamStyle = style);
+                var rows = _sidebarContent.transform;
+                rows.Find(nameof(YargProfile.FlatFlamStyle)).SetSiblingIndex(rows.Find(ProfileSettingStrings.DRUM_FLAM_LAYOUT).GetSiblingIndex() + 1);
                 RefreshVolumeCymbalsToggle();
                 RefreshOpenHatGlowDropdown();
             }
@@ -671,7 +680,8 @@ namespace YARG.Menu.ProfileList
                     }
                 }
 
-                if (settingInfo is null)
+                if (settingInfo is null || (_profile.GameMode == GameMode.EliteDrums &&
+                    HighwayConfiguration.EliteDrumsLayoutMenu.IsMoreSetting(child.name)))
                 {
                     child.gameObject.SetActive(false);
                 }
@@ -814,7 +824,8 @@ namespace YARG.Menu.ProfileList
                     RefreshEliteLayoutDropdown();
                     return true;
                 }, SaveColorProfile, SaveLeftyFlip, profile.FlamLayout, profile.KeepOriginalCymbalColors,
-                profile.UseVolumeCymbals, profile.OpenHatGlow, profile.OpenHatPulseCadence, profile.AutomaticFretColors, profile.FretGradient);
+                profile.UseVolumeCymbals, profile.OpenHatGlow, profile.OpenHatPulseCadence, profile.AutomaticFretColors, profile.FretGradient, profile.FlatFlamStyle,
+                () => editor.ConnectMoreSettings(profile, _sidebarContent.transform, _saveProfilesAction));
         }
 
         private void RefreshEliteLayoutDropdown()

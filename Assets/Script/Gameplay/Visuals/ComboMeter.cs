@@ -33,6 +33,17 @@ namespace YARG.Gameplay.Visuals
         private Color _soloTapsPresetColor;
 
         private TextMeshPro[] _textCache;
+        private MeshRenderer _strikeDivider;
+        private Material _dividerMetal;
+
+        internal void SetStrikeDivider(MeshRenderer divider)
+        {
+            if (_strikeDivider != null) _strikeDivider.sharedMaterial = _dividerMetal;
+            _strikeDivider = divider;
+            if (divider == null) return;
+            _dividerMetal = divider.sharedMaterial;
+            if (_ringMesh.sharedMaterial == _fcRingMaterial) divider.sharedMaterial = _fcRingMaterial;
+        }
 
         public void Initialize(EnginePreset preset, int maxMultiplier, bool isMultiplayer)
         {
@@ -91,6 +102,7 @@ namespace YARG.Gameplay.Visuals
         public void SetFullCombo(bool isFc)
         {
             _ringMesh.sharedMaterial = isFc ? _fcRingMaterial : _noFcRingMaterial;
+            if (_strikeDivider != null) _strikeDivider.sharedMaterial = isFc ? _fcRingMaterial : _dividerMetal;
         }
     }
 }

@@ -11,7 +11,7 @@ using YARG.Settings;
 namespace YARG.Gameplay.Visuals
 {
     /// <summary>Player-owned ringing tails, independent of pooled cymbal gems and scoring.</summary>
-    public sealed class HiHatSustainVisual : MonoBehaviour
+    public sealed partial class HiHatSustainVisual : MonoBehaviour
     {
         private readonly List<Vector3> _vertices = new();
         private readonly List<Vector2> _uv = new();
@@ -23,10 +23,13 @@ namespace YARG.Gameplay.Visuals
         private HiHatSustainExpansion[] _expansions = Array.Empty<HiHatSustainExpansion>();
         private HiHatSustainExpansion _carriedExpansion;
         private int[] _runEnds;
+        private int[] _connectedStarts, _connectedEnds;
+        private bool _connectSequential = true;
         private bool[] _pedalOrigins;
         private (Vector2 Head, Vector3 Tail)[] _rollOffsets;
-        private float _headUV;
+        private float _headUV, _hatStrikeOffset;
         private readonly List<double> _rows = new();
+        private readonly List<double> _rowBeats = new();
         private readonly List<Color> _colors = new();
         private readonly List<int> _triangles = new();
         private EliteDrumsEngine _engine;
@@ -48,7 +51,9 @@ namespace YARG.Gameplay.Visuals
             _engine = engine ?? throw new ArgumentNullException(nameof(engine));
             _width = width;
             _sync = null;
+            _hatStrikeOffset = 0f;
             _rollOffsets = null;
+            ClearStompLeadIns();
             _indices.Clear();
             _carriedExpansion = default;
             var sustains = engine.HiHatSustains;
@@ -60,6 +65,17 @@ namespace YARG.Gameplay.Visuals
                 _indices.Add(sustains[i], i);
                 _pedalOrigins[i] = HiHatSustainExpansion.HasVisiblePedal(sustains[i]);
             }
+            _connectedStarts = new int[sustains.Count];
+            _connectedEnds = new int[sustains.Count];
+            for (int i = 0; i < sustains.Count; i++)
+            {
+                // A new pedal strike starts its own ringing footprint.
+                bool joinsPrevious = i > 0 && _runEnds[i - 1] >= i && !_pedalOrigins[i];
+                _connectedStarts[i] = joinsPrevious ? _connectedStarts[i - 1] : i;
+            }
+            for (int i = sustains.Count - 1; i >= 0; i--)
+                _connectedEnds[i] = i + 1 < sustains.Count && _connectedStarts[i + 1] == _connectedStarts[i]
+                    ? _connectedEnds[i + 1] : i;
             SetColors(color, color);
             _first = 0;
             _lastTime = double.NegativeInfinity;
@@ -100,9 +116,13 @@ namespace YARG.Gameplay.Visuals
 
         internal void ConfigureRollHeads(EliteDrumsPlayer player)
         {
+            _material.SetFloat("_WavesPerQuarter", player.Player.Profile.HiHatWaveSubdivision / 4f);
+            _connectSequential = player.Player.Profile.ConnectSequentialOpenHats;
             _rollOffsets = null;
             var range = _material.GetVector("_HeadRange");
             _headUV = (range.x + range.y) * .5f;
+            _hatStrikeOffset = player.StaggeredRows?.CymbalStrikeOffset ?? 0f;
+            if (player.UsesStaggeredRows && !player.StaggeredRows.ThinBands) return;
             float localAxis = (_headUV - .5f) * _width;
             float baseCenter = transform.localPosition.x;
             int column = player.GetVisualPosition((int)EliteDrumNote.EliteDrumPad.HiHat);
@@ -110,8 +130,17 @@ namespace YARG.Gameplay.Visuals
             for (int i = 0; i < sustains.Count; i++)
             {
                 var generator = sustains[i].Generators[0];
-                var edges = player.TryGetKickBoundaries(generator);
+                var edges = player.UsesStaggeredRows ? null : player.TryGetKickBoundaries(generator);
                 bool slotted = player.TryGetRollSlot(generator, out float headCenter, out float headWidth);
+                EliteStaggeredRows.Slot hatSlot = default;
+                bool staggeredHat = player.StaggeredRows != null &&
+                    player.StaggeredRows.TryGetHand((int)EliteDrumNote.EliteDrumPad.HiHat, generator.Time, out hatSlot);
+                if (staggeredHat)
+                {
+                    headCenter = hatSlot.Center;
+                    headWidth = hatSlot.Width;
+                    slotted = true;
+                }
                 if (edges == null && !slotted) continue;
                 if (!slotted)
                 {
@@ -124,7 +153,18 @@ namespace YARG.Gameplay.Visuals
                 var head = new Vector2(shift + (-_width / 2f - localAxis) * scaleDelta,
                     shift + (_width / 2f - localAxis) * scaleDelta);
                 var tail = Vector3.zero;
-                if (edges != null)
+                if (staggeredHat)
+                {
+                    var (center, width) = player.StaggeredRows.GetPedalFootprint(hatSlot);
+                    if (player.Player.Profile.OneFretHiHatSustains)
+                    {
+                        center = headCenter;
+                        width = headWidth;
+                    }
+                    tail = new Vector3(center - width / 2f - (baseCenter - _width / 2f), shift,
+                        center + width / 2f - (baseCenter + _width / 2f));
+                }
+                else if (edges != null)
                 {
                     int reach = player.Player.Profile.OneFretHiHatSustains ? 0 : 1;
                     float left = (edges[Mathf.Max(0, column - reach)] - .5f) * player.HighwayWidth;
@@ -141,7 +181,7 @@ namespace YARG.Gameplay.Visuals
         public void NotifyActivation(EliteHiHatSustain sustain, double time)
         {
             if (!double.IsFinite(time) || sustain == null || !_indices.TryGetValue(sustain, out int index)) return;
-            _carriedExpansion = HiHatSustainExpansion.Activate(_carriedExpansion, index, _runEnds[index], time, _pedalOrigins[index]);
+            _carriedExpansion = HiHatSustainExpansion.Activate(_carriedExpansion, index, _connectSequential ? _connectedEnds[index] : _runEnds[index], time, _pedalOrigins[index]);
             _expansions[index] = _carriedExpansion;
         }
 
@@ -204,7 +244,8 @@ namespace YARG.Gameplay.Visuals
                     sustain.EndTick <= active.StartTick && active.StartTime > visualTime) continue;
                 bool held = ReferenceEquals(sustain, _engine.ActiveHiHatSustain);
                 bool missed = _engine.WasHiHatSustainBroken(sustain);
-                if (!held && sustain.StartTime < _engine.CurrentTime)
+                bool carried = _connectSequential && _carriedExpansion.Contains(i) && !missed;
+                if (!held && !carried && sustain.StartTime < _engine.CurrentTime)
                 {
                     missed = true;
                     foreach (var generator in sustain.Generators)
@@ -215,10 +256,11 @@ namespace YARG.Gameplay.Visuals
                 if (((DrumsEngineParameters)_engine.BaseParameters).NoStarPowerOverlap &&
                     _engine.EngineStats.IsStarPowerActive) starPower = false;
                 var color = missed ? Color.gray : starPower ? _starPowerColor : _color;
-                color.a = missed ? .12f : held ? _heldOpacity : _waitingOpacity;
+                color.a = missed ? .12f : held || carried ? _heldOpacity : _waitingOpacity;
                 AddInterval(sustain, i, held ? visualTime : Math.Max(visualTime, sustain.StartTime),
-                    Math.Min(visibleEnd, sustain.EndTime), visualTime, speed, color, held, missed);
+                    Math.Min(visibleEnd, sustain.EndTime), visualTime, speed, color, held || carried, missed);
             }
+            AddStompLeadIns(visualTime, visibleEnd, speed);
             _mesh.Clear();
             _mesh.SetVertices(_vertices); _mesh.SetUVs(0, _uv); _mesh.SetUVs(1, _fade); _mesh.SetUVs(2, _state);
             _mesh.SetUVs(3, _waves);
@@ -233,17 +275,23 @@ namespace YARG.Gameplay.Visuals
             double now, float speed, Color color, bool held, bool missed)
         {
             if (end <= start) return;
-            double duration = Math.Max(sustain.EndTime - sustain.StartTime, .000001);
+            var sustains = _engine.HiHatSustains;
+            int firstIndex = _connectSequential ? _connectedStarts[index] : index;
+            int lastIndex = _connectSequential ? _connectedEnds[index] : index;
+            var firstSustain = sustains[firstIndex];
+            var lastSustain = sustains[lastIndex];
+            double duration = Math.Max(lastSustain.EndTime - firstSustain.StartTime, .000001);
             bool pedal = _pedalOrigins[index];
             double offset = _sync == null ? 0 : sustain.StartTime - _sync.TickToTime(sustain.StartTick);
-            double front = held ? now : sustain.StartTime;
+            double front = held ? now : firstSustain.StartTime;
             double origin = QuarterNote(front);
             // A separate continuous clock avoids jumps when the fractional
             // quarter-note pulse wraps. One wave spacing takes one quarter.
             double slowPhase = QuarterNote(now);
             slowPhase -= Math.Floor(slowPhase);
-            float expansion = pedal ? 1 : 0;
-            if (!pedal)
+            bool wideJoin = _wideOpenTails.Contains(index);
+            float expansion = pedal || wideJoin ? 1 : 0;
+            if (!pedal && !wideJoin)
             {
                 var source = _expansions[index];
                 if (!source.IsValid && _carriedExpansion.Contains(index)) source = _carriedExpansion;
@@ -256,15 +304,17 @@ namespace YARG.Gameplay.Visuals
                     expansion = Mathf.SmoothStep(0, 1,
                         (float)((QuarterNote(_engine.CurrentTime) - QuarterNote(sustain.StartTime)) * 4));
             }
-            int ending = sustain.HasFade ? 0 : pedal ? 2 : 1;
-            double fadeDuration = sustain.EndTime - sustain.FadeStartTime;
+            int ending = lastSustain.HasFade ? 0 : _pedalOrigins[lastIndex] ? 2 : 1;
+            double fadeDuration = lastSustain.EndTime - lastSustain.FadeStartTime;
+            double fadeQuarters = _sync == null ? 0 : Math.Min(.5,
+                (lastSustain.EndTick - firstSustain.StartTick) / (double)_sync.Resolution);
             if (ending == 1)
             {
                 // Isolated open hats get only a tiny soft edge at a clean cut.
                 uint ticks = _sync == null ? 1 : Math.Max(1u, _sync.Resolution / 16);
-                uint fadeTick = Math.Max(sustain.StartTick, sustain.EndTick - Math.Min(sustain.EndTick, ticks));
-                fadeDuration = _sync == null ? Math.Min(.03, sustain.EndTime - sustain.StartTime)
-                    : _sync.TickToTime(sustain.EndTick) - _sync.TickToTime(fadeTick);
+                uint fadeTick = Math.Max(firstSustain.StartTick, lastSustain.EndTick - Math.Min(lastSustain.EndTick, ticks));
+                fadeDuration = _sync == null ? Math.Min(.03, duration)
+                    : _sync.TickToTime(lastSustain.EndTick) - _sync.TickToTime(fadeTick);
             }
             _rows.Clear(); _rows.Add(start);
             if (_sync != null)
@@ -277,26 +327,32 @@ namespace YARG.Gameplay.Visuals
                 }
             }
             _rows.Add(end);
+            _rowBeats.Clear();
+            foreach (double time in _rows) _rowBeats.Add(QuarterNote(time));
             int first = _vertices.Count;
             // The highway bends vertices across X. Subdivide broad pedal tails so
             // their triangles follow that surface instead of cutting beneath it.
             int sections = Math.Max(1, Mathf.CeilToInt(_width / .06f));
             var (head, tail) = _rollOffsets?[index] ?? default;
+            int nextIndex = Math.Min(index + 1, lastIndex);
+            var (nextHead, nextTail) = _rollOffsets?[nextIndex] ?? default;
             // Put a mesh column exactly on the bend between unequal neighbors.
             // Interpolating across that bend would move the wave axis off the fret.
             int axisSection = Mathf.RoundToInt(_headUV * sections);
             for (int i = 0; i <= sections; i++)
             {
                 float u = (float)i / sections;
-                if (tail != Vector3.zero && axisSection > 0 && axisSection < sections)
+                if ((tail != Vector3.zero || nextTail != Vector3.zero) && axisSection > 0 && axisSection < sections)
                     u = i <= axisSection ? _headUV * i / axisSection :
                         Mathf.Lerp(_headUV, 1, (float)(i - axisSection) / (sections - axisSection));
                 // Unequal neighboring fret widths put the hi-hat off-center
                 // in its pedal footprint. Keep the wave axis on its receptor.
-                float tailOffset = u < _headUV ? Mathf.Lerp(tail.x, tail.y, Mathf.InverseLerp(0, _headUV, u))
-                    : Mathf.Lerp(tail.y, tail.z, Mathf.InverseLerp(_headUV, 1, u));
-                float remainingOffset = (Mathf.Lerp(head.x, head.y, u) - tailOffset) * (1f - expansion);
-                foreach (double time in _rows) Add(u - .5f, tailOffset, remainingOffset, time);
+                float tailOffset = TailOffset(tail, u);
+                float nextTailOffset = TailOffset(nextTail, u);
+                float headOffset = Mathf.Lerp(head.x, head.y, u);
+                float nextHeadOffset = Mathf.Lerp(nextHead.x, nextHead.y, u);
+                for (int row = 0; row < _rows.Count; row++)
+                    Add(u - .5f, headOffset, nextHeadOffset, tailOffset, nextTailOffset, _rows[row], _rowBeats[row]);
                 if (i == 0) continue;
                 for (int row = 0; row < _rows.Count - 1; row++)
                 {
@@ -308,37 +364,50 @@ namespace YARG.Gameplay.Visuals
             }
             return;
 
-            double QuarterNote(double time)
-            {
-                if (_sync == null) return 0;
-                // The public time-to-tick helpers round to integer MIDI ticks.
-                // Interpolate within the tempo segment for smooth visual motion.
-                double chartTime = time - offset;
-                var tempo = _sync.Tempos.LowerBoundElement(chartTime) ?? _sync.Tempos[0];
-                return tempo.Tick / (double)_sync.Resolution + (chartTime - tempo.Time) / tempo.SecondsPerBeat;
-            }
+            double QuarterNote(double time) => QuarterNoteAt(time, offset);
 
-            void Add(float side, float tailOffset, float remainingOffset, double time)
+            void Add(float side, float headOffset, float nextHeadOffset, float tailOffset, float nextTailOffset, double time, double beat)
             {
-                float along = (float)((time - sustain.StartTime) / duration);
-                float z = TrackPlayer.STRIKE_LINE_POS + (float)(time - now) * speed;
+                float along = (float)((time - firstSustain.StartTime) / duration);
+                float segment = (float)((time - sustain.StartTime) / (sustain.EndTime - sustain.StartTime));
+                headOffset = Mathf.Lerp(headOffset, nextHeadOffset, segment);
+                tailOffset = Mathf.Lerp(tailOffset, nextTailOffset, segment);
+                float remainingOffset = (headOffset - tailOffset) * (1f - expansion);
+                float strike = Mathf.Lerp(pedal ? 0f : _hatStrikeOffset, wideJoin || _pedalOrigins[nextIndex] ? 0f : _hatStrikeOffset, segment);
+                float z = TrackPlayer.STRIKE_LINE_POS + strike + (float)(time - now) * speed;
                 // The ringing tail opens from its own gem to the arrival-time
                 // pedal footprint. A splash starts at the full footprint.
                 _vertices.Add(new Vector3(side * _width + tailOffset + remainingOffset * (1f - along), 0, z));
                 _uv.Add(new Vector2(side + .5f, (float)time));
                 // Leave this unclamped: per-pixel clamping keeps the body opaque
                 // until the actual fade boundary, even with only two mesh rows.
-                float fade = ending == 2 || fadeDuration <= 0 ? 1 : (float)((sustain.EndTime - time) / fadeDuration);
+                float fade = ending == 2 || fadeDuration <= 0 ? 1 : (float)((lastSustain.EndTime - time) / fadeDuration);
+                if (ending == 0 && fadeQuarters > 0)
+                    fade = (float)((lastSustain.EndTick / (double)_sync.Resolution - beat) / fadeQuarters);
                 _fade.Add(new Vector2(fade, held ? 1 : 0));
                 _state.Add(new Vector2(missed ? 1 : 0, pedal ? 1 : 0));
-                _waves.Add(new Vector4((float)(QuarterNote(time) - origin), (float)slowPhase,
-                    (float)(sustain.EndTime - time) * speed, (float)(time - front) * speed));
+                _waves.Add(new Vector4((float)(beat - origin), (float)slowPhase,
+                    (float)(lastSustain.EndTime - time) * speed, wideJoin && !held ? 1 : (float)(time - front) * speed));
                 // Full authored endpoints keep the waiting flare stable when the
                 // visible geometry is clipped or its held front follows the fret.
                 _envelopes.Add(new Vector3(expansion, ending, along));
                 _colors.Add(color);
             }
         }
+
+        private double QuarterNoteAt(double time, double offset)
+        {
+            if (_sync == null) return 0;
+            // The public time-to-tick helpers round to integer MIDI ticks.
+            // Interpolate within the tempo segment for smooth visual motion.
+            double chartTime = time - offset;
+            var tempo = _sync.Tempos.LowerBoundElement(chartTime) ?? _sync.Tempos[0];
+            return tempo.Tick / (double)_sync.Resolution + (chartTime - tempo.Time) / tempo.SecondsPerBeat;
+        }
+
+        private float TailOffset(Vector3 edges, float u) => u < _headUV
+            ? Mathf.Lerp(edges.x, edges.y, Mathf.InverseLerp(0, _headUV, u))
+            : Mathf.Lerp(edges.y, edges.z, Mathf.InverseLerp(_headUV, 1, u));
 
         public void Clear(bool resetActivationTimes = true)
         {

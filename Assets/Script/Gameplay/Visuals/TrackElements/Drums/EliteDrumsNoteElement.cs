@@ -74,6 +74,15 @@ namespace YARG.Gameplay.Visuals
             _preparedPlacements = new();
         private EliteDrumsNoteElement _geometryTemplate;
 
+        [field: SerializeField] internal bool HasCenterBandFlatFlams { get; set; }
+
+        private bool UsesCompactFlam(EliteDrumsPlayer player, EliteDrumNote note)
+        {
+            if (!player.UsesCompactFlams || note?.IsHandFlam != true) return false;
+            return !HasCenterBandFlatFlams || !note.IsFlatFlam ||
+                (player.Player.Profile.UseCymbalModels && EliteDrumsPlayer.IsCymbal(note.Pad));
+        }
+
         internal bool CymbalLeftyFlip => Player != null && Player.Player?.Profile?.LeftyFlip == true;
 
         internal Quaternion GetCymbalRotation(float beatsPerRevolution)
@@ -111,6 +120,21 @@ namespace YARG.Gameplay.Visuals
             var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
+                if (player.UsesCompactFlams && !HasCenterBandFlatFlams)
+                {
+                    // This template belongs to the current player. The theme's cached
+                    // source remains reusable when the study changes between songs.
+                    for (int i = 0; i < FusedFlamTypes.Length; i++)
+                    {
+                        if (FusedFlamTypes[i] is not (ThemeNoteType.EliteFlatFlam or
+                            ThemeNoteType.EliteFlatFlamGhost or ThemeNoteType.EliteFlatFlamAccent)) continue;
+                        int index = FUSED_FLAM_START + i;
+                        if (index >= NoteGroups.Length || NoteGroups[index] == null) continue;
+                        UseCompactFlatSurface(NoteGroups[index]);
+                        if (StarPowerNoteGroups[index] != NoteGroups[index])
+                            UseCompactFlatSurface(StarPowerNoteGroups[index]);
+                    }
+                }
                 foreach (var parent in notes)
                 foreach (var note in parent.AllNotes)
                 {
@@ -118,6 +142,8 @@ namespace YARG.Gameplay.Visuals
                     bool hasRollSlot = GetFittingRegion(player, note, out float center, out float width,
                         out _, out _);
                     var profile = player.Player.Profile;
+                    if (UsesCompactFlam(player, note))
+                        SingleHandWidth(note, profile);
                     if (TryGetWeightedHandLane(player, note, out int lane))
                     {
                         if (player.Layout.FitGemsToFret) GetFitReferenceWidth(player, lane);
@@ -171,25 +197,33 @@ namespace YARG.Gameplay.Visuals
         private static bool GetFittingRegion(EliteDrumsPlayer player, EliteDrumNote note,
             out float center, out float width, out float slotCenter, out float slotWidth)
         {
+            if (player.UsesStaggeredRows && note.Pad == (int)EliteDrumNote.EliteDrumPad.HatPedal)
+            {
+                EliteDrumsRuntimeGeometry.GetArrivalPedalRegion(player, note, out center, out width);
+                slotCenter = slotWidth = 0f;
+                return false;
+            }
             if (player.TryGetRollSlot(note, out slotCenter, out slotWidth))
             {
                 // Fit the complete glyph around a local origin before placing it in
                 // its strip. Highway-edge corrections belong to standalone flams.
                 center = 0f;
                 int column = player.GetVisualPosition(note);
-                width = player.NoteBaseWidth(column, note.Time);
+                width = player.UsesStaggeredRows ? slotWidth : player.NoteBaseWidth(column, note.Time);
                 return true;
             }
             EliteDrumsRuntimeGeometry.GetRegion(player, note, false, out center, out width);
             return false;
         }
 
-        private static bool TryGetWeightedHandLane(EliteDrumsPlayer player, EliteDrumNote note, out int lane)
+        private bool TryGetWeightedHandLane(EliteDrumsPlayer player, EliteDrumNote note, out int lane)
         {
             lane = 0;
-            return IsHandFlamPad(note.Pad) &&
+            return !player.UsesStaggeredRows && IsHandFlamPad(note.Pad) &&
                 player.Layout.SourceToLane.TryGetValue(EliteDrumsPlayer.GetLayoutSource(note.Pad), out lane) &&
-                (player.UsesActivityWidths || EliteDrumsRuntimeGeometry.UsesWeightedGemLayout(player.Layout, player.AppliesHighwayGrowth));
+                (player.UsesActivityWidths || EliteDrumsRuntimeGeometry.UsesWeightedGemLayout(player.Layout, player.AppliesHighwayGrowth) ||
+                    UsesCompactFlam(player, note) || (player.UsesCompactFlams &&
+                        UsesCompactFlam(player, EliteDrumsRuntimeGeometry.GetCollisionPartner(player, note))));
         }
 
         private EliteDrumsRuntimeGeometry.ModelGeometry ModelForType(ThemeNoteType type, bool star)
@@ -550,6 +584,12 @@ namespace YARG.Gameplay.Visuals
             // compression than the column itself. The root scales both halves
             // together while preserving their depth, height and contact seam.
             float scale = Mathf.Min(1f, width / Mathf.Max(columnWidth, max - min));
+            if (UsesCompactFlam(Player, NoteRef) && max > min)
+            {
+                float singleWidth = SingleHandWidth(NoteRef, Player.Player.Profile)
+                    * (columnWidth / EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH);
+                scale = Mathf.Min(scale, singleWidth / (max - min));
+            }
             float midpoint = min <= max ? (min + max) * .5f : 0f;
             transform.localScale = transform.localScale.WithX(scale);
             transform.localPosition = transform.localPosition.WithX(center - scale * midpoint);
@@ -621,6 +661,8 @@ namespace YARG.Gameplay.Visuals
         protected override void InitializeElement()
         {
             base.InitializeElement();
+            StrikeLineOffset = Player.UsesStaggeredRows && EliteDrumsPlayer.IsCymbal(NoteRef.Pad)
+                ? Player.StaggeredRows.CymbalStrikeOffset : 0f;
             ResetGemGroups();
             ResetStompGroups();
             _hasRollSlot = GetFittingRegion(Player, NoteRef, out float center, out float width,
@@ -646,16 +688,15 @@ namespace YARG.Gameplay.Visuals
             {
                 if (group is HAT_STOMP or HAT_SPLASH)
                 {
-                    int sections = EliteDrumsRuntimeGeometry.GetPedalRegion(Player.GetVisualPosition(NoteRef),
-                        Player.Layout.Lanes.Count, Player.HighwayWidth, out _, out _);
+                    int sections = EliteDrumsRuntimeGeometry.GetArrivalPedalRegion(Player, NoteRef, out _, out _);
                     NoteGroups[group].ConfigurePedalSections(sections);
                     if (StarPowerNoteGroups[group] != NoteGroups[group])
                         StarPowerNoteGroups[group].ConfigurePedalSections(sections);
                 }
                 else if (Player.UsesKickBars)
                 {
-                    int laneCount = Player.Layout.Lanes.Count;
-                    var boundaries = Player.TryGetKickBoundaries(NoteRef);
+                    var boundaries = Player.StaggeredRows?.GetKickBoundaries(NoteRef.Time) ?? Player.TryGetKickBoundaries(NoteRef);
+                    int laneCount = boundaries?.Length - 1 ?? Player.Layout.Lanes.Count;
                     NoteGroups[group].ConfigureKickLanes(laneCount, boundaries);
                     if (StarPowerNoteGroups[group] != NoteGroups[group])
                         StarPowerNoteGroups[group].ConfigureKickLanes(laneCount, boundaries);
@@ -691,11 +732,33 @@ namespace YARG.Gameplay.Visuals
             UpdateColor();
         }
 
+        private static void UseCompactFlatSurface(NoteGroup group)
+        {
+            foreach (var filter in group.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var source = filter.sharedMesh;
+                if (source == null || source.name is not ("Flat flam colored surface" or "Flat flam ghost surface"))
+                    continue;
+                var compact = Resources.Load<Mesh>("Compact " + source.name);
+                if (compact != null)
+                    filter.sharedMesh = compact;
+            }
+        }
+
+        private float SingleHandWidth(EliteDrumNote note, YargProfile profile)
+        {
+            int single = GetSplitGroup(note, profile.UseCymbalModels);
+            Geometry(0, single).Extents(1f, 0f, out float left, out float right);
+            Geometry(1, single).Extents(1f, 0f, out float starLeft, out float starRight);
+            return Mathf.Max(right - left, starRight - starLeft);
+        }
+
         private void PlaceWeightedHandGem(int group, bool split, int lane, float center,
             float slotCenter, float slotWidth)
         {
             var layout = Player.Layout;
             var profile = Player.Player.Profile;
+            bool compactFlam = UsesCompactFlam(Player, NoteRef);
             float width = Player.NoteBaseWidth(Player.GetVisualPosition(NoteRef), NoteRef.Time);
             float available = width;
             var partner = EliteDrumsRuntimeGeometry.GetCollisionPartner(Player, NoteRef);
@@ -709,7 +772,7 @@ namespace YARG.Gameplay.Visuals
                 if (Player.TryGetArrivalColumn(NoteRef, out float arrivalCenter, out float arrivalWidth))
                 {
                     available = arrivalWidth;
-                    if (layout.FitGemsToFret) center = arrivalCenter;
+                    if (layout.FitGemsToFret || compactFlam) center = arrivalCenter;
                 }
                 if (partner != null)
                 {
@@ -734,7 +797,11 @@ namespace YARG.Gameplay.Visuals
                 else Include(v, group);
             }
             float partnerWidth = 0f;
-            if (_hasRollSlot && profile.DynamicFretWidths && !NoteRef.IsHandFlam && partner?.IsHandFlam != true)
+            if (UsesCompactFlam(Player, partner))
+            {
+                partnerWidth = SingleHandWidth(partner, profile);
+            }
+            else if (_hasRollSlot && profile.DynamicFretWidths && !NoteRef.IsHandFlam && partner?.IsHandFlam != true)
             {
                 // Use the same five-fret reference for ordinary slotted heads with or without a partner.
                 partnerWidth = pitch;
@@ -754,8 +821,14 @@ namespace YARG.Gameplay.Visuals
                     partnerWidth = Mathf.Max(partnerWidth, right - left);
                 }
             }
-            bool confined = partner != null || _hasRollSlot;
+            bool confined = partner != null || _hasRollSlot || compactFlam;
             float reference = layout.FitGemsToFret ? GetFitReferenceWidth(Player, lane) : pitch;
+            // Compact only the lateral envelope. The ordinary slot fit then handles
+            // a simultaneous tom/cymbal pair exactly once at its actual arrival width.
+            float glyphScale = compactFlam && max > min
+                ? Mathf.Min(1f, SingleHandWidth(NoteRef, profile) / (max - min)) : 1f;
+            min *= glyphScale;
+            max *= glyphScale;
             if (!layout.FitGemsToFret && !confined && NoteRef.IsHandFlam)
             {
                 float half = (max - min) * .5f * width / pitch;
@@ -764,6 +837,8 @@ namespace YARG.Gameplay.Visuals
             }
             EliteDrumsRuntimeGeometry.PlaceWeightedGem(transform, layout, width, reference, available, center,
                 min, max, partnerWidth, confined);
+            if (compactFlam)
+                transform.localScale = transform.localScale.WithX(transform.localScale.x * glyphScale);
 
             void Include(int kind, int index) =>
                 Geometry(kind, index).EncapsulatePlacedX(GeometryGroups(kind)[index].transform, ref min, ref max);

@@ -525,7 +525,7 @@ namespace YARG.Tests.PlayMode
                 var sidebar = GetSidebar();
                 var content = (GameObject)PrivateField(sidebar.GetType(), "_sidebarContent").GetValue(sidebar);
                 var row = content.transform.Find(nameof(YargProfile.RapidAlternationThreshold));
-                Assert.That(row.gameObject.activeInHierarchy, Is.True);
+                Assert.That(row.gameObject.activeInHierarchy, Is.False);
                 var dropdown = row.GetComponentsInChildren<Component>(true).First(c => c.GetType().Name == "TMP_Dropdown");
                 var options = (IEnumerable) dropdown.GetType().GetProperty("options").GetValue(dropdown);
                 Assert.That(options.Cast<object>().Select(o => o.GetType().GetProperty("text").GetValue(o)),
@@ -536,10 +536,10 @@ namespace YARG.Tests.PlayMode
                 Assert.That(activityOptions.Cast<object>().Select(o => o.GetType().GetProperty("text").GetValue(o)),
                     Is.EqualTo(new[] { "Off", "Fully Dynamic", "Hybrid Dynamic" }));
                 var limitRow = content.transform.Find(nameof(YargProfile.MaxDynamicFretScale));
-                var limit = limitRow.GetComponentInChildren<Slider>();
+                var limit = limitRow.GetComponentInChildren<Slider>(true);
                 var idleRow = content.transform.Find(nameof(YargProfile.InactiveFretWeight));
                 Assert.That(idleRow.GetSiblingIndex(), Is.EqualTo(limitRow.GetSiblingIndex() + 1));
-                var idle = idleRow.GetComponentInChildren<Slider>();
+                var idle = idleRow.GetComponentInChildren<Slider>(true);
                 Assert.That(idle.interactable, Is.False);
                 Assert.That(idle.value, Is.EqualTo(25));
                 Assert.That(limit.interactable, Is.False);
@@ -576,6 +576,59 @@ namespace YARG.Tests.PlayMode
                 language.Clear();
                 foreach (var entry in previousLanguage) language.Add(entry.Key, entry.Value);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator MoreSettingsEditsSelectedProfileAndReturnsFocus()
+        {
+#if UNITY_EDITOR
+            var elite = _addedProfiles.Single(profile => profile.GameMode == GameMode.EliteDrums);
+            var guitar = _addedProfiles.Single(profile => profile.GameMode == GameMode.FiveFretGuitar);
+            bool original = elite.DynamicFretWidths;
+            bool other = guitar.DynamicFretWidths;
+            Select(ProfileRow(GetProfileMenu(), elite));
+            yield return null;
+            OpenProfileEditor(elite);
+            var editor = GetActiveEditor();
+            var open = (Button)PrivateField(editor.GetType(), "_moreButton").GetValue(editor);
+            open.onClick.Invoke();
+            var popup = (RectTransform)PrivateField(editor.GetType(), "_moreBackdrop").GetValue(editor);
+            var sizing = popup.Find("Settings page/FretSizingSettings").GetComponentInChildren<Button>();
+            Call(sizing.GetComponent(Production("YARG.Menu.Navigation.RuntimeNavigatable")), "Confirm");
+            var page = (RectTransform)PrivateField(editor.GetType(), "_morePage").GetValue(editor);
+            var toggleRoot = page.Find(nameof(YargProfile.DynamicFretWidths));
+            var toggle = toggleRoot.GetComponentInChildren<Toggle>();
+            Assert.That(toggle.graphic.transform.IsChildOf(toggleRoot), Is.True);
+            Call(toggle.GetComponent(Production("YARG.Menu.Navigation.RuntimeNavigatable")), "Confirm");
+            Assert.That(elite.DynamicFretWidths, Is.EqualTo(!original));
+            Assert.That(guitar.DynamicFretWidths, Is.EqualTo(other));
+            Call(editor, "Back");
+            Assert.That(_preferenceSaveCount, Is.EqualTo(1));
+            Assert.That(popup.gameObject.activeSelf, Is.False);
+            Assert.That((bool)open.GetComponent(Production("YARG.Menu.Navigation.RuntimeNavigatable")).GetType()
+                .GetProperty("Selected").GetValue(open.GetComponent(Production("YARG.Menu.Navigation.RuntimeNavigatable"))), Is.True);
+            Assert.That(editor.GetType().GetProperty("IsDirty").GetValue(editor), Is.False);
+            yield return null;
+            open.onClick.Invoke();
+            Call(editor, "Back");
+            Assert.That(_preferenceSaveCount, Is.EqualTo(1), "Viewing the popup alone should not write the profile.");
+            yield return null;
+            open.onClick.Invoke();
+            page = (RectTransform)PrivateField(editor.GetType(), "_morePage").GetValue(editor);
+            var spacing = page.Find(nameof(YargProfile.HiHatWaveSubdivision)).GetComponent(Production("TMPro.TMP_Dropdown"));
+            var options = (IEnumerable)spacing.GetType().GetProperty("options").GetValue(spacing);
+            Assert.That(options.Cast<object>().Select(option => option.GetType().GetProperty("text").GetValue(option)), Is.EqualTo(new[] { "1/32", "1/16", "1/8", "1/4", "1/2" }));
+            var spacingValue = spacing.GetType().GetProperty("value");
+            Assert.That(spacingValue.GetValue(spacing), Is.EqualTo(1));
+            spacingValue.SetValue(spacing, 4);
+            Call(editor, "Back");
+            Assert.That(elite.HiHatWaveSubdivision, Is.EqualTo(2));
+            Assert.That(guitar.HiHatWaveSubdivision, Is.EqualTo(16));
+            Assert.That(_preferenceSaveCount, Is.EqualTo(2));
+#else
+            Assert.Ignore("Requires the Unity Editor's production profile prefab.");
+            yield break;
+#endif
         }
 
         [UnityTest]

@@ -284,6 +284,26 @@ namespace YARG.Tests.PlayMode
             }
         }
 
+        [TestCase(32)]
+        [TestCase(16)]
+        [TestCase(8)]
+        [TestCase(4)]
+        [TestCase(2)]
+        public void ProfileSpacingProducesOneBandPerSelectedNote(int denominator)
+        {
+            _material.SetTexture("_MainTex", Texture2D.whiteTexture);
+            _material.SetFloat("_WavesPerQuarter", denominator / 4f);
+            SetIfPresent("_MotionStrength", 0); SetIfPresent("_PatternStrength", 0); SetIfPresent("_PulseStrength", 0);
+            var baseline = Frame(0, held: 1);
+            _material.SetFloat("_WaveStrength", .4f);
+            var waves = Frame(0, held: 1);
+            float Contrast(int y) => 1 - waves[y * 128 + 63].r / baseline[y * 128 + 63].r;
+            int distance = 512 / denominator;
+            Assert.That(Contrast(256), Is.GreaterThan(.2f));
+            Assert.That(Contrast(256 - distance / 2), Is.LessThan(.1f));
+            Assert.That(Contrast(256 - distance), Is.GreaterThan(.2f));
+        }
+
         [Test]
         public void DarkWavefrontsAreCurvedSpacedAtSixteenthsAndTravelOutward()
         {

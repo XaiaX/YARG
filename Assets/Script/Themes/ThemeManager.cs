@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
+using YARG.Core;
 using YARG.Core.Logging;
 using YARG.Gameplay.Visuals;
 using YARG.Settings.Customization;
@@ -52,11 +53,32 @@ namespace YARG.Themes
             GameObject noModelPrefab, string cacheVariant = "")
             => CreateNotePrefab(preset, style, noModelPrefab, cacheVariant, false);
 
-        internal GameObject CreateEliteNotePrefab(ThemePreset preset, GameObject noModelPrefab, bool useVolumeCymbals)
-            => CreateNotePrefab(preset, VisualStyle.EliteDrums, noModelPrefab, "NativeElite", useVolumeCymbals);
+        internal GameObject CreateEliteNotePrefab(ThemePreset preset, GameObject noModelPrefab, bool useVolumeCymbals,
+            EliteFlatFlamStyle flatFlamStyle = EliteFlatFlamStyle.Classic)
+            => CreateNotePrefab(preset, VisualStyle.EliteDrums, noModelPrefab, "NativeElite", useVolumeCymbals, flatFlamStyle);
+
+        internal bool ApplyCenterBandFlatFlams(ThemeContainer container, EliteFlatFlamStyle style,
+            Dictionary<ThemeNoteType, GameObject> regular, Dictionary<ThemeNoteType, GameObject> starPower)
+        {
+            if (style == EliteFlatFlamStyle.Classic || container != _defaultTheme) return false;
+            var neutral = EliteCenterBandModels.Get(ThemeNoteType.EliteFlatFlam, style);
+            var ghost = EliteCenterBandModels.Get(ThemeNoteType.EliteFlatFlamGhost, style);
+            var accent = EliteCenterBandModels.Get(ThemeNoteType.EliteFlatFlamAccent, style);
+            if (neutral == null || ghost == null || accent == null) return false;
+            Assign(ThemeNoteType.EliteFlatFlam, neutral);
+            Assign(ThemeNoteType.EliteFlatFlamGhost, ghost);
+            Assign(ThemeNoteType.EliteFlatFlamAccent, accent);
+            return true;
+
+            void Assign(ThemeNoteType type, GameObject model)
+            {
+                regular[type] = model;
+                starPower.Remove(type); // The same model receives SP colors through its material bindings.
+            }
+        }
 
         private GameObject CreateNotePrefab(ThemePreset preset, VisualStyle style, GameObject noModelPrefab,
-            string cacheVariant, bool useVolumeCymbals)
+            string cacheVariant, bool useVolumeCymbals, EliteFlatFlamStyle flatFlamStyle = EliteFlatFlamStyle.Classic)
         {
             // Get the theme container
             var container = GetThemeContainer(preset, style);
@@ -68,7 +90,9 @@ namespace YARG.Themes
             // Distinct typed native Elite notes must never share the legacy DrumNote pool prefab.
             var themeComp = container.GetThemeComponent();
             bool volumeCymbals = useVolumeCymbals && themeComp.HasEliteVolumeCymbals;
-            var prefabKey = (style, NOTE_PREFAB_NAME + cacheVariant + (volumeCymbals ? "VolumeCymbals" : ""));
+            if (container != _defaultTheme) flatFlamStyle = EliteFlatFlamStyle.Classic;
+            string flatVariant = flatFlamStyle == EliteFlatFlamStyle.Classic ? "" : flatFlamStyle.ToString();
+            var prefabKey = (style, NOTE_PREFAB_NAME + cacheVariant + (volumeCymbals ? "VolumeCymbals" : "") + flatVariant);
 
             // Try to get and return a cached version, otherwise we'll have to create it
             var cached = container.PrefabCache.GetValueOrDefault(prefabKey);
@@ -124,6 +148,8 @@ namespace YARG.Themes
 
             // Set the models
             if (volumeCymbals) themeComp.ApplyEliteVolumeCymbals(regular, starPower);
+            if (prefabCreator is EliteDrumsNoteElement elite)
+                elite.HasCenterBandFlatFlams = ApplyCenterBandFlatFlams(container, flatFlamStyle, regular, starPower);
             prefabCreator.SetThemeModels(regular, starPower);
 
             // Disable and return

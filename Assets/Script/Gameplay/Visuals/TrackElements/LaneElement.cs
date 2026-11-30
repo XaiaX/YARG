@@ -85,6 +85,8 @@ namespace YARG.Gameplay.Visuals
         private EliteDrumsRollLayout.PathPoint[] _rollPath;
         private ShapedRollMesh _shapedRoll;
 
+        internal float StrikeOffset { set => StrikeLineOffset = value; }
+
         internal void SetRollPath(EliteDrumsRollLayout.PathPoint[] path) => _rollPath = path;
 
         public void SetAppearance(Instrument instrument, int index, float lateralPosition, int subdivisions, Color color)
@@ -276,6 +278,7 @@ namespace YARG.Gameplay.Visuals
         {
             _shapedRoll?.Hide();
             _rollPath = null;
+            StrikeLineOffset = 0f;
             ToggleFullWidth(false);
         }
 

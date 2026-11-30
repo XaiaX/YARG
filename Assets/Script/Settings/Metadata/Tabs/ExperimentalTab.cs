@@ -16,7 +16,9 @@ namespace YARG.Settings.Metadata
             UseVolumeCymbals = true
         };
 
-        internal ExperimentalTab() : base("Experimental", "Beaker", new CharacterPreviewBuilder()) { }
+        internal const string TAB_NAME = "EliteDrumExperiments";
+
+        internal ExperimentalTab() : base(TAB_NAME, "Beaker", new CharacterPreviewBuilder()) { }
 
         protected override IPreviewBuilder PreviewBuilder =>
             _drums.GlowPreview == EliteGlowPreview.None ? base.PreviewBuilder : _drums;

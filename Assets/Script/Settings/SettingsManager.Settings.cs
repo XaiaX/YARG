@@ -46,6 +46,11 @@ namespace YARG.Settings
         SustainShimmer = 2,
     }
 
+    public enum EliteFretStudyCase
+    {
+        Profile, WideFlams, CompactFlams, CollisionsOnly, StaggeredRows, FixedThinBands, CollisionAwareThinBands
+    }
+
     public enum DoubleKickWarningStyle
     {
         Off = 0,
@@ -462,6 +467,10 @@ namespace YARG.Settings
             public SettingContainer()
             {
                 AutomaticPlaybackBuffer = new(true, AutomaticPlaybackBufferChanged);
+                EliteDoubleKickWarningThroughMeasures.EditableWhen = () => EliteDoubleKickWarningStyle.Value != DoubleKickWarningStyle.Off;
+                StaggerEliteKickSparkAnimation.EditableWhen = () => EliteDoubleKickWarningStyle.Value is
+                    DoubleKickWarningStyle.EmberTrails or DoubleKickWarningStyle.EmberTrailsAndFlames;
+                EliteDoubleKickFlamesRequireFullMultiplier.EditableWhen = () => EliteDoubleKickWarningStyle.Value == DoubleKickWarningStyle.EmberTrailsAndFlames;
                 PlaybackBufferLength.EditableWhen = () => !AutomaticPlaybackBuffer.Value;
                 FpsCap.EditableWhen = () => !VSync.Value;
                 FullResolutionTextures.EditableWhen = AnisotropicFiltering.EditableWhen =
@@ -857,6 +866,16 @@ namespace YARG.Settings
             public ToggleSetting MaestroGoDirectlyToSummary { get; } = new(false);
             public ToggleSetting SuppressReplayAnalysisDialogs { get; } = new(false);
             public ToggleSetting EnableEliteDrumsDowncharts { get; } = new(false);
+            public DropdownSetting<EliteFretStudyCase> EliteFretStudy { get; } = new(EliteFretStudyCase.Profile)
+            {
+                EliteFretStudyCase.Profile,
+                EliteFretStudyCase.WideFlams,
+                EliteFretStudyCase.CompactFlams,
+                EliteFretStudyCase.CollisionsOnly,
+                EliteFretStudyCase.StaggeredRows,
+                EliteFretStudyCase.FixedThinBands,
+                EliteFretStudyCase.CollisionAwareThinBands
+            };
             public DropdownSetting<DoubleKickWarningStyle> EliteDoubleKickWarningStyle { get; } =
                 new(DoubleKickWarningStyle.EdgeRails)
                 {
@@ -907,6 +926,8 @@ namespace YARG.Settings
             private const string CYMBAL_FLAM_GLOW = "_YargCymbalFlamGlowAdjustments";
             public SliderSetting EliteCymbalFlamGlowMinimum { get; } = GlowSlider(CYMBAL_FLAM_GLOW, 0, 35, 35, 100);
             public SliderSetting EliteCymbalFlamGlowMaximum { get; } = GlowSlider(CYMBAL_FLAM_GLOW, 1, 100, 100);
+
+            public void OpenEliteDrumExperiments() => SettingsMenu.Instance.SelectTabByName(ExperimentalTab.TAB_NAME);
 
             public void ResetOpenHatGlow()
             {

@@ -80,6 +80,8 @@ namespace YARG.Gameplay.Visuals
         private readonly float[] _sortedActivityWeights;
         private readonly double _maxActivityShare;
         private double _activityWeightTotal;
+        private readonly EliteAnchoredFrets _anchoredFrets;
+        private readonly int _hatColumn = -1;
         internal bool UsesActivityWidths => _activeWeights != null;
         private readonly IReadOnlyList<EliteDrumNote> _notes;
         private readonly Func<EliteDrumNote, int> _centerDotFootprint;
@@ -107,7 +109,8 @@ namespace YARG.Gameplay.Visuals
             bool expandFretsForFlams = false, bool usesKickBars = true, float[] restingEdges = null,
             float highwayWidth = TrackPlayer.TRACK_WIDTH, bool fitGems = false,
             EliteRapidAlternation rapidAlternation = EliteRapidAlternation.None, float[] activeWeights = null,
-            float maxDynamicFretScale = 0f, float inactiveWeight = YargProfile.DEFAULT_INACTIVE_FRET_WEIGHT)
+            float maxDynamicFretScale = 0f, float inactiveWeight = YargProfile.DEFAULT_INACTIVE_FRET_WEIGHT,
+            bool anchorFrets = false)
         {
             _columns = columns;
             _activeWeights = activeWeights;
@@ -131,6 +134,20 @@ namespace YARG.Gameplay.Visuals
                 }
                 _activityWindows = new List<Window>[columns];
                 PlanFretActivity(strips, receptorOf, columnOf, usesKickBars);
+                if (anchorFrets && columns >= 3)
+                {
+                    _anchoredFrets = new EliteAnchoredFrets(columns, restingEdges);
+                    foreach (var chord in notes)
+                    {
+                        foreach (var head in chord.AllNotes)
+                            if (head.Pad == (int) EliteDrumNote.EliteDrumPad.HiHat)
+                            {
+                                _hatColumn = columnOf(receptorOf(head));
+                                break;
+                            }
+                        if (_hatColumn >= 0) break;
+                    }
+                }
             }
             var shared = new List<Strip[]>();
             var reservations = new List<(int Column, EliteDrumNote First, EliteDrumNote Last)>();
@@ -662,6 +679,9 @@ namespace YARG.Gameplay.Visuals
                 }
                 if (_deformed)
                     for (int i = 1; i <= _columns; i++) _edges[i] /= (float)total;
+                if (_anchoredFrets != null)
+                    _anchoredFrets.Apply(_edges, _activityWeightsAtSample, _activityWeightTotal, _maxActivityShare,
+                        _hatColumn, _hatColumn >= 0 ? Weight(_activityWindows[_hatColumn], quarter) : 0);
             }
             return _deformed ? _edges : _restingEdges;
         }
@@ -705,6 +725,7 @@ namespace YARG.Gameplay.Visuals
         internal float ActivityWidth(int column, double time)
         {
             Sample(time);
+            if (_anchoredFrets != null) return _anchoredFrets.OrdinaryWidth(column) * _highwayWidth;
             return (float)(_activityWeightsAtSample[column] / _activityWeightTotal) * _highwayWidth;
         }
 

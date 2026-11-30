@@ -5,6 +5,7 @@ Shader "YARG/HiHatSustain"
         _MainTex("Soft sustain profile", 2D) = "white" {}
         _MotionStrength("Ribbon motion", Range(0, 1)) = 1
         _PatternStrength("Shimmer strength", Range(0, 1)) = .75
+        _WavesPerQuarter("Sound waves per quarter note", Float) = 4
         _WaveStrength("Dark sound-wave contrast", Range(0, .6)) = .4
         _PulseStrength("Beat brightness pulse", Range(0, .15)) = .08
         _VisualTime("Visual song time", Float) = 0
@@ -38,6 +39,7 @@ Shader "YARG/HiHatSustain"
                 float _BeatPhase;
                 float _MotionStrength;
                 float _PatternStrength;
+                float _WavesPerQuarter;
                 float _WaveStrength;
                 float _PulseStrength;
                 float4 _HeadRange;
@@ -107,10 +109,9 @@ Shader "YARG/HiHatSustain"
                 float glint = YargHiHatTransientShimmer(float2(abs(lateral), input.uv.y), _VisualTime) * _PatternStrength * activity;
                 half3 body = input.color.rgb * lerp(_GlowLevels.x, _GlowLevels.y, held);
                 half3 sparkle = lerp(input.color.rgb, half3(1, 1, 1), .65) * glint;
-                // Parabolic wavefronts bow away from the base. Four spatial
-                // cycles per quarter give sixteenth spacing; UV4.y is the slow clock.
+                // The profile sets the spacing; the song clock advances one band per quarter.
                 float worldX = lateral * width;
-                float wavePhase = input.waves.x * 4 + worldX * worldX * 2.2 - input.waves.y;
+                float wavePhase = (input.waves.x + worldX * worldX * .55) * _WavesPerQuarter - input.waves.y;
                 float aa = min(fwidth(wavePhase) * .5, .06);
                 float bandDistance = abs(frac(wavePhase + .5) - .5);
                 // Bell-shaped wings blend across most of the spacing instead

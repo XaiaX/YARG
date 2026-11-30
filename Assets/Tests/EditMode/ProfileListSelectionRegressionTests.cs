@@ -307,8 +307,8 @@ namespace YARG.Tests.EditMode
             var small = content.Find(nameof(profile.SmallFretDotPercent));
             var large = content.Find(nameof(profile.FretDotSizePercent));
             Assert.That(small.GetSiblingIndex(), Is.EqualTo(large.GetSiblingIndex() + 1));
-            var placement = content.Find(nameof(profile.MarkExpandingFrets)).GetComponentInChildren(Production("TMPro.TMP_Dropdown"));
-            var dynamicSize = content.Find(nameof(profile.DynamicMarkerSize)).GetComponentInChildren<Toggle>();
+            var placement = content.Find(nameof(profile.MarkExpandingFrets)).GetComponentInChildren(Production("TMPro.TMP_Dropdown"), true);
+            var dynamicSize = content.Find(nameof(profile.DynamicMarkerSize)).GetComponentInChildren<Toggle>(true);
             placement.GetType().GetProperty("value").SetValue(placement, 1);
             Assert.That(profile.MarkExpandingFrets, Is.False);
             Assert.That(other.MarkExpandingFrets, Is.True);
@@ -318,7 +318,7 @@ namespace YARG.Tests.EditMode
             Assert.That(other.DynamicMarkerSize, Is.False);
             Assert.That(profile.MarkExpandingFrets, Is.False);
             var widths = content.Find(nameof(profile.DynamicFretWidths));
-            widths.GetComponentInChildren<Toggle>().isOn = false;
+            widths.GetComponentInChildren<Toggle>(true).isOn = false;
             Assert.That(profile.DynamicFretWidths, Is.False);
             Assert.That(other.DynamicFretWidths, Is.True);
             Show(other, GameMode.FiveFretGuitar);
@@ -369,7 +369,7 @@ namespace YARG.Tests.EditMode
             value.SetValue(glow, (int)DrumOpenHatGlow.PulsingShadow);
             Assert.That(cadence.interactable, Is.True);
             Assert.That(toggle.isOn, Is.True);
-            Assert.That(row.activeSelf, Is.True);
+            Assert.That(row.activeSelf, Is.False, "Elite exposes this choice inside the highway editor.");
             Show(current);
             Assert.That(toggle.isOn, Is.False);
             Assert.That(glow.interactable, Is.False);
