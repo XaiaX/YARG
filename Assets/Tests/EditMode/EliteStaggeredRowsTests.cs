@@ -67,7 +67,7 @@ namespace YARG.Tests.EditMode
                 DrumNoteFlags.None, NoteFlags.None, EliteDrumsChannelFlag.None, 1, 960, false)).ToArray();
             foreach (var head in heads.Skip(1)) heads[0].AddChildNote(head);
             rows.GetType().GetMethod("PlanCollisions", FIELDS).Invoke(rows, new object[]
-                { new[] { heads[0] }, (Func<EliteDrumNote, int>) (n => n.Pad), null });
+                { new[] { heads[0] }, (Func<EliteDrumNote, int>) (n => n.Pad), null, null, false });
             var hits = pads.Select(p => Slot(rows, p, 1)).OrderBy(slot => slot.X).ToArray();
             for (int i = 1; i < hits.Length; i++)
                 Assert.That(hits[i].X - hits[i-1].X + .00001f,
@@ -92,7 +92,7 @@ namespace YARG.Tests.EditMode
             chords[2].AddChildNote(Head(Pad.Snare, 1.3));
             chords[2].AddChildNote(Head(Pad.Tom1, 1.3));
             rows.GetType().GetMethod("PlanCollisions", FIELDS).Invoke(rows, new object[]
-                { chords, (Func<EliteDrumNote,int>)(n => n.Pad), null });
+                { chords, (Func<EliteDrumNote,int>)(n => n.Pad), null, null, false });
             foreach (var chord in chords)
             {
                 var hat = Slot(rows, Pad.HiHat, chord.Time);
@@ -114,7 +114,7 @@ namespace YARG.Tests.EditMode
 
         [TestCase(false)]
         [TestCase(true)]
-        public void StaggeredPedalKeepsThreeHatWidthsInsideRoad(bool lefty)
+        public void StaggeredPedalIsCenteredAndOnlyNarrowsAtRoadEdge(bool lefty)
         {
             var rows = Make(EliteDrumsLayoutPreset.Compact, lefty, true);
             object[] args = { (int) Pad.HiHat, null };
@@ -123,7 +123,8 @@ namespace YARG.Tests.EditMode
             var (center, width) = ((float, float)) rows.GetType().GetMethod("GetPedalFootprint", FIELDS)
                 .Invoke(rows, new[] { args[1] });
             var hat = Slot(rows, Pad.HiHat);
-            Assert.That(width, Is.EqualTo(hat.Width * 3).Within(.00001f));
+            Assert.That(center, Is.EqualTo(hat.X).Within(.00001f));
+            Assert.That(width, Is.EqualTo(Math.Min(hat.Width * 3, 2 - 2 * Math.Abs(hat.X))).Within(.00001f));
             Assert.That(Math.Abs(center) + width * .5f, Is.LessThanOrEqualTo(1.00001f));
             Assert.That(Math.Abs(hat.X - center) + hat.Width * .5f, Is.LessThanOrEqualTo(width * .5f));
         }
@@ -139,12 +140,52 @@ namespace YARG.Tests.EditMode
             chords[0].AddChildNote(Head(Pad.Snare, 1));
             chords[2].AddChildNote(Head(Pad.Snare, 1.8));
             rows.GetType().GetMethod("PlanCollisions", FIELDS).Invoke(rows, new object[]
-                { chords, (Func<EliteDrumNote,int>)(n => n.Pad), null });
+                { chords, (Func<EliteDrumNote,int>)(n => n.Pad), null, null, false });
             var packed = Slot(rows, Pad.Snare, 1);
             Assert.That(packed, Is.Not.EqualTo(Slot(rows, Pad.Snare)));
             Assert.That(Slot(rows, Pad.Snare, 1.4), Is.EqualTo(packed));
             Assert.That(Slot(rows, Pad.Snare, 1.8), Is.EqualTo(packed));
             Assert.That(Slot(rows, Pad.Snare, 2.2), Is.EqualTo(Slot(rows, Pad.Snare)));
+        }
+
+        [TestCase(.25, false)]
+        [TestCase(.625, true)]
+        public void SoloHatsAtEitherEndShareTheCollisionPosition(double spacing, bool chained)
+        {
+            var rows = Make(EliteDrumsLayoutPreset.Compact, false, true);
+            EliteDrumNote Head(Pad pad, double time) => new(pad, DrumNoteType.Neutral,
+                chained ? EliteDrumsHatState.Open : EliteDrumsHatState.Closed, EliteDrumsHatPedalType.Stomp,
+                false, DrumNoteFlags.None, NoteFlags.None, EliteDrumsChannelFlag.None, time, (uint)(960 * time), false);
+            var notes = Enumerable.Range(0, 5).Select(i => Head(Pad.HiHat, 1 + i * spacing)).ToList();
+            notes[2].AddChildNote(Head(Pad.Snare, notes[2].Time));
+            var chart = new InstrumentDifficulty<EliteDrumNote>(YARG.Core.Instrument.EliteDrums, YARG.Core.Difficulty.Expert, notes, new(), new());
+            var sync = new SyncTrack(480);
+            sync.Tempos.Add(new TempoChange(120, 0, 0));
+            rows.GetType().GetMethod("PlanCollisions", FIELDS).Invoke(rows, new object[]
+                { notes, (Func<EliteDrumNote,int>)(n => n.Pad), null, EliteHiHatSustain.Generate(chart, sync), false });
+            var packed = Slot(rows, Pad.HiHat, notes[2].Time);
+            Assert.That(packed.X, Is.GreaterThan(Slot(rows, Pad.HiHat).X));
+            foreach (var note in notes) Assert.That(Slot(rows, Pad.HiHat, note.Time), Is.EqualTo(packed));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ExpandedSnareFlamLeavesRoomForTheSimultaneousHat(bool lefty)
+        {
+            var rows = Make(EliteDrumsLayoutPreset.Compact, lefty, true);
+            EliteDrumNote Head(Pad pad, bool flam) => new(pad, DrumNoteType.Neutral, EliteDrumsHatState.Indifferent,
+                EliteDrumsHatPedalType.Stomp, flam, DrumNoteFlags.None, NoteFlags.None, EliteDrumsChannelFlag.None, 1, 960, false);
+            var snare = Head(Pad.Snare, true);
+            snare.AddChildNote(Head(Pad.HiHat, false));
+            void Plan(bool expand) => rows.GetType().GetMethod("PlanCollisions", FIELDS).Invoke(rows, new object[]
+                { new[] { snare }, (Func<EliteDrumNote, int>)(n => n.Pad), null, null, expand });
+            Plan(false);
+            var compact = Slot(rows, Pad.Snare, 1);
+            Plan(true);
+            var wide = Slot(rows, Pad.Snare, 1);
+            var hat = Slot(rows, Pad.HiHat, 1);
+            Assert.That(wide.Width, Is.GreaterThan(compact.Width));
+            Assert.That(Math.Abs(wide.X - hat.X) + .00001f, Is.GreaterThanOrEqualTo((wide.Width + hat.Width) / 2));
         }
 
         private static object Make(EliteDrumsLayoutPreset preset, bool lefty, bool thin = false)

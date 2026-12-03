@@ -673,6 +673,8 @@ namespace YARG.Gameplay
                                 }, classicArticulations,
                                 eliteCymbalLayout: player.EliteDrumsLayout,
                                 eliteCymbalMergePolicy: EliteDrumsPlayer.ResolveCymbalMergePolicy(
+                                    player.IsReplay, player.EngineParameterOverride),
+                                correctedDrumStemRouting: DrumsPlayer.ResolveCorrectedDrumStemRouting(
                                     player.IsReplay, player.EngineParameterOverride));
                             var outputFailure = ValidateSelectedDrumOutput(playable, profile.Name);
                             if (outputFailure != null)

@@ -82,6 +82,7 @@ namespace YARG.Helpers.Extensions
                     (ProfileSettingStrings.USE_VOLUME_CYMBALS, null),
                     (ProfileSettingStrings.OPEN_HAT_GLOW, null),
                     (nameof(YargProfile.ConnectSequentialOpenHats), null),
+                    (nameof(YargProfile.StandingHiHatRings), null),
                     (nameof(YargProfile.HiHatWaveSubdivision), null),
                     (ProfileSettingStrings.OPEN_HAT_PULSE_CADENCE, null),
                 },

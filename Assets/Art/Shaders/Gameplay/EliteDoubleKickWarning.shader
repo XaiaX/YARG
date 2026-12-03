@@ -3,6 +3,7 @@ Shader "YARG/Elite Double Kick Warning"
     Properties
     {
         _FlameAtlas ("Circular fret flame particles", 2D) = "white" {}
+        _GemFlow ("Gem flow", 2D) = "gray" {}
         _SparkAtlas ("Circular sustain sparks", 2D) = "white" {}
         _SongSeconds ("Song time", Float) = 0
     }
@@ -24,6 +25,8 @@ Shader "YARG/Elite Double Kick Warning"
 
             TEXTURE2D(_FlameAtlas);
             SAMPLER(sampler_FlameAtlas);
+            TEXTURE2D(_GemFlow);
+            SAMPLER(gem_linear_mirror_sampler);
             TEXTURE2D(_SparkAtlas);
             SAMPLER(sampler_SparkAtlas);
             CBUFFER_START(UnityPerMaterial)
@@ -35,6 +38,8 @@ Shader "YARG/Elite Double Kick Warning"
                 float4 positionCS : SV_POSITION;
                 float4 uv : TEXCOORD0;
                 float4 sparkCells : TEXCOORD1;
+                float beaterFade : TEXCOORD2;
+                float2 windowDistance : TEXCOORD3;
             };
 
             float2 sparkCell(float phase)
@@ -43,11 +48,13 @@ Shader "YARG/Elite Double Kick Warning"
                 return float2(fmod(frame, 2.0), 1.0 - floor(frame * .5));
             }
 
-            Varyings vert(float3 positionOS : POSITION, float4 uv : TEXCOORD0, float2 spark : TEXCOORD1)
+            Varyings vert(float3 positionOS : POSITION, float4 uv : TEXCOORD0, float4 spark : TEXCOORD1)
             {
                 Varyings output;
                 output.positionCS = YargTransformWorldToHClip(TransformObjectToWorld(positionOS));
                 output.uv = uv;
+                output.windowDistance = float2(positionOS.z - spark.z, spark.w - positionOS.z);
+                output.beaterFade = 1 + (positionOS.z - spark.x) * spark.y;
                 // Circular sustain's four-frame loops take 100 ms (inner) and 150 ms (outer).
                 output.sparkCells.xy = sparkCell(_SongSeconds * 10.0 + spark.x);
                 output.sparkCells.zw = spark.y > .5 ? sparkCell(_SongSeconds / .15 + spark.x) : float2(-1, -1);
@@ -82,6 +89,19 @@ Shader "YARG/Elite Double Kick Warning"
                 }
 
                 float endFade = 1.0 - smoothstep(.80, 1.0, uv.y);
+                if (input.uv.z > 3.5)
+                {
+                    float h = uv.x;
+                    float2 flowUV = float2(input.uv.w, h * .55 - _SongSeconds * .5);
+                    half flow = SAMPLE_TEXTURE2D(_GemFlow, gem_linear_mirror_sampler, flowUV).r;
+                    half detail = SAMPLE_TEXTURE2D(_GemFlow, gem_linear_mirror_sampler,
+                        flowUV * float2(3, 1.6) + float2(.37, _SongSeconds * .05)).r;
+                    half heat = saturate(.68 * flow + .32 * detail);
+                    float taper = smoothstep(0, .48, min(input.windowDistance.x, input.windowDistance.y));
+                    half alpha = taper * (1 - smoothstep(.32 + .16 * heat, .66 + .34 * heat, h / max(.001, taper)));
+                    half3 tint = lerp(half3(.84,.075,.012), half3(1,.60,.10), saturate(.35 + heat - h));
+                    return half4(tint, alpha * endFade * .93 * smoothstep(0, .75, input.beaterFade));
+                }
                 if (input.uv.z > 2.5)
                 {
                     float2 card = float2(input.uv.w, uv.x);

@@ -95,7 +95,15 @@ namespace YARG.Tests.EditMode
                     foreach (var cap in caps)
                     {
                         Assert.That(cap.sharedMaterial, Is.SameAs(basePart.sharedMaterial));
-                        Assert.That(cap.bounds.max.y, Is.GreaterThan(top.bounds.max.y));
+                        if (name == "HatStomp") Assert.That(cap.bounds.max.y, Is.GreaterThan(top.bounds.max.y));
+                        else
+                        {
+                            var points = top.GetComponent<MeshFilter>().sharedMesh.vertices;
+                            float peak = points.Max(v => v.y);
+                            Assert.That(points.Where(v => Mathf.Abs(v.y - peak) < .0001f)
+                                .Select(v => Mathf.RoundToInt(v.x * 1000)).Distinct().Count(), Is.EqualTo(2 * count));
+                            Assert.That(top.bounds.max.y, Is.GreaterThan(cap.bounds.max.y));
+                        }
                         Assert.That(cap.bounds.min.z, Is.LessThan(top.bounds.min.z));
                         Assert.That(cap.bounds.max.z, Is.GreaterThan(top.bounds.max.z));
                     }

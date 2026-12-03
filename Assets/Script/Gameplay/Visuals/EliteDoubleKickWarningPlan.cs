@@ -21,12 +21,14 @@ namespace YARG.Gameplay.Visuals
                 (LeadStart, ThroughStart, FirstKick, End) = (leadStart, throughStart, firstKick, end);
         }
 
-        private readonly WarningWindow[] _windows;
-        private readonly List<(double Time, bool IsKick)> _markers = new();
+        private readonly WarningWindow[] _leads;
+        private readonly WarningWindow[] _passages;
+        private readonly List<double> _markers = new();
 
-        internal static EliteDoubleKickWarningPlan Empty { get; } = new(Array.Empty<WarningWindow>());
+        internal static EliteDoubleKickWarningPlan Empty { get; } = new(Array.Empty<WarningWindow>(), Array.Empty<WarningWindow>());
 
-        private EliteDoubleKickWarningPlan(WarningWindow[] windows) => _windows = windows;
+        private EliteDoubleKickWarningPlan(WarningWindow[] leads, WarningWindow[] passages) =>
+            (_leads, _passages) = (leads, passages);
 
         internal static EliteDoubleKickWarningPlan FromChart(InstrumentDifficulty<EliteDrumNote> prepared,
             SyncTrack sync, IReadOnlyList<uint> pairedKickTicks = null, bool extraKicksEnabled = true)
@@ -64,8 +66,38 @@ namespace YARG.Gameplay.Visuals
             }
             if (endTick < 0) return Empty;
             windows.Add(new WarningWindow(leadStart, throughStart, firstKick, TimeAtTick(sync, endTick)));
-            var plan = new EliteDoubleKickWarningPlan(windows.ToArray());
-            plan.BuildEmberMarkers(prepared, sync);
+            var leads = windows.ToArray();
+            var passages = new List<WarningWindow> { leads[0] };
+            int chordIndex = 0;
+            for (int i = 1; i < leads.Length; i++)
+            {
+                var previous = passages[^1];
+                var next = leads[i];
+                while (chordIndex < prepared.Notes.Count && prepared.Notes[chordIndex].Time < previous.End)
+                    chordIndex++;
+
+                bool needsPedal = false;
+                while (chordIndex < prepared.Notes.Count && prepared.Notes[chordIndex].Time < next.ThroughStart)
+                {
+                    var chord = prepared.Notes[chordIndex++];
+                    if (chord.IsBigRockEnding) continue;
+                    foreach (var note in chord.AllNotes)
+                    {
+                        if (note.IsBigRockEnding || note.IsInvisibleTerminator) continue;
+                        if (note.Pad == (int) EliteDrumPad.HatPedal ||
+                            (note.Pad == (int) EliteDrumPad.HiHat && note.IsClosed))
+                        {
+                            needsPedal = true;
+                            break;
+                        }
+                    }
+                    if (needsPedal) break;
+                }
+                if (needsPedal) passages.Add(next);
+                else passages[^1] = new WarningWindow(previous.LeadStart, previous.ThroughStart, previous.FirstKick, next.End);
+            }
+            var plan = new EliteDoubleKickWarningPlan(leads, passages.ToArray());
+            plan.BuildEmberMarkers(prepared);
             return plan;
         }
 
@@ -75,80 +107,62 @@ namespace YARG.Gameplay.Visuals
             SearchComparison<WarningWindow, double> compareStart = throughMeasures
                 ? static (window, time) => window.ThroughStart.CompareTo(time)
                 : static (window, time) => window.LeadStart.CompareTo(time);
-            int index = _windows.UpperBound(chartTime, compareStart) - 1;
+            var windows = throughMeasures ? _passages : _leads;
+            int index = windows.UpperBound(chartTime, compareStart) - 1;
             if (index < 0) return false;
-            var window = _windows[index];
+            var window = windows[index];
             return chartTime < (throughMeasures ? window.End : window.FirstKick);
         }
 
-        // Return only the portions occupying the visible highway. The elapsed part of an
-        // active warning ends at the strike line, even immediately after a practice seek.
+        // Keep both charted endpoints so the renderer can taper them independently of viewport clipping.
         internal void GetVisibleWindows(double now, double horizon, bool throughMeasures,
             List<(double Start, double End)> visible)
         {
             visible.Clear();
-            if (_windows.Length == 0 || !(horizon > now) || !double.IsFinite(now) || !double.IsFinite(horizon)) return;
+            var windows = throughMeasures ? _passages : _leads;
+            if (windows.Length == 0 || !(horizon > now) || !double.IsFinite(now) || !double.IsFinite(horizon)) return;
 
             SearchComparison<WarningWindow, double> compareEnd = throughMeasures
                 ? static (window, time) => window.End.CompareTo(time)
                 : static (window, time) => window.FirstKick.CompareTo(time);
-            for (int i = _windows.UpperBound(now, compareEnd); i < _windows.Length; i++)
+            for (int i = windows.UpperBound(now, compareEnd); i < windows.Length; i++)
             {
-                var window = _windows[i];
+                var window = windows[i];
                 double start = throughMeasures ? window.ThroughStart : window.LeadStart;
                 if (start >= horizon) break;
                 double end = throughMeasures ? window.End : window.FirstKick;
-                if (end > start) visible.Add((Math.Max(start, now), Math.Min(end, horizon)));
+                if (end > start) visible.Add((start, end));
             }
         }
 
-        private void BuildEmberMarkers(InstrumentDifficulty<EliteDrumNote> prepared, SyncTrack sync)
+        private void BuildEmberMarkers(InstrumentDifficulty<EliteDrumNote> prepared)
         {
-            const int MARKERS_PER_QUARTER = 8;
-            var byTick = new SortedDictionary<long, (double Time, bool IsKick)>();
-            foreach (var window in _windows)
-            {
-                var firstTempo = sync.Tempos[0];
-                double startTick = window.ThroughStart < 0
-                    ? firstTempo.Tick + (window.ThroughStart - firstTempo.Time) * sync.Resolution / firstTempo.SecondsPerBeat
-                    : sync.TimeToTick(window.ThroughStart);
-                long firstMarker = (long) Math.Floor(startTick * MARKERS_PER_QUARTER / sync.Resolution);
-                for (long i = firstMarker; ; i++)
-                {
-                    long tick = (long) Math.Round(i * ((double) sync.Resolution / MARKERS_PER_QUARTER), MidpointRounding.AwayFromZero);
-                    double time = TimeAtTick(sync, tick);
-                    if (time >= window.End) break;
-                    if (time >= window.ThroughStart) byTick[tick] = (time, false);
-                }
-            }
-
-            // Use the prepared chart, including kicks inside chords. A kick on the grid
-            // replaces its smaller marker. Off-grid kicks keep their own arrival times.
+            // Include regular and off-grid kicks inside a warning window.
             foreach (var chord in prepared.Notes)
             {
                 if (chord.IsBigRockEnding) continue;
                 foreach (var note in chord.AllNotes)
                 {
                     if (note.Pad == (int) EliteDrumPad.Kick && !note.IsInvisibleTerminator &&
-                        !note.IsBigRockEnding && IsActive(note.Time, true))
-                        byTick[note.Tick] = (note.Time, true);
+                        !note.IsBigRockEnding && IsActive(note.Time, true) &&
+                        (_markers.Count == 0 || _markers[^1] != note.Time))
+                        _markers.Add(note.Time);
                 }
             }
-            _markers.AddRange(byTick.Values);
         }
 
-        private static readonly SearchComparison<(double Time, bool IsKick), double> _compareMarkerTime =
-            static (marker, time) => marker.Time.CompareTo(time);
+        private static readonly SearchComparison<double, double> _compareMarkerTime =
+            static (marker, time) => marker.CompareTo(time);
 
-        internal void GetEmberMarkers(List<(double Start, double End)> visible,
-            List<(double Time, bool IsKick)> markers)
+        internal void GetEmberMarkers(double now, double horizon, List<(double Start, double End)> visible,
+            List<double> markers)
         {
             markers.Clear();
             if (_markers.Count == 0) return;
             foreach (var (start, end) in visible)
             {
-                int i = _markers.LowerBound(start, _compareMarkerTime, before: false);
-                while (i < _markers.Count && _markers[i].Time < end)
+                int i = _markers.LowerBound(Math.Max(start, now), _compareMarkerTime, before: false);
+                while (i < _markers.Count && _markers[i] < Math.Min(end, horizon))
                     markers.Add(_markers[i++]);
             }
         }
@@ -159,9 +173,9 @@ namespace YARG.Gameplay.Visuals
             for (int i = _markers.UpperBound(now, _compareMarkerTime) - 1; i >= 0; i--)
             {
                 var marker = _markers[i];
-                double age = now - marker.Time;
+                double age = now - marker;
                 if (age >= DECAY_SECONDS) break;
-                if (marker.IsKick && IsActive(marker.Time, throughMeasures))
+                if (IsActive(marker, throughMeasures))
                     return (float) (1 - age / DECAY_SECONDS);
             }
             return 0;

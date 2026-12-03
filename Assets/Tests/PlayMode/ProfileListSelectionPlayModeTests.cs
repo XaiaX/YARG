@@ -620,8 +620,13 @@ namespace YARG.Tests.PlayMode
             Assert.That(options.Cast<object>().Select(option => option.GetType().GetProperty("text").GetValue(option)), Is.EqualTo(new[] { "1/32", "1/16", "1/8", "1/4", "1/2" }));
             var spacingValue = spacing.GetType().GetProperty("value");
             Assert.That(spacingValue.GetValue(spacing), Is.EqualTo(1));
+            var motion = page.Find(nameof(YargProfile.StandingHiHatRings)).GetComponent(Production("TMPro.TMP_Dropdown"));
+            Assert.That(spacingValue.GetValue(motion), Is.EqualTo(0));
+            spacingValue.SetValue(motion, 1);
             spacingValue.SetValue(spacing, 4);
             Call(editor, "Back");
+            Assert.That(elite.StandingHiHatRings, Is.True);
+            Assert.That(guitar.StandingHiHatRings, Is.False);
             Assert.That(elite.HiHatWaveSubdivision, Is.EqualTo(2));
             Assert.That(guitar.HiHatWaveSubdivision, Is.EqualTo(16));
             Assert.That(_preferenceSaveCount, Is.EqualTo(2));

@@ -86,7 +86,7 @@ namespace YARG.Tests.PlayMode
                 Sample(1.375);
                 Assert.That(mesh.bounds.min.z, Is.EqualTo(strike + .125f * speed).Within(.001f));
                 Sample(1.5);
-                Assert.That(mesh.bounds.min.z, Is.EqualTo(strike).Within(.001f));
+                Assert.That(mesh.vertices[0].z, Is.EqualTo(strike).Within(.001f));
                 Assert.That(HasFlames(), Is.True, "At full combo the flames ignite on the warning beat.");
                 stats.IsStarPowerActive = true;
                 Sample(1.75);
@@ -118,38 +118,34 @@ namespace YARG.Tests.PlayMode
                 Assert.That(marker.enabled, Is.False, "Lead-up only ends on the first 2× kick.");
                 Sample(1.75);
                 Assert.That(marker.enabled, Is.True, "Seeking back into the lead shows the warning again.");
-                // At 120 BPM, 1/32 notes arrive every 62.5 ms.
-                // Compare the feet of the cards, which are anchored on their exact chart times.
-                var feet = mesh.vertices.Where((_, i) => i % 2 == 0).Select(v => v.z).Distinct().ToArray();
-                Assert.That(feet.Length, Is.EqualTo(4));
-                for (int i = 0; i < feet.Length; i++)
-                    Assert.That(feet[i], Is.EqualTo(strike + i * .0625f * speed).Within(.001f));
-
-                var sparkData = new List<Vector2>();
-                SetToggle(stagger, false);
-                Sample(1.75);
-                mesh.GetUVs(1, sparkData);
-                Assert.That(sparkData.Count, Is.EqualTo(32));
-                Assert.That(sparkData.All(v => v.x == 0 && v.y == 0), Is.True);
-                SetToggle(stagger, true);
-                Sample(1.75);
                 mesh.GetUVs(0, uv);
-                mesh.GetUVs(1, sparkData);
-                var phases = sparkData.Where((_, i) => i % 8 == 0).Select(v => v.x).ToArray();
-                Assert.That(phases.Distinct().Count(), Is.GreaterThan(2));
-                for (int i = 0; i < sparkData.Count; i += 8)
-                {
-                    Assert.That(sparkData.Skip(i).Take(8).All(v => v.x == phases[i / 8]), Is.True);
-                    Assert.That(uv[i].w, Is.EqualTo(uv[i + 6].w), "Facing edges sample mirrored artwork.");
-                    Assert.That(uv[i].w, Is.Not.EqualTo(uv[i + 4].w));
-                }
+                Assert.That(uv.Count, Is.EqualTo(8), "One continuous strip per highway edge.");
+                Assert.That(uv.All(v => v.z == 4), Is.True);
+                var strip = mesh.vertices;
+                Assert.That(strip[1].y - strip[0].y, Is.EqualTo(Math.Abs(strip[1].x - strip[0].x)).Within(.001f));
                 SetToggle(duration, true);
+                SetToggle(stagger, false);
+                Sample(2.0);
+                var sparkData = new List<Vector2>();
+                mesh.GetUVs(1, sparkData);
+                Assert.That(sparkData.Skip(8).Take(8).All(v => v.x == 0 && v.y == 1), Is.True);
+                SetToggle(stagger, true);
                 Sample(2.0);
                 mesh.GetUVs(1, sparkData);
-                Assert.That(sparkData.Take(8).All(v => v.y == 1), Is.True, "The charted kick gets both layers.");
-                Sample(1.75);
-                mesh.GetUVs(1, sparkData);
-                Assert.That(sparkData.Where((_, i) => i % 8 == 0).Take(4).Select(v => v.x), Is.EqualTo(phases));
+                Assert.That(sparkData.Count, Is.GreaterThanOrEqualTo(16));
+                Assert.That(sparkData[8].x, Is.GreaterThan(0));
+                Assert.That(sparkData.Skip(8).Take(8).All(v => v == sparkData[8]), Is.True);
+                var showSparks = settings.GetType().GetProperty("ShowEliteKickSparks").GetValue(settings);
+                bool savedSparks = (bool)showSparks.GetType().GetProperty("Value").GetValue(showSparks);
+                try
+                {
+                    SetToggle(showSparks, false);
+                    Sample(2);
+                    mesh.GetUVs(0, uv);
+                    Assert.That(uv.All(v => v.z == 4) && uv.Count == 8, Is.True);
+                    Assert.That(mesh.vertices[0].z, Is.LessThan(strike));
+                }
+                finally { SetToggle(showSparks, savedSparks); }
                 SetStyle("Off");
                 Sample(1.75);
                 Assert.That(marker.enabled, Is.False);

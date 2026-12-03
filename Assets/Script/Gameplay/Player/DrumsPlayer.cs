@@ -49,7 +49,7 @@ namespace YARG.Gameplay.Player
         private bool _blueCymbalHasLane = false;
         private bool _greenCymbalHasLane = false;
 
-        private SongStem _lastStem = SongStem.Drums1;
+        private IReadOnlyList<SongStem> _availableDrumStems = DrumStemRouting.AllStems;
 
         private readonly Dictionary<SongStem, bool> _stemMuteStates = new()
         {
@@ -176,34 +176,8 @@ namespace YARG.Gameplay.Player
             _fiveLaneMode = player.Profile.CurrentInstrument == Instrument.FiveLaneDrums;
             _kick = _fiveLaneMode ? (int) FiveLaneDrumPad.Kick : (int) FourLaneDrumPad.Kick;
             _wildcard = _fiveLaneMode ? (int) FiveLaneDrumPad.Wildcard : (int) FourLaneDrumPad.Wildcard;
+            _availableDrumStems = DrumStemRouting.GetAvailableStems(mixer);
             base.Initialize(index, player, chart, trackView, mixer, currentHighScore);
-            _lastStem = GetLastAvailableDrumStem(mixer);
-        }
-
-        private static SongStem GetLastAvailableDrumStem(StemMixer mixer)
-        {
-            // Explicitly initialized runtimes (tests, tooling) may have no audio mixer.
-            if (mixer == null)
-            {
-                return SongStem.Drums4;
-            }
-
-            if (mixer[SongStem.Drums4] != null)
-            {
-                return SongStem.Drums4;
-            }
-
-            if (mixer[SongStem.Drums3] != null)
-            {
-                return SongStem.Drums3;
-            }
-
-            if (mixer[SongStem.Drums2] != null)
-            {
-                return SongStem.Drums2;
-            }
-
-            return SongStem.Drums1;
         }
 
         protected override InstrumentDifficulty<DrumNote> GetNotes(SongChart chart)
@@ -215,7 +189,9 @@ namespace YARG.Gameplay.Player
                 : DrumPlaybackPreparer.PrepareClassicRuleset(chart,
                     DrumDifficultySelector.SelectTrack(chart, Player.Profile)
                         .GetDifficulty(Player.Profile.CurrentDifficulty),
-                    ResolveClassicArticulationRuleset(Player.IsReplay, Player.EngineParameterOverride));
+                    ResolveClassicArticulationRuleset(Player.IsReplay, Player.EngineParameterOverride),
+                    correctedDrumStemRouting: ResolveCorrectedDrumStemRouting(Player.IsReplay,
+                        Player.EngineParameterOverride));
             DrumsEngine.TraceEliteLane($"selected target={Player.Profile.EliteDrumsDownchartTarget?.ToString() ?? "<null>"} " +
                 $"instrument={Player.Profile.CurrentInstrument} chartInstrument={instrumentDifficulty.Instrument} " +
                 $"difficulty={Player.Profile.CurrentDifficulty} replay={Player.IsReplay} " +
@@ -230,6 +206,12 @@ namespace YARG.Gameplay.Player
             return !isReplay ? DrumsEngineParameters.CURRENT_CLASSIC_ARTICULATIONS
                 : (recorded as DrumsEngineParameters)?.ClassicArticulationRuleset
                     ?? DrumsEngineParameters.LEGACY_CLASSIC_ARTICULATIONS;
+        }
+
+        /// <summary>Live play uses corrected routing; legacy replay preparation retains its recorded conversion.</summary>
+        public static bool ResolveCorrectedDrumStemRouting(bool isReplay, BaseEngineParameters recorded)
+        {
+            return !isReplay || (recorded as DrumsEngineParameters)?.CorrectedDrumStemRouting == true;
         }
 
         /// <summary>
@@ -618,10 +600,8 @@ namespace YARG.Gameplay.Player
 
         public override void SetStemMuteState(bool muted)
         {
-            SetDrumStemMuteState(SongStem.Drums1, muted);
-            SetDrumStemMuteState(SongStem.Drums2, muted);
-            SetDrumStemMuteState(SongStem.Drums3, muted);
-            SetDrumStemMuteState(SongStem.Drums4, muted);
+            foreach (var stem in _availableDrumStems)
+                SetDrumStemMuteState(stem, muted);
         }
 
         private void SetDrumStemMuteState(SongStem stem, bool muted)
@@ -636,28 +616,20 @@ namespace YARG.Gameplay.Player
 
         private bool AreAllStemsMuted()
         {
-            foreach (var muteState in _stemMuteStates)
+            foreach (var stem in _availableDrumStems)
             {
-                if (!muteState.Value)
+                if (!_stemMuteStates[stem])
                 {
                     return false;
                 }
             }
 
-            return true;
+            return _availableDrumStems.Count > 0;
         }
 
         private SongStem GetStem(DrumStem drumStem)
         {
-            var songStem = drumStem switch
-            {
-                DrumStem.Kick  => SongStem.Drums1,
-                DrumStem.Snare => SongStem.Drums2,
-                DrumStem.Toms  => SongStem.Drums3,
-                DrumStem.Else  => SongStem.Drums4,
-                _              => throw new ArgumentOutOfRangeException()
-            };
-            return songStem > _lastStem ? _lastStem : songStem;
+            return DrumStemRouting.Resolve(drumStem, _availableDrumStems);
         }
 
         public override void SetStarPowerFX(bool active)
@@ -983,19 +955,19 @@ namespace YARG.Gameplay.Player
                 var kickStem = GetStem(DrumStem.Kick);
                 var tomsStem = GetStem(DrumStem.Toms);
                 var elseStem = GetStem(DrumStem.Else);
-                if (kickStem != elseStem)
+                switch (note.Stem)
                 {
-                    switch (note.Stem)
-                    {
-                        case DrumStem.Kick:
+                    case DrumStem.Kick:
+                        if (elseStem != kickStem)
                             SetDrumStemMuteState(elseStem, false);
+                        if (tomsStem != kickStem)
                             SetDrumStemMuteState(tomsStem, false);
-                            break;
-                        case DrumStem.Toms:
-                        case DrumStem.Else:
+                        break;
+                    case DrumStem.Toms:
+                    case DrumStem.Else:
+                        if (GetStem(note.Stem) != kickStem)
                             SetDrumStemMuteState(kickStem, false);
-                            break;
-                    }
+                        break;
                 }
             }
         }
@@ -1005,6 +977,13 @@ namespace YARG.Gameplay.Player
             if (Player.Profile.CurrentDifficulty == Difficulty.Beginner)
             {
                 SetStemMuteState(isMuted);
+            }
+            else if (Player.Profile.CurrentInstrument == Instrument.FourLaneDrums &&
+                note.Stem is DrumStem.Toms or DrumStem.Else)
+            {
+                // Standard pads combine tom and cymbal identity, including displaced Red notes.
+                SetDrumStemMuteState(GetStem(DrumStem.Toms), isMuted);
+                SetDrumStemMuteState(GetStem(DrumStem.Else), isMuted);
             }
             else
             {

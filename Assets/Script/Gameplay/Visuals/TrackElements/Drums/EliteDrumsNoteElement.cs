@@ -210,6 +210,8 @@ namespace YARG.Gameplay.Visuals
                 center = 0f;
                 int column = player.GetVisualPosition(note);
                 width = player.UsesStaggeredRows ? slotWidth : player.NoteBaseWidth(column, note.Time);
+                // The authored flam already spans one and a half single gems.
+                if (player.ExpandThinBandFlams && note.IsHandFlam) width /= EliteStaggeredRows.FLAM_WIDTH_FACTOR;
                 return true;
             }
             EliteDrumsRuntimeGeometry.GetRegion(player, note, false, out center, out width);

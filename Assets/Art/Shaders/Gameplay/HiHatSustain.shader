@@ -5,6 +5,7 @@ Shader "YARG/HiHatSustain"
         _MainTex("Soft sustain profile", 2D) = "white" {}
         _MotionStrength("Ribbon motion", Range(0, 1)) = 1
         _PatternStrength("Shimmer strength", Range(0, 1)) = .75
+        _StandingRings("Standing rings", Float) = 0
         _WavesPerQuarter("Sound waves per quarter note", Float) = 4
         _WaveStrength("Dark sound-wave contrast", Range(0, .6)) = .4
         _PulseStrength("Beat brightness pulse", Range(0, .15)) = .08
@@ -39,6 +40,7 @@ Shader "YARG/HiHatSustain"
                 float _BeatPhase;
                 float _MotionStrength;
                 float _PatternStrength;
+                float _StandingRings;
                 float _WavesPerQuarter;
                 float _WaveStrength;
                 float _PulseStrength;
@@ -111,13 +113,22 @@ Shader "YARG/HiHatSustain"
                 half3 sparkle = lerp(input.color.rgb, half3(1, 1, 1), .65) * glint;
                 // The profile sets the spacing; the song clock advances one band per quarter.
                 float worldX = lateral * width;
-                float wavePhase = (input.waves.x + worldX * worldX * .55) * _WavesPerQuarter - input.waves.y;
+                float spatialPhase = (input.waves.x + worldX * worldX * .55) * _WavesPerQuarter;
+                float wavePhase = spatialPhase - input.waves.y;
                 float aa = min(fwidth(wavePhase) * .5, .06);
                 float bandDistance = abs(frac(wavePhase + .5) - .5);
                 // Bell-shaped wings blend across most of the spacing instead
                 // of ending at a distinct stripe boundary.
                 float bandWidth = .18 + aa;
                 float band = exp2(-bandDistance * bandDistance / (bandWidth * bandWidth));
+                if (_StandingRings > .5)
+                {
+                    // Keep the nodes fixed. Every band passes through equal brightness on the same frame.
+                    float amplitude = cos(input.waves.y * 6.2831853);
+                    amplitude *= 1.5 - .5 * amplitude * amplitude;
+                    float contrast = cos(spatialPhase * 6.2831853) * amplitude;
+                    band = .5 + .5 * contrast * (1 - smoothstep(.25, 1, fwidth(spatialPhase)));
+                }
                 body *= 1 - band * _WaveStrength * activity;
                 float beat = .5 + .5 * cos(_BeatPhase * 6.2831853);
                 float pulse = 1 + _PulseStrength * beat * beat * beat * beat * activity;

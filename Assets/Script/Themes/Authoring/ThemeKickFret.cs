@@ -19,6 +19,8 @@ namespace YARG.Themes
         [field: SerializeField]
         public Animator Animator { get; private set; }
 
+        internal Renderer BeaterSurface => _coloredMaterials is { Length: > 0 } ? _coloredMaterials[0].Mesh : null;
+
         private void OnDrawGizmos()
         {
             Gizmos.color = Color.green;

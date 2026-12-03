@@ -338,6 +338,7 @@ namespace YARG.Settings
                 new HeaderMetadata("EliteDoubleKickWarnings"),
                 nameof(Settings.EliteDoubleKickWarningStyle),
                 nameof(Settings.EliteDoubleKickWarningThroughMeasures),
+                nameof(Settings.ShowEliteKickSparks),
                 nameof(Settings.StaggerEliteKickSparkAnimation),
                 nameof(Settings.EliteDoubleKickFlamesRequireFullMultiplier),
                 new HeaderMetadata("ElitePedalAndSustain"),

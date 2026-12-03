@@ -9,6 +9,7 @@ namespace YARG.Gameplay.Visuals
     internal sealed class EliteStaggeredRows
     {
         // The original staggered study moves both the target and the cymbal head.
+        internal const float FLAM_WIDTH_FACTOR = 1.5f;
         internal const float BACK_ROW_OFFSET = .34f;
         internal readonly struct Slot
         {
@@ -117,12 +118,13 @@ namespace YARG.Gameplay.Visuals
 
         private sealed class Onset
         {
-            internal int Heads;
+            internal int Heads, After, Flams;
+            internal bool Pedal;
             internal readonly List<int> Starts = new(), Ends = new();
         }
 
         internal void PlanCollisions(IReadOnlyList<EliteDrumNote> notes, Func<EliteDrumNote, int> receptorOf,
-            IEnumerable<EliteDrumsRollLayout.Strip> rolls = null)
+            IEnumerable<EliteDrumsRollLayout.Strip> rolls = null, IReadOnlyList<EliteHiHatSustain> sustains = null, bool expandFlams = false)
         {
             _times.Clear();
             _poses.Clear();
@@ -134,8 +136,17 @@ namespace YARG.Gameplay.Visuals
             }
             foreach (var chord in notes)
                 foreach (var head in chord.AllNotes)
-                    if (!head.IsInvisibleTerminator && TryGetHand(receptorOf(head), out var slot))
-                        At(head.Time).Heads |= 1 << slot.Index;
+                {
+                    if (head.IsInvisibleTerminator) continue;
+                    if (TryGetHand(receptorOf(head), out var slot))
+                    {
+                        var onset = At(head.Time);
+                        onset.Heads |= 1 << slot.Index;
+                        if (expandFlams && head.IsHandFlam) onset.Flams |= 1 << slot.Index;
+                    }
+                    if (head.OriginalPad == (int)EliteDrumNote.EliteDrumPad.HatPedal && (head.IsStomp || head.IsSplash))
+                        At(head.Time).Pedal = true;
+                }
             if (rolls != null)
                 foreach (var strip in rolls)
                     if (!strip.FullWidth && TryGetHand(strip.Receptor, out var slot))
@@ -144,35 +155,105 @@ namespace YARG.Gameplay.Visuals
                         At(strip.Segment.EndTime).Ends.Add(slot.Index);
                     }
 
-            var cached = new Dictionary<int, Slot[]>();
-            Slot[] Pose(int mask)
+            var cached = new Dictionary<(int, int), Slot[]>();
+            Slot[] Pose(int mask, int flams = 0)
             {
-                if (!cached.TryGetValue(mask, out var pose)) cached.Add(mask, pose = Pack(mask));
+                if (!cached.TryGetValue((mask, flams), out var pose)) cached.Add((mask, flams), pose = Pack(mask, flams));
                 return pose;
             }
+            // A pedal cue shares the nearby hat's position but does not reserve a hand slot.
+            int hatMask = TryGetHand((int)EliteDrumNote.EliteDrumPad.HiHat, out var hat) ? 1 << hat.Index : 0;
+            var onsets = events.ToArray();
+            var masks = new int[onsets.Length];
+            var chosen = new int[onsets.Length];
+            var distance = Enumerable.Repeat(double.PositiveInfinity, onsets.Length).ToArray();
+            var lookup = new Dictionary<double, int>();
+            var rollCounts = new int[Count];
+            int active = 0;
+            for (int i = 0; i < onsets.Length; i++)
+            {
+                var (time, onset) = onsets[i];
+                lookup[time] = i;
+                foreach (int slot in onset.Starts)
+                    if (++rollCounts[slot] == 1) active |= 1 << slot;
+                chosen[i] = masks[i] = active | onset.Heads;
+                foreach (int slot in onset.Ends)
+                    if (--rollCounts[slot] == 0) active &= ~(1 << slot);
+                onset.After = active;
+            }
+
+            void Extend(IReadOnlyList<int> indices, double maxGap)
+            {
+                for (int step = 1; step >= -1; step -= 2)
+                {
+                    int anchor = -1;
+                    for (int k = step == 1 ? 0 : indices.Count - 1; k >= 0 && k < indices.Count; k += step)
+                    {
+                        int i = indices[k];
+                        if (Pose(masks[i]) != _rest) { anchor = i; continue; }
+                        if (anchor < 0) continue;
+                        var (time, onset) = onsets[i];
+                        int required = masks[i] | (onset.Pedal ? hatMask : 0);
+                        if (required == 0 || (required & ~masks[anchor]) != 0 ||
+                            Math.Abs(time - onsets[indices[k - step]].Key) > maxGap)
+                        {
+                            anchor = -1;
+                            continue;
+                        }
+                        double gap = Math.Abs(time - onsets[anchor].Key);
+                        if (gap < distance[i])
+                        {
+                            chosen[i] = masks[anchor];
+                            distance[i] = gap;
+                        }
+                    }
+                }
+            }
+            Extend(Enumerable.Range(0, onsets.Length).ToArray(), .425);
+            var chain = new List<int>();
+            var linkedFromPrevious = new bool[onsets.Length];
+            if (sustains != null)
+            {
+                uint? previousEnd = null;
+                foreach (var sustain in sustains)
+                {
+                    bool open = sustain.Generators.Any(n => n.IsOpen) && !HiHatSustainExpansion.HasVisiblePedal(sustain);
+                    if (!open || previousEnd != sustain.StartTick)
+                    {
+                        Extend(chain, double.PositiveInfinity);
+                        chain.Clear();
+                    }
+                    if (open && lookup.TryGetValue(sustain.StartTime, out int index))
+                    {
+                        if (chain.Count > 0)
+                            for (int k = chain[^1] + 1; k <= index; k++) linkedFromPrevious[k] = true;
+                        chain.Add(index);
+                    }
+                    previousEnd = open ? sustain.EndTick : (uint?)null;
+                }
+                Extend(chain, double.PositiveInfinity);
+            }
+
             void Key(double t, Slot[] pose)
             {
                 _times.Add(t);
                 _poses.Add(pose);
             }
             const double approach = .30;
-            var counts = new int[Count];
+            int indexOfOnset = 0;
             int held = 0;
             double previous = double.NegativeInfinity;
             foreach (var (time, onset) in events)
             {
                 // Only genuinely simultaneous heads or sounding rolls request space.
                 // A quiet stretch returns to the pose required by its sustained rolls.
-                if (time - previous > 2 * approach)
+                if (time - previous > 2 * approach && !linkedFromPrevious[indexOfOnset])
                 {
                     if (!double.IsNegativeInfinity(previous)) Key(previous + approach, Pose(held));
                     Key(time - approach, Pose(held));
                 }
-                foreach (int slot in onset.Starts)
-                    if (++counts[slot] == 1) held |= 1 << slot;
-                Key(time, Pose(held | onset.Heads));
-                foreach (int slot in onset.Ends)
-                    if (--counts[slot] == 0) held &= ~(1 << slot);
+                Key(time, Pose(chosen[indexOfOnset++], onset.Flams));
+                held = onset.After;
                 previous = time;
             }
             if (_times.Count != 0) Key(previous + approach, _rest);
@@ -191,12 +272,13 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
-        private Slot[] Pack(int occupied)
+        private Slot[] Pack(int occupied, int flams)
         {
             // Edges encode the order within each row and between all occupied
             // receptors, including pairs which are initially far enough apart.
             var gap = new float[Count, Count];
-            bool overlap = false;
+            float Width(Slot slot) => slot.Width * ((flams & (1 << slot.Index)) != 0 ? FLAM_WIDTH_FACTOR : 1f);
+            bool overlap = flams != 0;
             for (int i = 0; i < Count; i++)
             for (int k = i + 1; k < Count; k++)
             {
@@ -204,7 +286,7 @@ namespace YARG.Gameplay.Visuals
                 var b = _rest[_byCenter[k]];
                 bool both = (occupied & (1 << a.Index)) != 0 && (occupied & (1 << b.Index)) != 0;
                 if (a.ReceptorOffset != b.ReceptorOffset && !both) continue;
-                gap[i, k] = (a.Width + b.Width) * .5f;
+                gap[i, k] = (Width(a) + Width(b)) * .5f;
                 overlap |= b.Center - a.Center < gap[i, k] - .00001f;
             }
             if (!overlap) return _rest;
@@ -219,7 +301,7 @@ namespace YARG.Gameplay.Visuals
             {
                 for (int i = first; i < Count; i++)
                 {
-                    float half = _rest[_byCenter[i]].Width * .5f;
+                    float half = Width(_rest[_byCenter[i]]) * .5f;
                     distance[i] = i == first ? half : float.NegativeInfinity;
                     for (int k = first; k < i; k++)
                         if (gap[k,i] > 0) distance[i] = Math.Max(distance[i], distance[k] + gap[k,i]);
@@ -229,14 +311,14 @@ namespace YARG.Gameplay.Visuals
             }
             for (int i = 0; i < Count; i++)
             {
-                left[i] = _leftLimit[i] + _rest[_byCenter[i]].Width * scale * .5f;
+                left[i] = _leftLimit[i] + Width(_rest[_byCenter[i]]) * scale * .5f;
                 for (int k = 0; k < i; k++)
                     if (gap[k,i] > 0) left[i] = Math.Max(left[i], left[k] + gap[k,i] * scale);
             }
             var right = new float[Count];
             for (int i = Count - 1; i >= 0; i--)
             {
-                right[i] = _rightLimit[i] - _rest[_byCenter[i]].Width * scale * .5f;
+                right[i] = _rightLimit[i] - Width(_rest[_byCenter[i]]) * scale * .5f;
                 for (int k = i + 1; k < Count; k++)
                     if (gap[i,k] > 0) right[i] = Math.Min(right[i], right[k] - gap[i,k] * scale);
             }
@@ -257,7 +339,7 @@ namespace YARG.Gameplay.Visuals
                 right[i] = Math.Clamp(slot.Center, left[i], Math.Max(left[i], right[i]));
                 for (int k = i + 1; k < Count; k++)
                     if (gap[i,k] > 0) right[i] = Math.Min(right[i], right[k] - gap[i,k] * scale);
-                result[slot.Index] = new Slot(slot.Index, (forward[i] + right[i]) * .5f, slot.Width * scale, slot.ReceptorOffset);
+                result[slot.Index] = new Slot(slot.Index, (forward[i] + right[i]) * .5f, Width(slot) * scale, slot.ReceptorOffset);
             }
             return result;
         }
@@ -284,6 +366,7 @@ namespace YARG.Gameplay.Visuals
         internal (float Center, float Width) GetPedalFootprint(Slot hat)
         {
             float width = Math.Min(3f * hat.Width, _roadWidth);
+            if (ThinBands) return (hat.Center, Math.Min(width, _roadWidth - 2f * Math.Abs(hat.Center)));
             float limit = (_roadWidth - width) * .5f;
             return (Math.Clamp(hat.Center, -limit, limit), width);
         }

@@ -44,7 +44,7 @@ namespace YARG.Gameplay.Visuals
             var palette = player.Player.ColorProfile.EliteDrums;
             _stompColor = SustainLine.GetBrighterColorIfTooDark(palette.GetNoteColor(EliteDrumsColorRole.Stomp).ToUnityColor());
             _stompStarPowerColor = SustainLine.GetBrighterColorIfTooDark(palette.GetNoteStarPowerColor(EliteDrumsColorRole.Stomp).ToUnityColor());
-            var segments = EliteStompLeadIn.Build(player.NoteTrack.Notes, _engine.HiHatSustains, _sync.Resolution);
+            var segments = EliteStompLeadIn.Build(player.NoteTrack.Notes, _engine.HiHatSustains, _sync.Resolution, player.PairedKickTicks);
             var ribbons = new List<StompRibbon>(segments.Count * 2);
             int hat = (int)EliteDrumNote.EliteDrumPad.HiHat;
             int column = player.GetVisualPosition(hat);

@@ -680,7 +680,10 @@
 			"FlatFlamStyle": "FLAT PAD FLAM MODEL",
 			"ExperimentalCymbals": "EXPERIMENTAL CYMBAL MODELS",
 			"OpenHatGlow": "OPEN HI-HAT GLOW",
-			"HiHatWaveSubdivision": "Hi-Hat Sustain Wave Spacing",
+			"StandingHiHatRings": "Hi-Hat Ring Motion",
+			"StandingRings": "Standing",
+			"TravelingRings": "Traveling",
+			"HiHatWaveSubdivision": "Hi-Hat Ring Spacing",
 			"ConnectSequentialOpenHats": "Connect Sequential Open Hats",
 			"FretGradient": "AUTOMATIC FRET GRADIENT",
 			"FretGradientInterlocking": "Interlocking",
@@ -2533,7 +2536,11 @@
 			},
 			"EliteDoubleKickWarningThroughMeasures": {
 				"Name": "Keep 2× Warning Through Kick Measures",
-				"Description": "On keeps the warning visible through the last consecutive measure containing a 2× kick. Off shows the lead-up and ends at the first 2× kick."
+				"Description": "On shows the warning throughout 2× kick measures. It stays on between passages when the gap contains no closed hi-hat, stomp, or splash. Off shows only the lead-up to each passage."
+			},
+			"ShowEliteKickSparks": {
+				"Name": "Show 2× Kick Sparks",
+				"Description": "Show sparks beside individual kicks during Ember Trails warnings."
 			},
 			"StaggerEliteKickSparkAnimation": {
 				"Name": "Stagger 2× Kick Sparks",

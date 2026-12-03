@@ -468,7 +468,8 @@ namespace YARG.Settings
             {
                 AutomaticPlaybackBuffer = new(true, AutomaticPlaybackBufferChanged);
                 EliteDoubleKickWarningThroughMeasures.EditableWhen = () => EliteDoubleKickWarningStyle.Value != DoubleKickWarningStyle.Off;
-                StaggerEliteKickSparkAnimation.EditableWhen = () => EliteDoubleKickWarningStyle.Value is
+                StaggerEliteKickSparkAnimation.EditableWhen = () => ShowEliteKickSparks.Value && ShowEliteKickSparks.EditableWhen();
+                ShowEliteKickSparks.EditableWhen = () => EliteDoubleKickWarningStyle.Value is
                     DoubleKickWarningStyle.EmberTrails or DoubleKickWarningStyle.EmberTrailsAndFlames;
                 EliteDoubleKickFlamesRequireFullMultiplier.EditableWhen = () => EliteDoubleKickWarningStyle.Value == DoubleKickWarningStyle.EmberTrailsAndFlames;
                 PlaybackBufferLength.EditableWhen = () => !AutomaticPlaybackBuffer.Value;
@@ -886,6 +887,7 @@ namespace YARG.Settings
                     DoubleKickWarningStyle.EmberTrailsAndFlames
                 };
             public ToggleSetting EliteDoubleKickFlamesRequireFullMultiplier { get; } = new(true);
+            public ToggleSetting ShowEliteKickSparks { get; } = new(true);
             public ToggleSetting StaggerEliteKickSparkAnimation { get; } = new(true);
             public ToggleSetting EliteDoubleKickWarningThroughMeasures { get; } = new(true);
             public ToggleSetting EliteHiHatClosureForgiveness { get; } = new(false);

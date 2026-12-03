@@ -32,7 +32,7 @@ namespace YARG.Tests.EditMode
         [Test]
         public void ContiguousMeasuresShareOneLeadAndAnEmptyMeasureRearmsTheNext()
         {
-            var plan = Build(Timing(), new[] { Kick(2160), Kick(4080), Kick(6000, extra: false), Kick(7920) });
+            var plan = Build(Timing(), new[] { Kick(2160), Kick(4080), Kick(6000, extra: false), Note(EliteDrumPad.HatPedal, 6480), Kick(7920) });
 
             Assert.That(Active(plan, 1.5), Is.True);
             Assert.That(Active(plan, 2.25), Is.False);
@@ -50,7 +50,7 @@ namespace YARG.Tests.EditMode
         [Test]
         public void WholeMeasureModeIncludesTheStartOfAMeasureWithALateFirstKick()
         {
-            var plan = Build(Timing(), new[] { Kick(3720), Kick(5520), Kick(9480) });
+            var plan = Build(Timing(), new[] { Kick(3720), Kick(5520), Note(EliteDrumPad.HatPedal, 6240), Kick(9480) });
 
             Assert.That(Active(plan, 1.999, throughMeasures: true), Is.False);
             Assert.That(Active(plan, 2, throughMeasures: true), Is.True);
@@ -153,7 +153,7 @@ namespace YARG.Tests.EditMode
         [Test]
         public void VisibleWindowsIncludeTheApproachAndPreserveGapsAcrossSeeks()
         {
-            var plan = Build(Timing(), new[] { Kick(1920), Kick(5760) });
+            var plan = Build(Timing(), new[] { Kick(1920), Note(EliteDrumPad.HatPedal, 4080), Kick(5760) });
             var visible = new List<(double Start, double End)>();
             void Sample(double now, double horizon, bool through)
             {
@@ -171,11 +171,11 @@ namespace YARG.Tests.EditMode
             Sample(4, 5.5, true);
             Assert.That(visible, Is.Empty, "A trailing or leading edge alone occupies no distance.");
             Sample(1.8, 3, true);
-            Assert.That(visible, Is.EqualTo(new[] { (1.8, 3.0) }));
+            Assert.That(visible, Is.EqualTo(new[] { (1.5, 4.0) }));
         }
 
         [Test]
-        public void EmbersFollowThirtySecondsAcrossTempoChangesAndEmphasizeEveryPlayableKick()
+        public void EmbersMarkPlayableKicksIncludingOffGridChordChildren()
         {
             var sync = Timing();
             sync.Tempos.Add(new TempoChange(240, 2.0, 1920));
@@ -184,7 +184,7 @@ namespace YARG.Tests.EditMode
                 EliteDrumsHatState.Indifferent, EliteDrumsHatPedalType.Stomp, false, DrumNoteFlags.None,
                 NoteFlags.None, EliteDrumsChannelFlag.None, 2.015625, 1950, false));
             var plan = Build(sync, new[] { Kick(1920), chord });
-            var markers = new List<(double Time, bool IsKick)>();
+            var markers = new List<double>();
             void Read(double start, double end, bool through)
             {
                 var windows = new List<(double Start, double End)>();
@@ -192,15 +192,34 @@ namespace YARG.Tests.EditMode
                     new object[] { start, end, through, windows });
                 var get = plan.GetType().GetMethod("GetEmberMarkers", INSTANCE);
                 Assert.That(get, Is.Not.Null);
-                get.Invoke(plan, new object[] { windows, markers });
+                get.Invoke(plan, new object[] { start, end, windows, markers });
             }
             Read(1.75, 2.135, true);
-            Assert.That(markers, Is.EqualTo(new[] { (1.75, false), (1.8125, false), (1.875, false), (1.9375, false),
-                (2.0, true), (2.015625, true), (2.03125, false), (2.0625, false), (2.09375, false), (2.125, false) }));
+            Assert.That(markers, Is.EqualTo(new[] { 2.0, 2.015625 }));
             Read(1.75, 2.135, false);
-            Assert.That(markers, Is.EqualTo(new[] { (1.75, false), (1.8125, false), (1.875, false), (1.9375, false) }));
+            Assert.That(markers, Is.Empty);
             Read(4, 5, true);
             Assert.That(markers, Is.Empty);
+        }
+
+        [TestCase(EliteDrumPad.HiHat, EliteDrumsHatState.Open, EliteDrumsHatPedalType.Stomp, true)]
+        [TestCase(EliteDrumPad.HiHat, EliteDrumsHatState.Indifferent, EliteDrumsHatPedalType.Stomp, true)]
+        [TestCase(EliteDrumPad.HiHat, EliteDrumsHatState.Closed, EliteDrumsHatPedalType.Stomp, false)]
+        [TestCase(EliteDrumPad.HatPedal, EliteDrumsHatState.Indifferent, EliteDrumsHatPedalType.Stomp, false)]
+        [TestCase(EliteDrumPad.HatPedal, EliteDrumsHatState.Indifferent, EliteDrumsHatPedalType.Splash, false)]
+        [TestCase(EliteDrumPad.HatPedal, EliteDrumsHatState.Indifferent, EliteDrumsHatPedalType.InvisibleTerminator, true)]
+        public void OnlyPlayableHatPedalCuesInterruptTheBridge(EliteDrumPad pad, EliteDrumsHatState state,
+            EliteDrumsHatPedalType pedal, bool joined)
+        {
+            var chord = Note(EliteDrumPad.Snare, 3840);
+            var hat = Note(pad, 3840);
+            hat.HatState = state;
+            hat.HatPedalType = pedal;
+            chord.AddChildNote(hat);
+            var plan = Build(Timing(), new[] { Kick(1920), chord, Kick(7680) });
+            Assert.That(Active(plan, 6, throughMeasures: true), Is.EqualTo(joined));
+            Assert.That(Active(plan, 6), Is.False);
+            Assert.That(Active(plan, 7.75), Is.True);
         }
 
         private static object Build(SyncTrack sync, EliteDrumNote[] notes, IReadOnlyList<uint> pairedKickTicks = null,

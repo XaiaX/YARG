@@ -27,6 +27,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: eeaf96fcf232be14d90bc12c4023f1f3, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _GemFlow:
+        m_Texture: {fileID: 2800000, guid: a41ac8340d2ec134d98edeabf7a11631, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _SparkAtlas:
         m_Texture: {fileID: 2800000, guid: 50978430b5f1bf84a92cdb40a8765df5, type: 3}
         m_Scale: {x: 1, y: 1}

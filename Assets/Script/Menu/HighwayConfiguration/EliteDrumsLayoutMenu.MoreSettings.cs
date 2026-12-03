@@ -18,7 +18,7 @@ namespace YARG.Menu.HighwayConfiguration
             ("GemSettings", new[] { ProfileSettingStrings.DRUM_FLAM_LAYOUT, nameof(YargProfile.FlatFlamStyle),
                 ProfileSettingStrings.USE_VOLUME_CYMBALS, ProfileSettingStrings.OPEN_HAT_GLOW,
                 ProfileSettingStrings.OPEN_HAT_PULSE_CADENCE, nameof(YargProfile.ConnectSequentialOpenHats),
-                nameof(YargProfile.HiHatWaveSubdivision) }),
+                nameof(YargProfile.StandingHiHatRings), nameof(YargProfile.HiHatWaveSubdivision) }),
             ("FretSizingSettings", new[] { nameof(YargProfile.DynamicFretWidths), nameof(YargProfile.FretActivityMode),
                 nameof(YargProfile.MaxDynamicFretScale), nameof(YargProfile.InactiveFretWeight),
                 nameof(YargProfile.ExpandFretsForFlams), nameof(YargProfile.RapidAlternationThreshold) }),
@@ -191,7 +191,7 @@ namespace YARG.Menu.HighwayConfiguration
             nameof(YargProfile.FretGradient) => _moreProfile.AutomaticFretColors,
             nameof(YargProfile.ExpandFretsForFlams) or nameof(YargProfile.RapidAlternationThreshold)
                 => _moreProfile.DynamicFretWidths,
-            nameof(YargProfile.ConnectSequentialOpenHats) or nameof(YargProfile.HiHatWaveSubdivision) => !_moreProfile.HideHiHatSustains,
+            nameof(YargProfile.ConnectSequentialOpenHats) or nameof(YargProfile.HiHatWaveSubdivision) or nameof(YargProfile.StandingHiHatRings) => !_moreProfile.HideHiHatSustains,
             ProfileSettingStrings.USE_VOLUME_CYMBALS => _moreProfile.UseCymbalModels,
             _ => true
         };

@@ -116,6 +116,7 @@ namespace YARG.Gameplay.Visuals
 
         internal void ConfigureRollHeads(EliteDrumsPlayer player)
         {
+            _material.SetFloat("_StandingRings", player.Player.Profile.StandingHiHatRings ? 1f : 0f);
             _material.SetFloat("_WavesPerQuarter", player.Player.Profile.HiHatWaveSubdivision / 4f);
             _connectSequential = player.Player.Profile.ConnectSequentialOpenHats;
             _rollOffsets = null;

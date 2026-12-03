@@ -490,6 +490,9 @@ namespace YARG.Menu.ProfileList
             {
                 ToggleRow(nameof(YargProfile.ConnectSequentialOpenHats), _profile.ConnectSequentialOpenHats,
                     on => _profile.ConnectSequentialOpenHats = on);
+                ChoiceRow(nameof(YargProfile.StandingHiHatRings), new[] { false, true }, _profile.StandingHiHatRings,
+                    standing => Localize.Key(standing ? "Menu.ProfileList.StandingRings" : "Menu.ProfileList.TravelingRings"),
+                    standing => _profile.StandingHiHatRings = standing);
                 ChoiceRow(nameof(YargProfile.HiHatWaveSubdivision), new[] { 32, 16, 8, 4, 2 }, _profile.HiHatWaveSubdivision,
                     n => $"1/{n}", n => _profile.HiHatWaveSubdivision = n);
                 ChoiceRow(nameof(YargProfile.MarkExpandingFrets), new[] { 0, 1 }, _profile.MarkExpandingFrets != false ? 0 : 1,

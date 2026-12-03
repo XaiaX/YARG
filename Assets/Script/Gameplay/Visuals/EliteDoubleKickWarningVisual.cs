@@ -11,19 +11,30 @@ namespace YARG.Gameplay.Visuals
     /// <summary>Scrolls the charted strips with the notes and anchors the flame sprites at the beaters.</summary>
     internal sealed class EliteDoubleKickWarningVisual : MonoBehaviour
     {
+        internal const float MAX_BEATER_RUNOUT = .35f;
         private static readonly int _timeId = Shader.PropertyToID("_SongSeconds");
         private readonly List<Vector3> _vertices = new(16);
         private readonly List<Vector4> _uv = new(16);
-        private readonly List<Vector2> _sparkData = new(16);
+        private readonly List<Vector4> _sparkData = new(16);
         private readonly List<int> _triangles = new(24);
         private TrackPlayer _player;
         private MaterialPropertyBlock _properties;
         private MeshRenderer _renderer;
         private Mesh _mesh;
+        private readonly Renderer[] _beaters = new Renderer[2];
 
         private void Awake()
         {
             _player = GetComponentInParent<TrackPlayer>();
+            if (_player != null)
+            {
+                foreach (var fret in _player.GetComponentsInChildren<KickFret>())
+                {
+                    var surface = fret.ThemeBind?.BeaterSurface;
+                    if (surface != null)
+                        _beaters[transform.InverseTransformPoint(surface.bounds.center).x < 0f ? 0 : 1] = surface;
+                }
+            }
             _properties = new MaterialPropertyBlock();
             _mesh = new Mesh { name = "Elite double kick warning", indexFormat = IndexFormat.UInt32 };
             _mesh.MarkDynamic();
@@ -36,7 +47,7 @@ namespace YARG.Gameplay.Visuals
         }
 
         internal void Show(double now, float speed, float farZ, List<(double Start, double End)> windows,
-            bool rails, List<(double Time, bool IsKick)> markers, bool staggerSparks, bool flames, float kickPulse)
+            bool rails, bool fireStrip, List<double> markers, bool staggerSparks, bool flames, float kickPulse)
         {
             _vertices.Clear();
             _uv.Clear();
@@ -44,30 +55,58 @@ namespace YARG.Gameplay.Visuals
             _triangles.Clear();
             const float strike = TrackPlayer.STRIKE_LINE_POS;
             float edge = (_player != null ? _player.HighwayWidth : TrackPlayer.TRACK_WIDTH) * .5f;
-            if (rails)
+            if (rails || fireStrip)
             {
                 foreach (var (start, end) in windows)
                 {
                     float front = (float) ((start - now) * speed);
-                    float back = (float) ((end - now) * speed);
+                    float chartEnd = (float) ((end - now) * speed);
+                    float back = Mathf.Min(chartEnd, farZ - strike);
+                    float visibleFront = Mathf.Max(front, 0);
                     for (int side = -1; side <= 1; side += 2)
                     {
-                        var inner = new Vector3(side * (edge - .015f), .065f, strike + front);
-                        var outer = new Vector3(side * (edge + .023f), .065f, strike + front);
-                        var span = Vector3.forward * (back - front);
-                        AddQuad(inner, outer, inner + span, outer + span, DoubleKickWarningStyle.EdgeRails,
-                            front / (farZ - strike), back / (farZ - strike), 0, 0);
+                        var inner = new Vector3(side * (edge - .015f), .065f, strike + visibleFront);
+                        var outer = new Vector3(side * (edge + .023f), .065f, strike + visibleFront);
+                        var span = Vector3.forward * (back - visibleFront);
+                        if (fireStrip)
+                        {
+                            var beater = _beaters[side < 0 ? 0 : 1];
+                            float reach = .14f;
+                            if (beater != null && beater.gameObject.activeInHierarchy)
+                            {
+                                var bounds = beater.localBounds;
+                                var m = transform.worldToLocalMatrix * beater.localToWorldMatrix;
+                                var e = bounds.extents;
+                                float extentZ = Mathf.Abs(m.m20) * e.x + Mathf.Abs(m.m21) * e.y + Mathf.Abs(m.m22) * e.z;
+                                reach = Mathf.Clamp(strike - m.MultiplyPoint3x4(bounds.center).z + extentZ, .04f, MAX_BEATER_RUNOUT);
+                            }
+                            float stripFront = Mathf.Max(front, -reach);
+                            if (back <= stripFront) continue;
+                            inner.z = strike + stripFront;
+                            span.z = back - stripFront;
+                            inner.x = side * (edge + .006f);
+                            outer = inner + new Vector3(side * .16f, .16f, 0f);
+                            // Anchor texture distance to chart time even as a window is clipped at the strike line.
+                            const float tileLength = .68f;
+                            float near = (float)((now * speed / tileLength) % 2d);
+                            AddQuad(inner, outer, inner + span, outer + span, DoubleKickWarningStyle.EmberTrailsAndFlames,
+                                stripFront / (farZ - strike), back / (farZ - strike), near + stripFront / tileLength,
+                                near + back / tileLength, new Vector4(strike, 1f / reach, strike + front, strike + chartEnd));
+                        }
+                        else AddQuad(inner, outer, inner + span, outer + span, DoubleKickWarningStyle.EdgeRails,
+                            visibleFront / (farZ - strike), back / (farZ - strike), 0, 0);
                     }
                 }
             }
 
-            foreach (var (time, isKick) in markers)
+            foreach (double time in markers)
             {
+                if (time < now) continue;
                 float distance = (float) ((time - now) * speed);
                 float fadePosition = distance / (farZ - strike);
-                float height = isKick ? .295f : .17f;
-                float halfWidth = isKick ? .106f : .055f;
-                var spark = new Vector2(staggerSparks ? SparkPhaseOffset(time) : 0f, isKick ? 1f : 0f);
+                const float height = .295f;
+                const float halfWidth = .106f;
+                var spark = new Vector2(staggerSparks ? SparkPhaseOffset(time) : 0f, 1f);
                 for (int side = -1; side <= 1; side += 2)
                 {
                     var center = new Vector3(side * (edge + .042f), .065f, strike + distance);
@@ -85,9 +124,19 @@ namespace YARG.Gameplay.Visuals
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    var center = new Vector3(side * (edge + .026f), .095f, strike);
-                    var half = Vector3.right * (.081f * (1f + .55f * kickPulse));
-                    var rise = new Vector3(0, .24f, .055f) * (1f + .70f * kickPulse);
+                    var center = new Vector3(side * (edge + .026f), .06f, strike);
+                    float halfWidth = .13f;
+                    var beater = _beaters[side < 0 ? 0 : 1];
+                    if (beater != null && beater.gameObject.activeInHierarchy)
+                    {
+                        var bounds = beater.localBounds;
+                        var toTrack = transform.worldToLocalMatrix * beater.localToWorldMatrix;
+                        center = toTrack.MultiplyPoint3x4(bounds.center);
+                        center.y += .35f * Mathf.Abs(toTrack.MultiplyVector(Vector3.up * bounds.size.y).y);
+                        halfWidth = Mathf.Max(.12f, Mathf.Abs(toTrack.MultiplyVector(Vector3.right * bounds.size.x).x));
+                    }
+                    var half = Vector3.right * (halfWidth * (1f + .4f * kickPulse));
+                    var rise = new Vector3(0, .40f, .075f) * (1f + .70f * kickPulse);
                     AddQuad(center - half, center + half, center - half + rise, center + half + rise,
                         DoubleKickWarningStyle.BeaterFlames, 0, 1, 0, 0);
                 }
@@ -117,7 +166,7 @@ namespace YARG.Gameplay.Visuals
         }
 
         private void AddQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, DoubleKickWarningStyle style,
-            float nearV, float farV, float nearU, float farU, Vector2 spark = default)
+            float nearV, float farV, float nearU, float farU, Vector4 spark = default)
         {
             int i = _vertices.Count;
             _vertices.Add(a);
