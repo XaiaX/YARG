@@ -78,7 +78,7 @@ namespace Editor
                     target = target,
                     targetGroup = BuildTargetGroup.Standalone,
                     options = buildOptions,
-                    extraScriptingDefines = new[] { "YARG_NIGHTLY_BUILD" }
+                    extraScriptingDefines = new[] { "YARG_NIGHTLY_BUILD", "YARG_YOLO_BUILD" }
                 };
                 var result = BuildPipeline.BuildPlayer(options).summary;
                 if (result.result != BuildResult.Succeeded)

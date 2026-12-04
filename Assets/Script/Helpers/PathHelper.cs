@@ -99,6 +99,8 @@ namespace YARG.Helpers
             RealPersistentDataPath = SanitizePath(Application.persistentDataPath);
 #if UNITY_EDITOR || YARG_TEST_BUILD
             PersistentDataPath = SanitizePath(Path.Combine(Application.persistentDataPath, "dev"));
+#elif YARG_YOLO_BUILD
+            PersistentDataPath = Path.Combine(RealPersistentDataPath, "yolo");
 #elif YARG_NIGHTLY_BUILD
             PersistentDataPath = SanitizePath(Path.Combine(Application.persistentDataPath, "nightly"));
 #else
@@ -122,6 +124,21 @@ namespace YARG.Helpers
 
                 PersistentDataPath = SanitizePath(CommandLineArgs.PersistentDataPath);
             }
+
+#if YARG_YOLO_BUILD && !UNITY_EDITOR && !YARG_TEST_BUILD
+            else
+            {
+                try
+                {
+                    YoloFirstLaunch.Initialize(RealPersistentDataPath);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    Debug.LogException(e);
+                    PathError = true;
+                }
+            }
+#endif
 
             // Get other paths that are only allowed on the main thread
             ApplicationDataPath = SanitizePath(Application.dataPath);

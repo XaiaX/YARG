@@ -70,6 +70,7 @@ namespace YARG
         {
             // Are we dev, nightly, or release?
             var buildType = GlobalVariables.GetReleaseType();
+            if (buildType == "yolo") buildType = "nightly";
 
             if (buildType == null)
             {

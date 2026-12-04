@@ -238,7 +238,7 @@ namespace YARG
         {
 #if UNITY_EDITOR
             return LoadVersionFromGit();
-#elif YARG_TEST_BUILD || YARG_NIGHTLY_BUILD
+#elif YARG_TEST_BUILD || YARG_NIGHTLY_BUILD || YARG_YOLO_BUILD
             var versionFile = Resources.Load<TextAsset>("version");
             if (versionFile != null)
             {
@@ -291,6 +291,8 @@ namespace YARG
             string kind = null;
 #if UNITY_EDITOR || YARG_TEST_BUILD
             kind = "dev";
+#elif YARG_YOLO_BUILD
+            kind = "yolo";
 #elif YARG_NIGHTLY_BUILD
             kind = "nightly";
 #else

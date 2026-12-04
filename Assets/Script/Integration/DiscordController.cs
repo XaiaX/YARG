@@ -29,7 +29,7 @@ namespace YARG.Integration
 #if UNITY_EDITOR || YARG_TEST_BUILD
         private const string LARGE_TEXT_KEY = "Discord.Default.LargeText.Dev";
         private const string LARGE_ICON_KEY = "icon_dev";
-#elif YARG_NIGHTLY_BUILD
+#elif YARG_NIGHTLY_BUILD || YARG_YOLO_BUILD
         private const string LARGE_TEXT_KEY = "Discord.Default.LargeText.Nightly";
         private const string LARGE_ICON_KEY = "icon_nightly";
 #else

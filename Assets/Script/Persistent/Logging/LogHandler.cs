@@ -30,6 +30,8 @@ namespace YARG.Logging
 
 #if UNITY_EDITOR || YARG_TEST_BUILD
             persistentPath = PathHelper.SanitizePath(Path.Combine(persistentPath, "dev"));
+#elif YARG_YOLO_BUILD
+            persistentPath = Path.Combine(persistentPath, "yolo");
 #elif YARG_NIGHTLY_BUILD
             persistentPath = PathHelper.SanitizePath(Path.Combine(persistentPath, "nightly"));
 #else

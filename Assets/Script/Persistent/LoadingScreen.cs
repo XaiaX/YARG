@@ -49,7 +49,7 @@ namespace YARG
                     return;
                 }
                 // We may well not be able to localize, so don't even try
-                DialogManager.Instance.ShowMessage("Error creating persistent data directory", $"YARG was unable to create persistent data directory: \n\n{CommandLineArgs.PersistentDataPath}\n\nThis is an unrecoverable error, so YARG will exit.");
+                DialogManager.Instance.ShowMessage("Error creating persistent data directory", $"YARG was unable to create persistent data directory: \n\n{PathHelper.PersistentDataPath}\n\nThis is an unrecoverable error, so YARG will exit.");
                 await DialogManager.Instance.WaitUntilCurrentClosed();
                 Quit();
             }

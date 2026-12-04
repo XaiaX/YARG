@@ -777,7 +777,7 @@ namespace YARG.Menu.ScoreScreen
 
         private void ShowReplayAnalysis(SongEntry song, ScoreScreenStats scoreScreenStats)
         {
-#if UNITY_EDITOR || YARG_NIGHTLY_BUILD || YARG_TEST_BUILD
+#if UNITY_EDITOR || YARG_NIGHTLY_BUILD || YARG_YOLO_BUILD || YARG_TEST_BUILD
             if (GlobalVariables.State.IsReplay)
             {
                 return;

@@ -21,6 +21,12 @@ namespace Editor
             MakeBuild(YARG_NIGHTLY_BUILD);
         }
 
+        [MenuItem("File/Make YOLO Build", false, 221)]
+        public static void MakeYoloBuildClicked()
+        {
+            MakeBuild("YARG_YOLO_BUILD");
+        }
+
         public static void MakeBuild(string defineSymbol)
         {
             // Get build settings

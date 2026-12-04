@@ -75,7 +75,11 @@ CSC=$REPO/Assets/csc.rsp
 [ ! -e "$CSC" ] && [ ! -e "$CSC.meta" ] || { echo "existing csc.rsp metadata: $CSC.meta" >&2; exit 1; }
 cleanup() { cleanup_hidrogen; rm -f "$ENTRY" "$ENTRY.meta" "$CSC" "$CSC.meta"; }
 trap cleanup EXIT
-cp "$RUNNER_ROOT/share/YoloWindowsNightly.cs" "$ENTRY"
+if [ -f "$REPO/scripts/YoloWindowsNightly.cs.txt" ]; then
+  cp "$REPO/scripts/YoloWindowsNightly.cs.txt" "$ENTRY"
+else
+  cp "$RUNNER_ROOT/share/YoloWindowsNightly.cs" "$ENTRY"
+fi
 printf -- '-pathmap:"/work/YARG"=/_/YARG\n' > "$CSC"
 
 GAME=$(git -C "$REPO" rev-parse HEAD)

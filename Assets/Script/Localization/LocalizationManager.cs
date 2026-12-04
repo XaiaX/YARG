@@ -190,7 +190,7 @@ namespace YARG.Localization
             var version_key = string.Empty;
 #if UNITY_EDITOR || YARG_TEST_BUILD
             version_key = "dev";
-#elif YARG_NIGHTLY_BUILD
+#elif YARG_NIGHTLY_BUILD || YARG_YOLO_BUILD
             version_key = "nightly";
 #else
             version_key = "release";

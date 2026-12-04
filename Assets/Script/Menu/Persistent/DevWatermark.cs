@@ -19,6 +19,8 @@ namespace YARG.Menu.Persistent
             // "Party Vocals Prototype" (see GlobalVariables.cs). Revert to the upstream string
             // if this branch is ever merged. See docs/party-vocals-prototype-build-branding.md.
             _watermarkText.text = $"<b>{GlobalVariables.Instance.CurrentVersion}</b> Build ({SystemInfo.graphicsDeviceType})";
+#elif YARG_YOLO_BUILD
+            _watermarkText.text = $"<b>YARG {GlobalVariables.Instance.CurrentVersion}</b> YOLO Build ({SystemInfo.graphicsDeviceType})";
 #elif YARG_NIGHTLY_BUILD
             _watermarkText.text = $"<b>YARG {GlobalVariables.Instance.CurrentVersion}</b> Nightly Build ({SystemInfo.graphicsDeviceType})";
 #else

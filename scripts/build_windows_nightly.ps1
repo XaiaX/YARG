@@ -238,72 +238,6 @@ function Clear-UnityCache {
 
 # Unity compiles this temporary entry point before invoking it.
 # The existing File > Make Nightly Build action expects the interactive editor.
-$unityEntryPoint = @'
-// pattern: Imperative Shell
-using System;
-using System.IO;
-using System.Linq;
-using UnityEditor;
-using UnityEditor.AddressableAssets;
-using UnityEditor.AddressableAssets.Settings;
-using UnityEditor.Build.Reporting;
-using UnityEngine;
-
-public static class YoloWindowsNightly
-{
-    public static void Build()
-    {
-        const BuildTarget target = BuildTarget.StandaloneWindows64;
-        if (!Application.isBatchMode || EditorUserBuildSettings.activeBuildTarget != target ||
-            !BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, target))
-            throw new InvalidOperationException("Start Unity in batch mode with Windows x64 build support and -buildTarget Win64.");
-
-        string output = Argument("-yoloBuildOutput");
-        string receipt = Argument("-yoloBuildReceipt");
-        var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
-        if (scenes.Length == 0) throw new InvalidOperationException("No enabled build scenes.");
-        var settings = AddressableAssetSettingsDefaultObject.Settings;
-        if (settings == null) throw new InvalidOperationException("Addressables settings are missing.");
-
-        AddressableAssetSettings.CleanPlayerContent();
-        AddressableAssetSettings.BuildPlayerContent(out var content);
-        if (content == null || !string.IsNullOrEmpty(content.Error))
-            throw new InvalidOperationException("Addressables build failed: " + content?.Error);
-
-        var priorContentMode = settings.BuildAddressablesWithPlayerBuild;
-        try
-        {
-            settings.BuildAddressablesWithPlayerBuild = AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
-            var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions
-            {
-                scenes = scenes,
-                locationPathName = Path.Combine(output, "YARG.exe"),
-                target = target,
-                targetGroup = BuildTargetGroup.Standalone,
-                options = BuildOptions.None,
-                extraScriptingDefines = new[] { "YARG_NIGHTLY_BUILD" }
-            }).summary;
-            if (result.result != BuildResult.Succeeded || result.totalErrors != 0)
-                throw new InvalidOperationException($"Windows player build {result.result}: {result.totalErrors} errors.");
-        }
-        finally
-        {
-            settings.BuildAddressablesWithPlayerBuild = priorContentMode;
-        }
-
-        File.WriteAllText(receipt, target.ToString());
-    }
-
-    private static string Argument(string name)
-    {
-        string[] args = Environment.GetCommandLineArgs();
-        int index = Array.IndexOf(args, name);
-        if (index < 0 || index + 1 == args.Length || string.IsNullOrWhiteSpace(args[index + 1]))
-            throw new ArgumentException("Missing command-line argument " + name);
-        return Path.GetFullPath(args[index + 1]);
-    }
-}
-'@
 
 if (!$CheckoutOnly -and $env:OS -ne 'Windows_NT') {
     throw 'Run the player build on Windows. Use -CheckoutOnly to update the existing checkout.'
@@ -420,7 +354,7 @@ try {
     }
     if (Test-Path -LiteralPath $settings -PathType Leaf) { Copy-Item -LiteralPath $settings -Destination $settingsBackup }
     $entryCreated = $true
-    Set-Content -LiteralPath $entryPointPath -Value $unityEntryPoint -Encoding UTF8
+    Copy-Item -LiteralPath (Join-Path $projectPath 'scripts/YoloWindowsNightly.cs.txt') -Destination $entryPointPath
     $compilerResponseCreated = $true
     [IO.File]::WriteAllText($compilerResponse, ('-pathmap:"{0}"=/_/YARG' -f $projectPath) + "`n")
     $staging = (New-Item -ItemType Directory -Path (Join-Path $run 'player-incomplete')).FullName
