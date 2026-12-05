@@ -490,6 +490,9 @@ namespace YARG.Menu.ProfileList
             {
                 ToggleRow(nameof(YargProfile.ConnectSequentialOpenHats), _profile.ConnectSequentialOpenHats,
                     on => _profile.ConnectSequentialOpenHats = on);
+                ToggleRow(nameof(YargProfile.UseSplashColorForPedalLanes), _profile.UseSplashColorForPedalLanes, on => _profile.UseSplashColorForPedalLanes = on);
+                ToggleRow(nameof(YargProfile.ShowStompLeadIns), _profile.ShowStompLeadIns, on => _profile.ShowStompLeadIns = on);
+                ToggleRow(nameof(YargProfile.RoundedHiHatRings), _profile.RoundedHiHatRings, on => _profile.RoundedHiHatRings = on);
                 ChoiceRow(nameof(YargProfile.StandingHiHatRings), new[] { false, true }, _profile.StandingHiHatRings,
                     standing => Localize.Key(standing ? "Menu.ProfileList.StandingRings" : "Menu.ProfileList.TravelingRings"),
                     standing => _profile.StandingHiHatRings = standing);

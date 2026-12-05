@@ -84,8 +84,47 @@ namespace YARG.Gameplay.Visuals
             if (_rightEnd != null) _rightEnd.localPosition = _rightEndRest + Vector3.right * endOffset;
         }
 
+        private Mesh _flameSheet;
+        private MaterialPropertyBlock _flameProperties;
+        private MeshRenderer _beamRenderer;
+        private static readonly int SplashHeight = Shader.PropertyToID("_YargSplashHeight");
+
+        public void ConfigureSplashFlame(bool enabled)
+        {
+            if (!enabled && _flameSheet == null) return;
+            var beam = _sections[0];
+            if (_beamRenderer == null) _beamRenderer = beam.GetComponent<MeshRenderer>();
+            _flameProperties ??= new MaterialPropertyBlock();
+            _beamRenderer.GetPropertyBlock(_flameProperties);
+            var bounds = beam.sharedMesh.bounds;
+            float height = bounds.size.y * 1.45f;
+            _flameProperties.SetVector(SplashHeight, enabled ? new Vector4(bounds.min.y, 1f / height, 0, 0) : Vector4.zero);
+            if (enabled) _flameProperties.SetTexture("_YargSplashFlow", _beamRenderer.sharedMaterial.GetTexture("_NoiseTexture"));
+            _beamRenderer.SetPropertyBlock(_flameProperties);
+            if (!enabled) return;
+            if (_flameSheet == null || !Mathf.Approximately(_flameSheet.bounds.size.x, bounds.size.x))
+            {
+                _flameSheet ??= new Mesh { name = "Splash flame", hideFlags = HideFlags.DontSave };
+                float low = bounds.min.y, high = low + height, z = bounds.center.z;
+                _flameSheet.vertices = new[] { new Vector3(bounds.min.x, low, z), new Vector3(bounds.max.x, low, z),
+                    new Vector3(bounds.min.x, high, z - height * .35f), new Vector3(bounds.max.x, high, z - height * .35f) };
+                _flameSheet.uv = new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one };
+                _flameSheet.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+                _flameSheet.triangles = new[] { 0, 1, 2, 1, 3, 2 };
+                _flameSheet.RecalculateNormals();
+                _flameSheet.RecalculateTangents();
+                _flameSheet.RecalculateBounds();
+            }
+            beam.sharedMesh = _flameSheet;
+        }
+
         private void OnDestroy()
         {
+            if (_flameSheet != null)
+            {
+                if (Application.isPlaying) Destroy(_flameSheet);
+                else DestroyImmediate(_flameSheet);
+            }
             foreach (var meshes in _meshes.Values)
             foreach (var mesh in meshes)
             {

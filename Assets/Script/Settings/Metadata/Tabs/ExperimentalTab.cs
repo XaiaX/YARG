@@ -34,7 +34,7 @@ namespace YARG.Settings.Metadata
                 nameof(Tuning.EliteOpenHatShadowMinimum) or nameof(Tuning.EliteOpenHatShadowPeak) or
                 nameof(Tuning.ResetOpenHatGlow) => EliteGlowPreview.OpenHats,
                 nameof(Tuning.EliteCymbalFlamGlowMinimum) or nameof(Tuning.EliteCymbalFlamGlowMaximum) => EliteGlowPreview.CymbalFlams,
-                nameof(Tuning.ElitePedalBeamEffect) => EliteGlowPreview.Pedals,
+                nameof(Tuning.ElitePedalBeamEffect) or nameof(Tuning.EliteSplashFlames) => EliteGlowPreview.Pedals,
                 _ => EliteGlowPreview.None
             };
             if (_drums.GlowPreview == sequence) return;

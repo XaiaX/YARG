@@ -114,6 +114,20 @@ namespace YARG.Tests.EditMode
                 Is.EqualTo(Color.Indigo));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void BothPedalLanesUseTheSelectedPedalColor(bool useSplashColor)
+        {
+            var colors = new ColorProfile.EliteDrumsColors { StompNote = Color.Gold, SplashNote = Color.Indigo };
+            var laneColor = Player.GetMethod("GetLaneColor", INTERNAL_STATIC);
+            foreach (var pedal in new[] { EliteDrumsHatPedalType.Stomp, EliteDrumsHatPedalType.Splash })
+            {
+                var note = Note(EliteDrumPad.HatPedal, pedal: pedal);
+                Assert.That(laneColor.Invoke(null, new object[] { colors, note, useSplashColor }),
+                    Is.EqualTo(useSplashColor ? Color.Indigo : Color.Gold));
+            }
+        }
+
         [Test]
         public void LaneColorUsesAssociatedNoteRatherThanSharedFretIdentity()
         {
@@ -122,8 +136,8 @@ namespace YARG.Tests.EditMode
             var fretIndex = Player.GetMethod("GetColorIndex", BindingFlags.Public | BindingFlags.Static);
             Assert.That(fretIndex.Invoke(null, new object[] { (int) EliteDrumPad.Tom3 }),
                 Is.EqualTo(fretIndex.Invoke(null, new object[] { (int) EliteDrumPad.RightCrash })));
-            Assert.That(laneColor.Invoke(null, new object[] { colors, Note(EliteDrumPad.Tom3) }), Is.EqualTo(Color.Aqua));
-            Assert.That(laneColor.Invoke(null, new object[] { colors, Note(EliteDrumPad.RightCrash) }), Is.EqualTo(Color.Brown));
+            Assert.That(laneColor.Invoke(null, new object[] { colors, Note(EliteDrumPad.Tom3), true }), Is.EqualTo(Color.Aqua));
+            Assert.That(laneColor.Invoke(null, new object[] { colors, Note(EliteDrumPad.RightCrash), true }), Is.EqualTo(Color.Brown));
             Assert.That(fretIndex.Invoke(null, new object[] { (int) EliteDrumPad.Kick }),
                 Is.EqualTo((int) ColorProfile.EliteDrumsFret.Kick));
         }

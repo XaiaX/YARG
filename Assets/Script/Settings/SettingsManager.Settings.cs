@@ -951,6 +951,8 @@ namespace YARG.Settings
                     Shader.SetGlobalVector(property, gains);
                 });
 
+            public ToggleSetting EliteSplashFlames { get; } = new(false);
+
             public DropdownSetting<PedalBeamEffect> ElitePedalBeamEffect { get; } = new(PedalBeamEffect.GemFlow,
                 value => Shader.SetGlobalFloat("_YargElitePedalBeamEffect", (float) value))
             {

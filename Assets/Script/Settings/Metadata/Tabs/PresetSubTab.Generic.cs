@@ -209,6 +209,7 @@ namespace YARG.Settings.Metadata
             groups.Add(new FieldGroup("Kick Bar", true, new[]
             {
                 new FieldSubGroup(FretSub, false, "KickFret", "KickFretInner", "KickParticles"),
+                new FieldSubGroup(NotesSub, false, "KickBeamColorLift"),
             }));
             groups.Add(new FieldGroup("General", true, new[]
             {
@@ -1695,6 +1696,11 @@ namespace YARG.Settings.Metadata
                 return;
             }
 
+            if (_subSection == nameof(ColorProfile.EliteDrums) && fieldName == "KickBeamColorLift")
+            {
+                tpb.SpotlightEliteColor(EliteDrumsColorRole.Kick, false);
+                return;
+            }
             if (fieldName.StartsWith("DoubleKick")) return;
 
             // Note-type spotlights for strip emission settings — show all taps

@@ -666,15 +666,16 @@ namespace YARG.Gameplay.Visuals
             return duration > 0d ? duration : 0d;
         }
         internal static int GetPedalRegion(int visualColumn, int laneCount, float highwayWidth,
-            out float center, out float width)
+            out float center, out float width, float[] boundaries = null)
         {
             center = width = 0f;
             if (laneCount <= 0 || !float.IsFinite(highwayWidth) || highwayWidth <= 0f) return 0;
             var (first, end) = GetPedalColumnRange(visualColumn, laneCount);
             int sections = end - first;
-            float laneWidth = highwayWidth / laneCount;
-            center = (first + end) * 0.5f * laneWidth - highwayWidth * 0.5f;
-            width = sections * laneWidth;
+            float left = boundaries == null ? (float)first / laneCount : boundaries[first];
+            float right = boundaries == null ? (float)end / laneCount : boundaries[end];
+            center = ((left + right) * .5f - .5f) * highwayWidth;
+            width = (right - left) * highwayWidth;
             return sections;
         }
 
@@ -695,17 +696,8 @@ namespace YARG.Gameplay.Visuals
             }
             int column = player.GetVisualPosition(hatPad);
             int count = player.Layout.Lanes.Count;
-            int sections = GetPedalRegion(column, count, player.HighwayWidth, out center, out width);
-            var boundaries = player.TryGetKickBoundaries(note);
-            if (boundaries != null)
-            {
-                var (first, end) = GetPedalColumnRange(column, count);
-                float left = boundaries[first];
-                float right = boundaries[end];
-                center = ((left + right) * .5f - .5f) * player.HighwayWidth;
-                width = (right - left) * player.HighwayWidth;
-            }
-            return sections;
+            return GetPedalRegion(column, count, player.HighwayWidth, out center, out width,
+                player.TryGetKickBoundaries(note));
         }
 
         internal static void GetRegion(EliteDrumsPlayer player, EliteDrumNote note, bool offset,

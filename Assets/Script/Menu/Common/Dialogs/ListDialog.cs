@@ -13,7 +13,7 @@ using YARG.Menu.Persistent;
 
 namespace YARG.Menu.Dialogs
 {
-    public class ListDialog : Dialog
+    public class ListDialog : Dialog, ICanvasRaycastFilter
     {
         [Space]
         [SerializeField]
@@ -22,10 +22,16 @@ namespace YARG.Menu.Dialogs
         private ColoredButton _listButtonPrefab;
 
         private Action _onSettingsClosed;
+        private RectTransform _settingsBack;
+
+        public bool IsRaycastLocationValid(Vector2 point, Camera camera) =>
+            _settingsBack == null || !RectTransformUtility.RectangleContainsScreenPoint(_settingsBack, point, camera);
+
 
         internal void BuildSettings(MetadataTab tab, RectTransform settingsArea,
-            NavigationGroup.SelectionAction selected, Action closed)
+            RectTransform settingsBack, NavigationGroup.SelectionAction selected, Action closed)
         {
+            _settingsBack = settingsBack;
             // Cover the settings column while leaving its preview and description visible.
             Canvas.ForceUpdateCanvases();
             var panel = (RectTransform) Title.transform.parent;

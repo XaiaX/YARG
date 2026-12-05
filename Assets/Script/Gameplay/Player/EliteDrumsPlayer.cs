@@ -203,7 +203,9 @@ namespace YARG.Gameplay.Player
         });
 
         internal static System.Drawing.Color GetLaneColor(ColorProfile.EliteDrumsColors colors,
-            EliteDrumNote note) => colors.GetNoteColor(EliteDrumsColorRoles.GetHandRole(note));
+            EliteDrumNote note, bool useSplashColor) => note.Pad == (int)EliteDrumPad.HatPedal
+                ? (useSplashColor ? colors.SplashNote : colors.StompNote)
+                : colors.GetNoteColor(EliteDrumsColorRoles.GetHandRole(note));
 
         private GameObject _noteTemplate;
         private EliteDrumsLayoutPreset _cymbalLayout;
@@ -469,6 +471,9 @@ namespace YARG.Gameplay.Player
             _hiHatSustainVisual.ConfigureStompLeadIns(this);
             _hiHatSustainVisual.SetColors(color, Player.ColorProfile.EliteDrums
                 .GetNoteStarPowerColor(EliteDrumsColorRole.HatOpen).ToUnityColor());
+            var colors = Player.ColorProfile.EliteDrums;
+            _hiHatSustainVisual.SetSplashColors(colors.GetNoteColor(EliteDrumsColorRole.Splash).ToUnityColor(),
+                colors.GetNoteStarPowerColor(EliteDrumsColorRole.Splash).ToUnityColor());
             SetHiHatSustained(false);
         }
 
@@ -659,11 +664,11 @@ namespace YARG.Gameplay.Player
         }
 
         internal static bool IsNativeAuthoredHandLane(EliteDrumNativeAuthoredLaneRecord record) =>
-            IsNativeAuthoredLane(record) && !IsFootPad((int) record.AuthoredPad);
+            IsNativeAuthoredLane(record) && !IsFootPad((int) record.AuthoredPad) && record.AuthoredPad != EliteDrumPad.HatPedal;
 
         private static bool IsNativeAuthoredLane(EliteDrumNativeAuthoredLaneRecord record) =>
             record != null && record.MemberSources.Count >= 2 &&
-            record.AuthoredPad != EliteDrumPad.HatPedal && record.MemberSources.All(source =>
+            record.MemberSources.All(source =>
                 source != null && source.Pad == (int) record.AuthoredPad &&
                 record.ContainsTick(source.StartTick));
 
@@ -712,8 +717,8 @@ namespace YARG.Gameplay.Player
             foreach (var segment in _playableLaneSegments)
             {
                 int pad = segment.Pad;
-                // Pedal-down duration describes hat state, not a rendered roll lane.
-                if (pad == (int) EliteDrumPad.HatPedal || segment.EndTime <= segment.StartTime) continue;
+                // These segments come from authored roll phrases, including explicit pedal rolls.
+                if (segment.EndTime <= segment.StartTime) continue;
                 foreach (int receptor in GetNativeAuthoredLaneReceptors(pad, Layout.KickMode))
                     yield return new EliteDrumsRollLayout.Strip(segment, receptor, GetVisualPosition(receptor),
                         IsFootPad(pad) && UsesKickBars);
@@ -873,18 +878,23 @@ namespace YARG.Gameplay.Player
                 var segment = strip.Segment;
                 lane.SetTimeRange(segment.StartTime, segment.EndTime);
                 lane.SetIndexRange(strip.Column, strip.Column);
-                float center = strip.Center, laneScale = GetLaneScale(strip.Width);
+                float center = strip.Center, laneScale = strip.IsPedal ? strip.Width : GetLaneScale(strip.Width);
                 var path = strip.Path;
-                if (StaggeredRows != null && StaggeredRows.TryGetHand(strip.Receptor, segment.StartTime, out var hand))
+                int handReceptor = strip.IsPedal ? (int)EliteDrumPad.HiHat : strip.Receptor;
+                if (StaggeredRows != null && StaggeredRows.TryGetHand(handReceptor, segment.StartTime, out var hand))
                 {
-                    center = hand.Center;
-                    laneScale = hand.Width;
+                    (center, laneScale) = strip.IsPedal ? StaggeredRows.GetPedalFootprint(hand) : (hand.Center, hand.Width);
                     lane.StrikeOffset = IsCymbal(strip.Receptor) ? StaggeredRows.CymbalStrikeOffset : 0f;
-                    path = StaggeredRows.GetStripPath(strip.Receptor, segment.StartTime, segment.EndTime);
+                    path = StaggeredRows.GetStripPath(handReceptor, segment.StartTime, segment.EndTime, strip.IsPedal);
                 }
                 lane.SetAppearance(Instrument.FiveLaneDrums, strip.Column, center,
-                    GetLaneColor(Player.ColorProfile.EliteDrums, segment.Members[0]).ToUnityColor(),
+                    GetLaneColor(Player.ColorProfile.EliteDrums, segment.Members[0], Player.Profile.UseSplashColorForPedalLanes).ToUnityColor(),
                     laneScale);
+                if (strip.IsPedal)
+                {
+                    int sections = EliteDrumsRuntimeGeometry.GetArrivalPedalRegion(this, segment.Members[0], out _, out _);
+                    lane.CapDepthScale = laneScale / sections;
+                }
                 lane.ToggleFullWidth(strip.FullWidth);
                 lane.SetRollPath(path);
                 lane.EnableFromPool();
@@ -910,7 +920,7 @@ namespace YARG.Gameplay.Player
                 new HighwayOrderingInfo(LaneCount / 2, 0);
             lane.SetIndexRange(info.Position, info.Position);
             lane.SetAppearance(Instrument.FiveLaneDrums, info.Position, RestingCenter(info.Position),
-                GetLaneColor(Player.ColorProfile.EliteDrums, note).ToUnityColor(), GetLaneScale(RestingWidth(info.Position)));
+                GetLaneColor(Player.ColorProfile.EliteDrums, note, Player.Profile.UseSplashColorForPedalLanes).ToUnityColor(), GetLaneScale(RestingWidth(info.Position)));
         }
 
         protected override void InitializeBRELane(LaneElement lane, int laneIndex)

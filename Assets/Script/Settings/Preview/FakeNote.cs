@@ -319,6 +319,8 @@ namespace YARG.Settings.Preview
                 _currentNoteGroup.OverrideZeroEmission(stripEmission);
             }
 
+            if (NoteRef.EliteDescriptor is { Role: EliteDrumsColorRole.Kick or EliteDrumsColorRole.DoubleKick or EliteDrumsColorRole.KickFlam })
+                _currentNoteGroup.SetKickBeamColorLift(colorProfile.EliteDrums.KickBeamColorLift);
             _currentNoteGroup.SetColorWithEmission(color, color);
             _currentNoteGroup.ConfigureOpenHatGlow(FakeTrackPlayer.OpenHatGlow, FakeTrackPlayer.OpenHatPulsesPerQuarter, preview: true, leftyFlip: FakeTrackPlayer.LeftyFlip);
             if (NoteRef.EliteDescriptor == null && NoteRef.CenterNote &&

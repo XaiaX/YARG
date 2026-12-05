@@ -309,7 +309,8 @@ namespace YARG.Menu.Settings
                 if (_settingsDialog != null) return;
                 _dialogTab = (MetadataTab) SettingsManager.GetTabByName(name);
                 _settingsDialog = DialogManager.Instance.ShowList(Localize.Key("Settings.Tab", name));
-                _settingsDialog.BuildSettings(_dialogTab, (RectTransform) _scrollRect.transform, OnSelectionChanged, () =>
+                _settingsDialog.BuildSettings(_dialogTab, (RectTransform) _scrollRect.transform,
+                    transform.Find("HeaderWithTabs/Button") as RectTransform, OnSelectionChanged, () =>
                 {
                     _dialogTab.OnTabExit();
                     _dialogTab = null;

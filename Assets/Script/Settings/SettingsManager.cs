@@ -343,6 +343,7 @@ namespace YARG.Settings
                 nameof(Settings.EliteDoubleKickFlamesRequireFullMultiplier),
                 new HeaderMetadata("ElitePedalAndSustain"),
                 nameof(Settings.ElitePedalBeamEffect),
+                nameof(Settings.EliteSplashFlames),
                 nameof(Settings.EliteHiHatWaitingOpacity),
                 nameof(Settings.EliteHiHatWaitingGlow),
                 nameof(Settings.EliteHiHatHeldOpacity),

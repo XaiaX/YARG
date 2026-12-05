@@ -28,7 +28,7 @@ namespace YARG.Tests.EditMode
             var method = Production("YARG.Gameplay.Visuals.EliteDrumsRuntimeGeometry")
                 .GetMethod("GetPedalRegion", BindingFlags.Static | BindingFlags.NonPublic);
             Assert.That(method, Is.Not.Null);
-            object[] args = { column, lanes, 2f, 0f, 0f };
+            object[] args = { column, lanes, 2f, 0f, 0f, null };
             int sections = (int)method.Invoke(null, args);
             Assert.That(sections, Is.EqualTo(expectedSections));
             Assert.That((float)args[3], Is.EqualTo(expectedCenter).Within(0.0001f));

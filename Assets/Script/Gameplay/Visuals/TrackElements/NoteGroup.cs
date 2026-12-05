@@ -138,7 +138,10 @@ namespace YARG.Gameplay.Visuals
         public void ConfigurePedalSections(int count)
         {
             var modular = GetComponentInChildren<ModularPedalVisual>(true);
-            if (modular != null) modular.Configure(count);
+            if (modular == null) return;
+            modular.Configure(count);
+            if (_themeNote.NoteType == ThemeNoteType.HatSplash)
+                modular.ConfigureSplashFlame(YARG.Settings.SettingsManager.Settings.EliteSplashFlames.Value);
         }
 
         public void ConfigureKickLanes(int count) => ConfigureKickLanes(count, null);
@@ -193,6 +196,19 @@ namespace YARG.Gameplay.Visuals
                 {
                     material.SetVector(_randomVector, randomVector);
                 }
+            }
+        }
+
+        public void SetKickBeamColorLift(float percent)
+        {
+            float scale = float.IsFinite(percent) ? Mathf.Clamp01(percent / 100f) : 1f;
+            Apply(_coloredMaterialCache);
+            Apply(_coloredKick2MaterialCache);
+
+            void Apply(MaterialInfo[] slots)
+            {
+                for (int i = 0; i < slots.Length; i++)
+                    slots[i].EmissionAddition = slots[i].OriginalEmissionAddition * scale;
             }
         }
 

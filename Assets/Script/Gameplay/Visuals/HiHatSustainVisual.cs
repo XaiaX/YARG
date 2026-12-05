@@ -24,6 +24,7 @@ namespace YARG.Gameplay.Visuals
         private HiHatSustainExpansion _carriedExpansion;
         private int[] _runEnds;
         private int[] _connectedStarts, _connectedEnds;
+        private bool _roundedRings;
         private bool _connectSequential = true;
         private bool[] _pedalOrigins;
         private (Vector2 Head, Vector3 Tail)[] _rollOffsets;
@@ -39,6 +40,10 @@ namespace YARG.Gameplay.Visuals
         private SyncTrack _sync;
         private Color _color;
         private Color _starPowerColor;
+        private Color _splashColor;
+        private Color _splashStarPowerColor;
+        private bool[] _splash;
+
         private int _first;
         private double _lastTime = double.NegativeInfinity;
         private float _lastSpeed, _lastFarZ;
@@ -60,9 +65,12 @@ namespace YARG.Gameplay.Visuals
             _runEnds = HiHatSustainExpansion.FindRunEnds(sustains);
             _expansions = new HiHatSustainExpansion[sustains.Count];
             _pedalOrigins = new bool[sustains.Count];
+            _splash = new bool[sustains.Count];
             for (int i = 0; i < sustains.Count; i++)
             {
                 _indices.Add(sustains[i], i);
+                foreach (var generator in sustains[i].Generators)
+                    _splash[i] |= generator.IsSplash;
                 _pedalOrigins[i] = HiHatSustainExpansion.HasVisiblePedal(sustains[i]);
             }
             _connectedStarts = new int[sustains.Count];
@@ -77,6 +85,7 @@ namespace YARG.Gameplay.Visuals
                 _connectedEnds[i] = i + 1 < sustains.Count && _connectedStarts[i + 1] == _connectedStarts[i]
                     ? _connectedEnds[i + 1] : i;
             SetColors(color, color);
+            SetSplashColors(color, color);
             _first = 0;
             _lastTime = double.NegativeInfinity;
             transform.localPosition = new Vector3(center, .012f, 0);
@@ -119,6 +128,8 @@ namespace YARG.Gameplay.Visuals
             _material.SetFloat("_StandingRings", player.Player.Profile.StandingHiHatRings ? 1f : 0f);
             _material.SetFloat("_WavesPerQuarter", player.Player.Profile.HiHatWaveSubdivision / 4f);
             _connectSequential = player.Player.Profile.ConnectSequentialOpenHats;
+            _roundedRings = player.Player.Profile.RoundedHiHatRings;
+            _material.SetFloat("_RoundedRings", _roundedRings ? 1f : 0f);
             _rollOffsets = null;
             var range = _material.GetVector("_HeadRange");
             _headUV = (range.x + range.y) * .5f;
@@ -213,6 +224,24 @@ namespace YARG.Gameplay.Visuals
             return float.IsFinite(percent) ? Mathf.Clamp(percent * .01f, 0, maximum) : fallback;
         }
 
+        public void SetSplashColors(Color normal, Color starPower)
+        {
+            _splashColor = SustainLine.GetBrighterColorIfTooDark(normal);
+            _splashStarPowerColor = SustainLine.GetBrighterColorIfTooDark(starPower);
+        }
+
+        private Color RingColor(int index)
+        {
+            bool starPower = false;
+            if (!((DrumsEngineParameters)_engine.BaseParameters).NoStarPowerOverlap || !_engine.EngineStats.IsStarPowerActive)
+            {
+                foreach (var generator in _engine.HiHatSustains[index].Generators)
+                    starPower |= generator.IsStarPower;
+            }
+            if (_splash[index]) return starPower ? _splashStarPowerColor : _splashColor;
+            return starPower ? _starPowerColor : _color;
+        }
+
         public void SetColors(Color normal, Color starPower)
         {
             _color = SustainLine.GetBrighterColorIfTooDark(normal);
@@ -252,11 +281,7 @@ namespace YARG.Gameplay.Visuals
                     foreach (var generator in sustain.Generators)
                         if (generator.WasHit) { missed = _engine.WasHiHatSustainBroken(sustain); break; }
                 }
-                bool starPower = false;
-                foreach (var generator in sustain.Generators) starPower |= generator.IsStarPower;
-                if (((DrumsEngineParameters)_engine.BaseParameters).NoStarPowerOverlap &&
-                    _engine.EngineStats.IsStarPowerActive) starPower = false;
-                var color = missed ? Color.gray : starPower ? _starPowerColor : _color;
+                var color = missed ? Color.gray : RingColor(i);
                 color.a = missed ? .12f : held || carried ? _heldOpacity : _waitingOpacity;
                 AddInterval(sustain, i, held ? visualTime : Math.Max(visualTime, sustain.StartTime),
                     Math.Min(visibleEnd, sustain.EndTime), visualTime, speed, color, held || carried, missed);
@@ -291,8 +316,8 @@ namespace YARG.Gameplay.Visuals
             double slowPhase = QuarterNote(now);
             slowPhase -= Math.Floor(slowPhase);
             bool wideJoin = _wideOpenTails.Contains(index);
-            float expansion = pedal || wideJoin ? 1 : 0;
-            if (!pedal && !wideJoin)
+            float expansion = pedal || wideJoin || _roundedRings ? 1 : 0;
+            if (!pedal && !wideJoin && !_roundedRings)
             {
                 var source = _expansions[index];
                 if (!source.IsValid && _carriedExpansion.Contains(index)) source = _carriedExpansion;
@@ -328,6 +353,22 @@ namespace YARG.Gameplay.Visuals
                 }
             }
             _rows.Add(end);
+            var endColor = color;
+            double blendStart = sustain.EndTime;
+            if (_connectSequential && !missed && _runEnds[index] > index && _splash[index] != _splash[index + 1] &&
+                !_engine.WasHiHatSustainBroken(sustains[index + 1]))
+            {
+                endColor = RingColor(index + 1);
+                endColor.a = color.a;
+                uint blendTicks = _sync == null ? 0 : Math.Min(_sync.Resolution / 4, (sustain.EndTick - sustain.StartTick) / 2);
+                blendStart = _sync == null ? (sustain.StartTime + sustain.EndTime) * .5 :
+                    _sync.TickToTime(sustain.EndTick - blendTicks) + offset;
+                if (blendStart > start && blendStart < end)
+                {
+                    int position = _rows.BinarySearch(blendStart);
+                    if (position < 0) _rows.Insert(~position, blendStart);
+                }
+            }
             _rowBeats.Clear();
             foreach (double time in _rows) _rowBeats.Add(QuarterNote(time));
             int first = _vertices.Count;
@@ -392,7 +433,8 @@ namespace YARG.Gameplay.Visuals
                 // Full authored endpoints keep the waiting flare stable when the
                 // visible geometry is clipped or its held front follows the fret.
                 _envelopes.Add(new Vector3(expansion, ending, along));
-                _colors.Add(color);
+                _colors.Add(time <= blendStart ? color :
+                    Color.Lerp(color, endColor, (float)((time - blendStart) / (sustain.EndTime - blendStart))));
             }
         }
 

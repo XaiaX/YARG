@@ -197,7 +197,7 @@ namespace YARG.Gameplay.Visuals
         private static bool GetFittingRegion(EliteDrumsPlayer player, EliteDrumNote note,
             out float center, out float width, out float slotCenter, out float slotWidth)
         {
-            if (player.UsesStaggeredRows && note.Pad == (int)EliteDrumNote.EliteDrumPad.HatPedal)
+            if (note.Pad == (int)EliteDrumNote.EliteDrumPad.HatPedal)
             {
                 EliteDrumsRuntimeGeometry.GetArrivalPedalRegion(player, note, out center, out width);
                 slotCenter = slotWidth = 0f;
@@ -1024,6 +1024,8 @@ namespace YARG.Gameplay.Visuals
                 Player.Engine.CanStarPowerActivate && !Player.Engine.BaseStats.IsStarPowerActive;
             float phase = activation ? (float)GameManager.BeatEventHandler.Visual.StrongBeat.CurrentPercentage : 0f;
             color = GetActivationColor(activation ? original : color, activation, phase);
+            if (EliteDrumsPlayer.IsFootPad(NoteRef.Pad))
+                NoteGroup.SetKickBeamColorLift(Player.Player.ColorProfile.EliteDrums.KickBeamColorLift);
             NoteGroup.SetColorWithEmission(color.ToUnityColor(), original.ToUnityColor());
             RefreshOpenHatGlow();
             NoteGroup.SetMetalColor(metal.ToUnityColor());

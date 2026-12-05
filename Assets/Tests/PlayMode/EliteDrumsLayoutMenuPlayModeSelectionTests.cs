@@ -156,6 +156,41 @@ namespace YARG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ReopeningHighwayEditorShowsNewColorProfile()
+        {
+#if UNITY_EDITOR
+            IsolateBoundaryLayoutStore("eliteColorProfileRefresh");
+            var menu = MountBoundaryMenu();
+            InitializeBoundaryProfile(menu, EliteDrumsLayoutPreset.Compact);
+            yield return null;
+            menu.gameObject.SetActive(false);
+
+            var store = Production("YARG.Settings.Customization.CustomContentManager")
+                .GetField("ColorProfiles").GetValue(null);
+            var profiles = (System.Collections.IList)store.GetType().GetProperty("CustomPresets").GetValue(store);
+            var added = (ColorProfile)ColorProfile.Default.CopyWithNewName("New session colors");
+            profiles.Add(added);
+            try
+            {
+                InitializeBoundaryProfile(menu, EliteDrumsLayoutPreset.Compact);
+                var colors = (ColorProfile[])Field(menu, "_previewColors");
+                int index = Array.FindIndex(colors, color => color.Id == added.Id);
+                Assert.That(index, Is.GreaterThanOrEqualTo(0));
+                Assert.That(_boundaryPreferenceWrites, Is.Zero);
+                SelectBoundaryDropdown((Component)Field(menu, "_previewColor"), index);
+                Assert.That(_boundaryProfileColorId, Is.EqualTo(added.Id));
+                Assert.That(_boundaryPreferenceWrites, Is.EqualTo(1));
+            }
+            finally
+            {
+                profiles.Remove(added);
+            }
+#else
+            yield break;
+#endif
+        }
+
+        [UnityTest]
         public IEnumerator LayoutSelectionCommitBoundary_KeepEditingThenDiscardUsesRealDialogAndStoredMember()
         {
 #if UNITY_EDITOR

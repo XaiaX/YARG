@@ -18,11 +18,13 @@ namespace YARG.Menu.HighwayConfiguration
             ("GemSettings", new[] { ProfileSettingStrings.DRUM_FLAM_LAYOUT, nameof(YargProfile.FlatFlamStyle),
                 ProfileSettingStrings.USE_VOLUME_CYMBALS, ProfileSettingStrings.OPEN_HAT_GLOW,
                 ProfileSettingStrings.OPEN_HAT_PULSE_CADENCE, nameof(YargProfile.ConnectSequentialOpenHats),
+                nameof(YargProfile.ShowStompLeadIns), nameof(YargProfile.RoundedHiHatRings),
                 nameof(YargProfile.StandingHiHatRings), nameof(YargProfile.HiHatWaveSubdivision) }),
             ("FretSizingSettings", new[] { nameof(YargProfile.DynamicFretWidths), nameof(YargProfile.FretActivityMode),
                 nameof(YargProfile.MaxDynamicFretScale), nameof(YargProfile.InactiveFretWeight),
                 nameof(YargProfile.ExpandFretsForFlams), nameof(YargProfile.RapidAlternationThreshold) }),
-            ("FretColorSettings", new[] { nameof(YargProfile.AutomaticFretColors), nameof(YargProfile.FretGradient) }),
+            ("FretColorSettings", new[] { nameof(YargProfile.AutomaticFretColors), nameof(YargProfile.FretGradient),
+                nameof(YargProfile.UseSplashColorForPedalLanes) }),
             ("MarkerSettings", new[] { nameof(YargProfile.AlwaysShowFretDots), nameof(YargProfile.MarkExpandingFrets),
                 nameof(YargProfile.DynamicMarkerSize), nameof(YargProfile.FretDotSubdivision),
                 nameof(YargProfile.DiamondFretDots), nameof(YargProfile.FretDotSizePercent), nameof(YargProfile.SmallFretDotPercent) })
@@ -108,12 +110,12 @@ namespace YARG.Menu.HighwayConfiguration
                 AddMoreButton(MoreGroups[i].title, x, .77f, x + .218f, .85f,
                     Localize.Key("Menu.EliteLayout." + MoreGroups[i].title), () => ShowMorePage(page));
             }
-            int count = 0;
-            foreach (string key in MoreGroups[index].settings)
-            {
-                var row = _profileRows.Find(key);
-                if (row != null) AddMoreControl(row, .72f - .08f * count++);
-            }
+            var rows = MoreGroups[index].settings.Select(key => _profileRows.Find(key))
+                .Where(row => row != null).ToArray();
+            float pitch = Mathf.Min(.08f, .56f / Mathf.Max(1, rows.Length - 1));
+            float halfHeight = Mathf.Min(.033f, pitch * .44f);
+            for (int i = 0; i < rows.Length; i++)
+                AddMoreControl(rows[i], .72f - pitch * i, halfHeight);
             AddMoreButton("Close", .72f, .035f, .952f, .11f, Localize.Key("Menu.Common.Close"), () => CloseMoreSettings());
             _refreshPage?.Invoke();
             _moreNavigation.SelectAt(index);
@@ -127,11 +129,11 @@ namespace YARG.Menu.HighwayConfiguration
             _moreNavigation.AddNavigatable(RuntimeNavigatable.Attach(button.gameObject, action));
         }
 
-        private void AddMoreControl(Transform source, float y)
+        private void AddMoreControl(Transform source, float y, float halfHeight)
         {
             var title = source.Find("Option Name").GetComponent<TMP_Text>();
             title.GetComponent<LocalizeText>()?.UpdateText();
-            var label = SizingLabel(_morePage, title.text, .055f, y-.032f, .55f, y+.032f);
+            var label = SizingLabel(_morePage, title.text, .055f, y-halfHeight, .55f, y+halfHeight);
             var slider = source.GetComponentInChildren<Slider>(true);
             var dropdown = source.GetComponentInChildren<TMP_Dropdown>(true);
             Selectable control;
@@ -147,7 +149,7 @@ namespace YARG.Menu.HighwayConfiguration
                 display.minValue = slider.minValue;
                 display.maxValue = slider.maxValue;
                 display.SetValueWithoutNotify(slider.value);
-                var caption = SizingLabel(_morePage, "", .82f, y-.032f, .95f, y+.032f);
+                var caption = SizingLabel(_morePage, "", .82f, y-halfHeight, .95f, y+halfHeight);
                 var originalCaption = source.GetComponentsInChildren<TMP_Text>(true).First(t => t.transform.parent == source && t != title);
                 _refreshPage += () => { display.interactable = slider.interactable; caption.text = originalCaption.text; };
                 display.onValueChanged.AddListener(value => ChangeMore(() => slider.value = value));
@@ -156,7 +158,7 @@ namespace YARG.Menu.HighwayConfiguration
             {
                 var display = Instantiate(dropdown, _morePage, false);
                 control = display;
-                PositionRect((RectTransform)display.transform, new Vector2(.55f,y-.033f), new Vector2(.95f,y+.033f));
+                PositionRect((RectTransform)display.transform, new Vector2(.55f,y-halfHeight), new Vector2(.95f,y+halfHeight));
                 display.onValueChanged = new TMP_Dropdown.DropdownEvent();
                 display.SetValueWithoutNotify(dropdown.value);
                 display.onValueChanged.AddListener(value => ChangeMore(() => dropdown.value = value));
@@ -191,6 +193,7 @@ namespace YARG.Menu.HighwayConfiguration
             nameof(YargProfile.FretGradient) => _moreProfile.AutomaticFretColors,
             nameof(YargProfile.ExpandFretsForFlams) or nameof(YargProfile.RapidAlternationThreshold)
                 => _moreProfile.DynamicFretWidths,
+            nameof(YargProfile.ShowStompLeadIns) or nameof(YargProfile.RoundedHiHatRings) or
             nameof(YargProfile.ConnectSequentialOpenHats) or nameof(YargProfile.HiHatWaveSubdivision) or nameof(YargProfile.StandingHiHatRings) => !_moreProfile.HideHiHatSustains,
             ProfileSettingStrings.USE_VOLUME_CYMBALS => _moreProfile.UseCymbalModels,
             _ => true

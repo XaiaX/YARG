@@ -34,7 +34,7 @@ namespace YARG.Gameplay.Visuals
 
         internal void ConfigureStompLeadIns(EliteDrumsPlayer player)
         {
-            if (_sync == null || player.NoteTrack.NativeElitePedalsFiltered ||
+            if (!player.Player.Profile.ShowStompLeadIns || _sync == null || player.NoteTrack.NativeElitePedalsFiltered ||
                 ((DrumsEngineParameters)_engine.BaseParameters).EliteHiHatSustains == 0)
             {
                 ClearStompLeadIns();

@@ -616,6 +616,9 @@ namespace YARG.Tests.PlayMode
             open.onClick.Invoke();
             page = (RectTransform)PrivateField(editor.GetType(), "_morePage").GetValue(editor);
             var spacing = page.Find(nameof(YargProfile.HiHatWaveSubdivision)).GetComponent(Production("TMPro.TMP_Dropdown"));
+            var close = (RectTransform)page.Find("Close");
+            Assert.That(((RectTransform)spacing.transform).anchorMin.y, Is.GreaterThan(close.anchorMax.y),
+                "The last Gems dropdown must clear the footer.");
             var options = (IEnumerable)spacing.GetType().GetProperty("options").GetValue(spacing);
             Assert.That(options.Cast<object>().Select(option => option.GetType().GetProperty("text").GetValue(option)), Is.EqualTo(new[] { "1/32", "1/16", "1/8", "1/4", "1/2" }));
             var spacingValue = spacing.GetType().GetProperty("value");

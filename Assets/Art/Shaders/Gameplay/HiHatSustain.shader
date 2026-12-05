@@ -5,6 +5,7 @@ Shader "YARG/HiHatSustain"
         _MainTex("Soft sustain profile", 2D) = "white" {}
         _MotionStrength("Ribbon motion", Range(0, 1)) = 1
         _PatternStrength("Shimmer strength", Range(0, 1)) = .75
+        _RoundedRings("Rounded full-width rings", Float) = 0
         _StandingRings("Standing rings", Float) = 0
         _WavesPerQuarter("Sound waves per quarter note", Float) = 4
         _WaveStrength("Dark sound-wave contrast", Range(0, .6)) = .4
@@ -41,6 +42,7 @@ Shader "YARG/HiHatSustain"
                 float _MotionStrength;
                 float _PatternStrength;
                 float _StandingRings;
+                float _RoundedRings;
                 float _WavesPerQuarter;
                 float _WaveStrength;
                 float _PulseStrength;
@@ -140,7 +142,14 @@ Shader "YARG/HiHatSustain"
                 // Width animates independently; the base stays rectangular with
                 // a short, flat, soft front edge rather than a circular fan.
                 float startFeather = max(.025, (_HeadRange.w > 0 ? _HeadRange.w : width) * .2);
-                float startFade = smoothstep(0, startFeather, input.waves.w);
+                float front = input.waves.w;
+                if (_RoundedRings > .5 && input.state.y < .5)
+                {
+                    // An elliptical nose meets the straight sidewalls tangentially.
+                    float t = saturate(abs(lateral) / max(.0001, lateral < 0 ? center : 1 - center));
+                    front -= fretRadius * (1 - sqrt(saturate(1 - t * t)));
+                }
+                float startFade = smoothstep(0, startFeather, front);
                 float distanceFade = saturate(_FarZ - input.z);
                 return half4((body + sparkle) * pulse,
                     profile * edge * fade * startFade * input.color.a * distanceFade);

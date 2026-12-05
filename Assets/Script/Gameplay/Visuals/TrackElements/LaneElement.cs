@@ -78,6 +78,7 @@ namespace YARG.Gameplay.Visuals
         private float _zLength;
 
         private float _scale;
+        internal float? CapDepthScale { private get; set; }
 
         private Color _color;
 
@@ -278,6 +279,7 @@ namespace YARG.Gameplay.Visuals
         {
             _shapedRoll?.Hide();
             _rollPath = null;
+            CapDepthScale = null;
             StrikeLineOffset = 0f;
             ToggleFullWidth(false);
         }
@@ -297,7 +299,7 @@ namespace YARG.Gameplay.Visuals
 
         private void RenderScale()
         {
-            _meshTransform.localScale = new Vector3(_scale, 1f, _scale);
+            _meshTransform.localScale = new Vector3(_scale, 1f, CapDepthScale ?? _scale);
             RenderLength();
         }
 

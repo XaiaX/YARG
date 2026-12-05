@@ -26,7 +26,7 @@ Shader "YARG/Elite Double Kick Warning"
             TEXTURE2D(_FlameAtlas);
             SAMPLER(sampler_FlameAtlas);
             TEXTURE2D(_GemFlow);
-            SAMPLER(gem_linear_mirror_sampler);
+            #include "Assets/Art/Shaders/Gameplay/EliteFlameFlow.hlsl"
             TEXTURE2D(_SparkAtlas);
             SAMPLER(sampler_SparkAtlas);
             CBUFFER_START(UnityPerMaterial)
@@ -92,13 +92,9 @@ Shader "YARG/Elite Double Kick Warning"
                 if (input.uv.z > 3.5)
                 {
                     float h = uv.x;
-                    float2 flowUV = float2(input.uv.w, h * .55 - _SongSeconds * .5);
-                    half flow = SAMPLE_TEXTURE2D(_GemFlow, gem_linear_mirror_sampler, flowUV).r;
-                    half detail = SAMPLE_TEXTURE2D(_GemFlow, gem_linear_mirror_sampler,
-                        flowUV * float2(3, 1.6) + float2(.37, _SongSeconds * .05)).r;
-                    half heat = saturate(.68 * flow + .32 * detail);
+                    half heat = YargFlameHeat(TEXTURE2D_ARGS(_GemFlow, gem_linear_mirror_sampler), input.uv.w, h, _SongSeconds);
                     float taper = smoothstep(0, .48, min(input.windowDistance.x, input.windowDistance.y));
-                    half alpha = taper * (1 - smoothstep(.32 + .16 * heat, .66 + .34 * heat, h / max(.001, taper)));
+                    half alpha = taper * YargFlameOpacity(h / max(.001, taper), heat);
                     half3 tint = lerp(half3(.84,.075,.012), half3(1,.60,.10), saturate(.35 + heat - h));
                     return half4(tint, alpha * endFade * .93 * smoothstep(0, .75, input.beaterFade));
                 }

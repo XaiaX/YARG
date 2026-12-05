@@ -21,6 +21,7 @@ namespace YARG.Gameplay.Visuals
             internal readonly int Receptor;
             internal readonly int Column;
             internal readonly bool FullWidth;
+            internal bool IsPedal => Segment.Pad == (int)EliteDrumNote.EliteDrumPad.HatPedal;
             internal float Center, Width;
             internal int SideIndex, SideCount = 1;
             internal PathPoint[] Path;
@@ -151,7 +152,7 @@ namespace YARG.Gameplay.Visuals
             }
             var shared = new List<Strip[]>();
             var reservations = new List<(int Column, EliteDrumNote First, EliteDrumNote Last)>();
-            foreach (var column in strips.Where(strip => !strip.FullWidth).GroupBy(strip => strip.Column))
+            foreach (var column in strips.Where(strip => !strip.FullWidth && !strip.IsPedal).GroupBy(strip => strip.Column))
             {
                 var run = new List<Strip>();
                 double end = double.NegativeInfinity;
@@ -731,7 +732,13 @@ namespace YARG.Gameplay.Visuals
 
         internal (float Center, float Width) StripAt(Strip strip, double time)
         {
-            Sample(time);
+            var boundaries = Sample(time);
+            if (strip.IsPedal)
+            {
+                EliteDrumsRuntimeGeometry.GetPedalRegion(strip.Column, _columns, _highwayWidth,
+                    out float center, out float width, boundaries);
+                return (center, width);
+            }
             return Slot(strip.Column, strip.SideIndex, strip.SideCount);
         }
 

@@ -684,6 +684,9 @@
 			"StandingRings": "Standing",
 			"TravelingRings": "Traveling",
 			"HiHatWaveSubdivision": "Hi-Hat Ring Spacing",
+			"UseSplashColorForPedalLanes": "Use Splash Color for Pedal Lanes",
+			"ShowStompLeadIns": "Show Upcoming Stomp Indicator",
+			"RoundedHiHatRings": "Full-Width Rings with Rounded Front",
 			"ConnectSequentialOpenHats": "Connect Sequential Open Hats",
 			"FretGradient": "AUTOMATIC FRET GRADIENT",
 			"FretGradientInterlocking": "Interlocking",
@@ -879,10 +882,10 @@
 			"Help": {
 				"Place": "Place {0} in this cell.",
 				"Move": "Moves {0} from column {1}.",
-				"Displaced": "Unassigns {0}. Place these sources again before saving.",
+				"Displaced": "Unassigns {0}. Place these kit pieces again before saving.",
 				"hi-hat": "Place the exclusive Hi-Hat column here, replacing both rows.",
 				"kick": "Place all kicks here in one exclusive column, replacing both rows.",
-				"kick1": "Place Kick 1 here in an exclusive column, replacing both rows. The other kick column becomes Kick 2.",
+				"kick1": "Place Kick 1 here in an exclusive column, replacing both rows. Place Kick 2 in another column to complete the pair.",
 				"kick2": "Place Kick 2 here in an exclusive column, replacing both rows. The other kick column becomes Kick 1.",
 				"clear": "Clear this assignment. The other ordinary row stays assigned.",
 				"cancel": "Close this picker without changing the layout.",
@@ -919,14 +922,14 @@
 				"Dedicated": "Dedicated",
 				"Separate": "Separate"
 			},
-			"Ready": "All sources assigned. Ready to save.",
-			"Unassigned": "Save disabled — unassigned sources:",
+			"Ready": "All kit pieces assigned. Ready to save.",
+			"Unassigned": "Save disabled — unassigned kit pieces:",
 			"SaveAndExit": "Save and Exit",
 			"ExitTitle": "Leave the layout editor?",
 			"ExitMessage": "Your layout has unsaved changes.",
 			"DiscardTitle": "Discard layout changes?",
 			"DiscardMessage": "Your unsaved layout changes will be lost.",
-			"Unsupported": "This imported layout contains merged sources unsupported by the current runtime. Export or delete it from preset management.",
+			"Unsupported": "This imported layout contains merged kit pieces unsupported by the current runtime. Export or delete it from preset management.",
 			"Colors": "Colors",
 			"Cell": {
 				"left-crash>right-crash": "Left Crash\n(Right Crash)",
@@ -2478,6 +2481,10 @@
 				"Name": "Cymbal Flam Pulse Maximum (%)",
 				"Description": "Brightest part of the cymbal flam pulse. At 100% the bell reaches its original brightness. Equal endpoints hold it steady."
 			},
+			"EliteSplashFlames": {
+				"Name": "Splash Flames",
+				"Description": "Replace the spiked splash beam with a translucent flame in the splash color."
+			},
 			"ElitePedalBeamEffect": {
 				"Name": "Hi-Hat Pedal Beam Effect",
 				"Description": "Changes the glow animation on Rectangular Elite Drums stomp and splash notes.",
@@ -3234,6 +3241,10 @@
 				"TapStripEmission": {
 					"Name": "Tap Strip Emission",
 					"Description": "Controls the brightness of the center strip on tap notes. At 0, the strip appears dark; at 100, it glows with the note color."
+				},
+				"KickBeamColorLift": {
+					"Name": "Kick Beam Color Lift",
+					"Description": "Controls the white added to the kick beam before emission. Set to 0% to keep dark kick colors saturated, or 100% for the original brightness."
 				},
 				"GhostStripEmission": {
 					"Name": "Ghost Strip Emission",

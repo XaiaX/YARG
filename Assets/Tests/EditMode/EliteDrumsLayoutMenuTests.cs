@@ -234,7 +234,7 @@ namespace YARG.Tests.EditMode
                 var labels = (Array)Field(_menu, "_choiceLabels");
                 Assert.That(Text(labels.GetValue(Array.IndexOf(ids, "ride"))), Is.EqualTo("RIDE CYMBAL"));
                 Assert.That(Text(labels.GetValue(Array.IndexOf(ids, "hi-hat"))), Is.EqualTo("HI-HAT CYMBAL"));
-                Assert.That(Text(labels.GetValue(Array.IndexOf(ids, "kick"))), Is.EqualTo("ALL KICKS"));
+                Assert.That(ids, Does.Not.Contain("kick"));
                 var palette = dataType.GetProperty("Colors", BindingFlags.Public | BindingFlags.Static).GetValue(null);
                 var buttons = (Button[])Field(_menu, "_choices");
                 var rowType = AppDomain.CurrentDomain.GetAssemblies()
@@ -273,6 +273,9 @@ namespace YARG.Tests.EditMode
                 Call(_menu, "OpenCell", 8, true);
                 ids = (string[])Field(_menu, "_choiceIds");
                 Assert.That(Text(labels.GetValue(Array.IndexOf(ids, "hi-hat"))), Is.EqualTo("HI-HAT PEDAL"));
+                Assert.That(Text(labels.GetValue(Array.IndexOf(ids, "kick"))), Is.EqualTo("ALL KICKS"));
+                Assert.That(buttons[Array.IndexOf(ids, "kick1")].interactable, Is.True);
+                Assert.That(buttons[Array.IndexOf(ids, "kick2")].interactable, Is.False);
             }
             finally
             {
@@ -297,7 +300,7 @@ namespace YARG.Tests.EditMode
                 "Discard confirmation must use the shared dialog rather than a local panel.");
             Assert.That(LocalizedKey("Menu.EliteLayout.DiscardMessage"),
                 Is.EqualTo("Your unsaved layout changes will be lost."));
-            Assert.That(Text(Field(_menu, "_colorsNotice")), Does.Contain("Layout changes positioning only."));
+            Assert.That(Text(Field(_menu, "_colorsNotice")), Is.EqualTo(LocalizedKey("Menu.EliteLayout.ColorsSeparate")));
             var helpBar = _helpBar;
             Canvas.ForceUpdateCanvases();
             var previewRect = (RectTransform)_instance.transform.Find("Layout Preview");
@@ -642,7 +645,7 @@ namespace YARG.Tests.EditMode
             Assert.That(save.interactable, Is.False);
             string status = Text(Field(_menu, "_status"));
             Assert.That(status, Is.Not.Empty);
-            Assert.That(status, Does.Contain("Save disabled — unassigned sources:"));
+            Assert.That(status, Does.Contain("Save disabled — unassigned kit pieces:"));
             Assert.That(status, Does.Contain("Right Crash"));
         }
 
@@ -1020,7 +1023,7 @@ namespace YARG.Tests.EditMode
         {
             var cell = ((Array)Field(_menu, "_cells")).Cast<Component>().Last();
             Call(cell, "Render", new EliteDrumsLayoutSlot { Kind = EliteDrumsLayoutSlotKind.Kick },
-                new ColorProfile("Cell label test"), false, true);
+                new ColorProfile("Cell label test"), false, true, null, false);
             Assert.That(Text(Field(cell, "_label")), Is.EqualTo("All\nKicks"));
             Assert.That(LocalizedKey("Menu.EliteLayout.Item.kick"), Is.EqualTo("All Kicks"),
                 "Only the cell caption may introduce a line break.");
@@ -1035,18 +1038,18 @@ namespace YARG.Tests.EditMode
             var slot = new EliteDrumsLayoutSlot { Drum = "snare" };
             var dark = new Color(0.055f, 0.07f, 0.09f, 1f);
             var fill = (Image)Field(cell, "_fill");
-            Call(cell, "Render", slot, profile, false, true);
+            Call(cell, "Render", slot, profile, false, true, null, false);
             Assert.That(fill.color, Is.EqualTo(Color.Lerp(dark, Color.red, 0.25f)));
-            Call(cell, "Render", slot, profile, true, false);
+            Call(cell, "Render", slot, profile, true, false, null, false);
             Assert.That(fill.color, Is.EqualTo(dark), "Unsupported layouts must remain neutral management-only surfaces.");
-            Call(cell, "Render", slot, profile, true, true);
+            Call(cell, "Render", slot, profile, true, true, null, false);
             Assert.That(fill.color, Is.EqualTo(Color.Lerp(dark, Color.red, 0.25f)),
                 "Built-in read-only cells retain validity color after leaving management-only mode.");
             Assert.That(cell.GetComponent<Button>().interactable, Is.False);
             profile.EliteDrums.SnareNote = System.Drawing.Color.Blue;
-            Call(cell, "Render", slot, profile, false, true);
+            Call(cell, "Render", slot, profile, false, true, null, false);
             Assert.That(fill.color, Is.EqualTo(Color.Lerp(dark, Color.blue, 0.25f)));
-            Call(cell, "Render", new EliteDrumsLayoutSlot(), profile, false, true);
+            Call(cell, "Render", new EliteDrumsLayoutSlot(), profile, false, true, null, false);
             Assert.That(fill.color, Is.EqualTo(dark), "Empty slots must not retain a previously assigned tint.");
         }
 

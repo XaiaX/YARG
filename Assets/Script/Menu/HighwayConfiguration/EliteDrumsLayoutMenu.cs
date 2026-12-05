@@ -107,7 +107,6 @@ namespace YARG.Menu.HighwayConfiguration
         private bool _controlsInitialized;
         private bool _newCopy;
         private bool _ownsScheme;
-        private Guid? _profileColorId;
         private Func<bool> _profileContextIsCurrent;
         private bool _profileContextInvalidated;
         private Func<EliteDrumsLayoutPreset, bool> _acceptProfileLayout;
@@ -198,13 +197,6 @@ namespace YARG.Menu.HighwayConfiguration
             }
             if (_previewColor != null)
             {
-                _previewColors = CustomContentManager.ColorProfiles.AddOptionsToDropdown(_previewColor)
-                    .Cast<ColorProfile>().ToArray();
-                _previewColorProfile = _previewColors.FirstOrDefault(color => color.Id == _profileColorId) ??
-                    _previewColors.FirstOrDefault();
-                int selectedColor = Array.FindIndex(_previewColors,
-                    color => color.Id == _previewColorProfile?.Id);
-                if (selectedColor >= 0) _previewColor.SetValueWithoutNotify(selectedColor);
                 _previewColor.onValueChanged.AddListener(index =>
                 {
                     if (index < 0 || index >= _previewColors.Length) return;
@@ -820,7 +812,6 @@ namespace YARG.Menu.HighwayConfiguration
             _acceptProfileLayout = layoutAccepted;
             _acceptProfileColor = colorAccepted;
             _acceptProfileLeftyFlip = leftyAccepted;
-            _profileColorId = previewColor?.Id;
             _previewColorProfile = previewColor;
             _leftyFlip = leftyFlip;
             _flatFlamStyle = flatFlamStyle;
@@ -838,31 +829,14 @@ namespace YARG.Menu.HighwayConfiguration
             _lastEditorLayoutId = layout.Id;
             ready?.Invoke();
             if (_leftyFlipToggle != null) _leftyFlipToggle.SetIsOnWithoutNotify(leftyFlip);
-            if (_previewColor != null && _previewColors != null && previewColor != null)
-            {
-                int index = Array.FindIndex(_previewColors, color => color.Id == previewColor.Id);
-                if (index >= 0) _previewColor.SetValueWithoutNotify(index);
-                _previewColorProfile = previewColor;
-                RefreshCellIndicators();
-                RebuildPreview();
-            }
         }
 
         public void Initialize(EliteDrumsLayoutPreset preset, Action<EliteDrumsLayoutPreset> save,
             Action closed, ColorProfile previewColor)
         {
             ClearProfileContext();
-            _profileColorId = previewColor?.Id;
             _previewColorProfile = previewColor;
             Initialize(preset, save, closed);
-            if (_previewColor != null && _previewColors != null && previewColor != null)
-            {
-                int index = Array.FindIndex(_previewColors, color => color.Id == previewColor.Id);
-                if (index >= 0) _previewColor.SetValueWithoutNotify(index);
-                _previewColorProfile = previewColor;
-                RefreshCellIndicators();
-                RebuildPreview();
-            }
         }
 
         public void Initialize(EliteDrumsLayoutPreset preset, Action<EliteDrumsLayoutPreset> save, Action closed)
@@ -879,6 +853,16 @@ namespace YARG.Menu.HighwayConfiguration
         private void InitializeCore(EliteDrumsLayoutPreset preset, Action<EliteDrumsLayoutPreset> save, Action closed)
         {
             InitializeControls();
+            if (_previewColor != null)
+            {
+                _previewColors = CustomContentManager.ColorProfiles.AddOptionsToDropdown(_previewColor)
+                    .Cast<ColorProfile>().ToArray();
+                int index = Array.FindIndex(_previewColors, color => color.Id == _previewColorProfile?.Id);
+                index = Math.Max(0, index);
+                _previewColorProfile = _previewColors.ElementAtOrDefault(index);
+                _previewColor.SetValueWithoutNotify(index);
+                _previewColor.RefreshShownValue();
+            }
             var validation = EliteDrumsLayoutValidator.Validate(preset);
             if (!validation.IsStructurallyValid)
                 throw new ArgumentException("Only structurally valid layouts can be opened in the editor: " +
@@ -918,10 +902,12 @@ namespace YARG.Menu.HighwayConfiguration
             _column = column;
             _drum = drum;
             _returnFocus = _navigation.SelectedIndex;
+            var kickChoices = EliteDrumsLayoutEditor.GetKickChoices(_draft, column);
+            bool showDisabledKick2 = drum && !_draft.Slots.Any(slot => slot.Kind is EliteDrumsLayoutSlotKind.Kick or EliteDrumsLayoutSlotKind.Kick1 or EliteDrumsLayoutSlotKind.Kick2);
             var assignments = drum
                 ? new[] { "snare", "tom1", "tom2", "tom3", "hi-hat" }
-                    .Concat(EliteDrumsLayoutEditor.GetKickChoices(_draft, column)
-                        .Select(kind => kind.ToString().ToLowerInvariant()))
+                    .Concat(kickChoices.Select(kind => kind.ToString().ToLowerInvariant()))
+                    .Concat(showDisabledKick2 ? new[] { "kick2" } : Array.Empty<string>())
                 : new[] { "left-crash", "ride", "right-crash", "hi-hat" }
                     .Concat(EliteDrumsCymbalPairs.All.Select(pair => pair.ChoiceId));
             _choiceIds = assignments
@@ -946,7 +932,8 @@ namespace YARG.Menu.HighwayConfiguration
                     int choice = i;
                     popupRow.Focused = visible ? () => UpdateAssignmentHelp(_choiceIds[choice]) : null;
                 }
-                _choices[i].interactable = !visible || _choiceIds[i] != "clear" || canClear;
+                _choices[i].interactable = visible && (_choiceIds[i] != "clear" || canClear) &&
+                    (_choiceIds[i] != "kick2" || !showDisabledKick2);
             }
             _backgroundWasInteractable = _backgroundInputGroup.interactable;
             _backgroundInputGroup.interactable = false;
@@ -961,10 +948,10 @@ namespace YARG.Menu.HighwayConfiguration
                 for (int i = 0; i < _choiceIds.Length; i++)
                 {
                     bool combined = EliteDrumsCymbalPairs.TryGetChoice(_choiceIds[i], out _);
-                    var color = combined ? COMBINED_CYMBAL_ACTION_COLOR :
+                    var color = !_choices[i].interactable ? Color.gray : combined ? COMBINED_CYMBAL_ACTION_COLOR :
                         _choiceIds[i] == "cancel" ? MenuData.Colors.NavigationYellow :
                         _choiceIds[i] == "clear"
-                            ? canClear ? MenuData.Colors.BrightButton : Color.gray
+                            ? MenuData.Colors.BrightButton
                             : MenuData.Colors.ConfirmButton;
                     var row = _choices[i].GetComponent<AssignmentPopupRow>();
                     if (row != null) row.SetActionStyle(combined || _choiceIds[i] is "cancel" or "clear", color);
@@ -1356,6 +1343,8 @@ namespace YARG.Menu.HighwayConfiguration
             _sizingButton.interactable = CanTransformLayout;
             UpdateRenameAction();
             var missing = EliteDrumsLayoutEditor.GetUnassigned(_draft).Select(Label);
+            if (_draft.Slots.Any(slot => slot.Kind == EliteDrumsLayoutSlotKind.Kick1) &&
+                !_draft.Slots.Any(slot => slot.Kind == EliteDrumsLayoutSlotKind.Kick2)) missing = missing.Append(Label("kick2"));
             _status.text = _original.DefaultPreset ? Localize.Key("Menu.EliteLayout.CopyToEdit") :
                 CanSave ? Localize.Key("Menu.EliteLayout.Ready") :
                 Localize.Key("Menu.EliteLayout.Unassigned") + " " + string.Join(", ", missing);

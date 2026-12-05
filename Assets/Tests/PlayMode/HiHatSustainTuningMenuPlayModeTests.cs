@@ -24,6 +24,13 @@ namespace YARG.Tests.PlayMode
             const BindingFlags fields = BindingFlags.NonPublic | BindingFlags.Instance;
             var area = new GameObject("Settings column", typeof(RectTransform), typeof(ScrollRect));
             area.transform.SetParent(_menuCanvasHost.transform, false);
+            var prefabHeader = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Menu/Settings/SettingsMenu.prefab")
+                .transform.Find("HeaderWithTabs/Button");
+            Assert.That(prefabHeader.GetComponent<Button>(), Is.Not.Null);
+            var header = new GameObject("HeaderWithTabs", typeof(RectTransform));
+            header.transform.SetParent(((Component)menu).transform, false);
+            var back = new GameObject("Button", typeof(RectTransform));
+            back.transform.SetParent(header.transform, false);
             var column = (RectTransform)area.transform;
             column.sizeDelta = new Vector2(480, 520);
             column.anchoredPosition = new Vector2(-80, 0);
@@ -52,6 +59,9 @@ namespace YARG.Tests.PlayMode
             var dialog = (Component)Field(menu, "_settingsDialog");
             Assert.That(dialog, Is.Not.Null);
             Assert.That(stack.Count, Is.EqualTo(depth + 1));
+            var filter = (ICanvasRaycastFilter)dialog;
+            Assert.That(filter.IsRaycastLocationValid(RectTransformUtility.WorldToScreenPoint(null, back.transform.position), null), Is.False);
+
             var title = (Component)dialog.GetType().GetProperty("Title").GetValue(dialog);
             var panel = (RectTransform)title.transform.parent;
             var panelCorners = new Vector3[4];

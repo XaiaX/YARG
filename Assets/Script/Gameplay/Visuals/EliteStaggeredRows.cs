@@ -381,15 +381,16 @@ namespace YARG.Gameplay.Visuals
             return seams;
         }
 
-        internal EliteDrumsRollLayout.PathPoint[] GetStripPath(int receptor, double start, double end)
+        internal EliteDrumsRollLayout.PathPoint[] GetStripPath(int receptor, double start, double end, bool pedal = false)
         {
             if (_times.Count == 0 || end <= start || !TryGetHand(receptor, out var home)) return null;
             var points = new List<EliteDrumsRollLayout.PathPoint>();
             void Add(double t)
             {
                 var slot = Sample(home.Index, t);
+                var (center, width) = pedal ? GetPedalFootprint(slot) : (slot.Center, slot.Width);
                 points.Add(new EliteDrumsRollLayout.PathPoint((float)((t - start) / (end - start)),
-                    slot.Center, slot.Width));
+                    center, width));
             }
             Add(start);
             int first = _times.BinarySearch(start);

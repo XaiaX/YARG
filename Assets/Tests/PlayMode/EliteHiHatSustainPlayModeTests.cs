@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -478,11 +479,70 @@ namespace YARG.Tests.PlayMode
             Assert.That(visual.GetComponent<MeshRenderer>().sharedMaterial.GetVector("_HeadRange").w, Is.GreaterThan(0));
         }
 
+        [UnityTest]
+        public IEnumerator ConnectedSplashAndOpenRingsMeetInTheIncomingNotesColor()
+        {
+            yield return Initialize(notes: new[] { Splash(1), Open(1.25, 1920), Splash(1.5), Note(EliteDrumPad.Snare, 5) });
+            var visual = Visual();
+            visual.GetType().GetMethod("SetColors").Invoke(visual, new object[] { Color.yellow, Color.white });
+            visual.GetType().GetMethod("SetSplashColors").Invoke(visual, new object[] { Color.magenta, Color.white });
+            Render(visual, .99);
+            var mesh = visual.GetComponent<MeshFilter>().sharedMesh;
+            var uv = mesh.uv;
+            var colors = mesh.colors;
+            foreach (var (time, splash) in new[] { (1f, true), (1.25f, false), (1.5f, true) })
+            {
+                var samples = colors.Where((_, i) => Mathf.Abs(uv[i].y - time) < .0001f).ToArray();
+                Assert.That(samples, Is.Not.Empty);
+                Assert.That(samples.All(c => splash ? c.b > c.g : c.g > c.b), Is.True, $"Ring join at {time}");
+            }
+        }
+
         private static EliteDrumNote Splash(double time) => new(EliteDrumPad.HatPedal, DrumNoteType.Neutral,
             EliteDrumsHatState.Open, EliteDrumsHatPedalType.Splash, false, DrumNoteFlags.None, NoteFlags.None,
             EliteDrumsChannelFlag.None, time, (uint)(time * 960), false,
             new EliteDrumSourceDefinition("splash", (int)(time * 960), (int)EliteDrumPad.HatPedal,
                 (uint)(time * 960), 1920, time, 2));
+
+        [UnityTest]
+        public IEnumerator OnlyAuthoredPedalRollsDrawLanes()
+        {
+            var pedals = new[] { Splash(1), Splash(1.25), Splash(2), Splash(2.25), Splash(3) };
+            pedals[0].HatPedalType = pedals[1].HatPedalType = pedals[4].HatPedalType = EliteDrumsHatPedalType.Stomp;
+            var song = PreparedElitePlayerFixture.CreateChart(pedals);
+            var tier = song.AuthoredDrumSources.Tiers.Values.Single();
+            var authored = (InstrumentDifficulty<EliteDrumNote>)tier.GetType().GetField("_elite", INSTANCE).GetValue(tier);
+            authored.SetEliteDrumNativeAuthoredLaneRecords(new[] { Roll(0), Roll(2) });
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(song, Profile(), YARG.Core.Game.EliteDrumsLayoutPreset.Compact, noFail: true);
+            var strips = ((IEnumerable)Fixture.Player.GetType().GetMethod("GetRollStrips", INSTANCE)
+                .Invoke(Fixture.Player, null)).Cast<object>().ToArray();
+            var segments = strips.Select(strip => (EliteDrumsPlayableLaneSegment)strip.GetType()
+                .GetField("Segment", INSTANCE).GetValue(strip)).ToArray();
+            Assert.That(segments.Select(segment => (segment.StartTime, segment.EndTime)),
+                Is.EqualTo(new[] { (1d, 1.25d), (2d, 2.25d) }));
+            Assert.That(segments[0].Members.All(note => note.IsStomp), Is.True);
+            Assert.That(segments[1].Members.All(note => note.IsSplash), Is.True);
+
+            var player = Fixture.Player;
+            var pool = player.GetType().GetField("LanePool", INSTANCE).GetValue(player);
+            foreach (var segment in segments)
+            {
+                var head = segment.Members[0];
+                player.GetType().GetMethod("OnNoteSpawned", INSTANCE).Invoke(player, new object[] { head.ParentOrSelf });
+                var lane = ((IEnumerable)pool.GetType().GetProperty("AllSpawned").GetValue(pool)).Cast<Component>()
+                    .Single(item => (double)item.GetType().GetProperty("ElementTime").GetValue(item) == head.Time);
+                object[] args = { player, head, 0f, 0f };
+                Production("YARG.Gameplay.Visuals.EliteDrumsRuntimeGeometry")
+                    .GetMethod("GetArrivalPedalRegion", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, args);
+                Assert.That(lane.transform.localPosition.x, Is.EqualTo((float)args[2]).Within(.0001f));
+                Assert.That((float)lane.GetType().GetField("_scale", INSTANCE).GetValue(lane),
+                    Is.EqualTo((float)args[3]).Within(.0001f));
+            }
+
+            EliteDrumNativeAuthoredLaneRecord Roll(int i) => new(i, PhraseType.EliteDrums_HatPedalLane,
+                pedals[i].Tick, pedals[i + 1].Tick + 1, new[] { pedals[i].SourceDefinition, pedals[i + 1].SourceDefinition });
+        }
 
         private static readonly int[] PedalOriginCases = { 0, 1, 2, 3 };
 
