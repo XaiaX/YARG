@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AudioRingBuffer.h"
+#include "RefillSignal.h"
 #include "yarg_audio.h"
 
 #include <atomic>
@@ -8,6 +9,9 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#if defined(YARG_AUDIO_TESTING)
+#include <functional>
+#endif
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -47,6 +51,9 @@ public:
     RenderAheadMixer(const RenderAheadMixer&) = delete;
     RenderAheadMixer& operator=(const RenderAheadMixer&) = delete;
 
+#if defined(YARG_AUDIO_TESTING)
+    std::function<void()> beforeRefillWait;
+#endif
     bool start();
     bool prefill(std::chrono::milliseconds timeout);
     void stop() noexcept;
@@ -102,7 +109,7 @@ private:
     std::vector<float> scratch_;
     std::mutex mutex_;
     std::mutex sourceMutex_;
-    std::condition_variable wake_;
+    RefillSignal refill_;
     std::condition_variable prefilled_;
     std::thread worker_;
     bool running_ = false;

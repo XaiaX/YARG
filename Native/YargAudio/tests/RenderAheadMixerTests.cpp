@@ -80,6 +80,28 @@ private:
 
 void runRenderAheadMixerTests() {
     {
+        RenderAheadMixer renderer(std::make_unique<SequenceSource>(1), 48000, 1, 256, 0);
+        std::vector<float> output(renderer.targetFrames());
+        bool drained = false;
+        // Drain exactly after the worker decides to sleep, before it parks.
+        renderer.beforeRefillWait = [&] {
+            if (drained) return;
+            drained = true;
+            REQUIRE(renderer.consume(output.data(), output.size()) == output.size());
+        };
+        REQUIRE(renderer.start());
+        const auto deadline = std::chrono::steady_clock::now() + 2s;
+        while (renderer.producedFrames() < output.size() * 2 &&
+               std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(1ms);
+        }
+        renderer.stop();
+        REQUIRE(drained);
+        REQUIRE(renderer.producedFrames() == output.size() * 2);
+        REQUIRE(renderer.queuedFrames() == output.size());
+    }
+
+    {
         auto source = std::make_unique<SequenceSource>(2);
         auto* sourcePointer = source.get();
         RenderAheadMixer renderer(std::move(source), 48000, 2, 64, 10);

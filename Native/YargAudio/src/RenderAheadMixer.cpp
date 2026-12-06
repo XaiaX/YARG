@@ -54,7 +54,7 @@ bool RenderAheadMixer::start() {
 bool RenderAheadMixer::prefill(std::chrono::milliseconds timeout) {
     if (!start()) return false;
     std::unique_lock lock(mutex_);
-    wake_.notify_one();
+    refill_.signal();
     return prefilled_.wait_for(lock, timeout, [this] {
         return ring_.available() >= targetFrames_ || failed_.load() ||
             stopping_.load();
@@ -67,7 +67,7 @@ void RenderAheadMixer::stop() noexcept {
         if (!running_) return;
         stopping_.store(true, std::memory_order_release);
     }
-    wake_.notify_all();
+    refill_.signal();
     prefilled_.notify_all();
     if (worker_.joinable()) worker_.join();
     std::lock_guard lock(mutex_);
@@ -142,10 +142,9 @@ bool RenderAheadMixer::sourcePositionSnapshotLocked(
 }
 
 std::size_t RenderAheadMixer::consume(float* samples, std::size_t frames) noexcept {
-    const auto before = ring_.available();
     const auto consumed = ring_.read(samples, frames);
-    if (before >= lowWatermarkFrames_ && ring_.available() <= lowWatermarkFrames_) {
-        wake_.notify_one();
+    if (consumed != 0 && ring_.available() <= lowWatermarkFrames_) {
+        refill_.signal();
     }
     return consumed;
 }
@@ -155,6 +154,7 @@ void RenderAheadMixer::run() noexcept {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
 #endif
     if (!source_->prepareThread()) {
+        std::lock_guard lock(mutex_);
         lastError_.store(source_->lastError());
         failed_.store(true, std::memory_order_release);
         prefilled_.notify_all();
@@ -163,11 +163,16 @@ void RenderAheadMixer::run() noexcept {
 
     while (!stopping_.load(std::memory_order_acquire)) {
         if (ring_.available() >= targetFrames_) {
-            prefilled_.notify_all();
-            std::unique_lock lock(mutex_);
-            wake_.wait(lock, [this] {
-                return stopping_.load() || ring_.available() <= lowWatermarkFrames_;
-            });
+            {
+                std::lock_guard lock(mutex_);
+                prefilled_.notify_all();
+            }
+            if (!stopping_.load() && ring_.available() > lowWatermarkFrames_) {
+#if defined(YARG_AUDIO_TESTING)
+                if (beforeRefillWait) beforeRefillWait();
+#endif
+                refill_.wait();
+            }
             continue;
         }
 
@@ -190,6 +195,7 @@ void RenderAheadMixer::run() noexcept {
         updateMaximum(static_cast<std::uint64_t>(elapsed));
 
         if (rendered < 0) {
+            std::lock_guard lock(mutex_);
             lastError_.store(source_->lastError());
             failed_.store(true, std::memory_order_release);
             prefilled_.notify_all();
@@ -197,11 +203,11 @@ void RenderAheadMixer::run() noexcept {
         }
         if (rendered == 0) {
             std::unique_lock lock(mutex_);
-            wake_.wait_for(lock, std::chrono::milliseconds(1));
-            continue;
+            prefilled_.wait_for(lock, std::chrono::milliseconds(1), [this] {
+                return stopping_.load();
+            });
         }
 
-        if (ring_.available() >= targetFrames_) prefilled_.notify_all();
     }
 }
 
