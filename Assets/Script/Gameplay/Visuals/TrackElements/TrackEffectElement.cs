@@ -654,7 +654,7 @@ namespace YARG.Gameplay.Visuals
 
         protected override void HideElement()
         {
-
+            Active = false;
         }
 
         protected override void UpdateElement()

@@ -1,6 +1,7 @@
 ﻿using DG.Tweening;
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -70,10 +71,22 @@ namespace YARG.Gameplay.HUD
                 (!_isVocals && SettingsManager.Settings.NoteStreakFrequency.Value != NoteStreakFrequencyMode.Disabled)
             || (_isVocals && SettingsManager.Settings.VocalStreakFrequency.Value != VocalStreakFrequencyMode.Disabled);
 
-        private readonly TextNotificationType[] _highPriorityNotifications = {
-            TextNotificationType.FullCombo,
-            TextNotificationType.StrongFinish
-        };
+        private readonly Dictionary<TextNotificationType, TextNotification> _preparedAwards = new();
+        private readonly Dictionary<string, string> _preparedFinishMessages = new();
+
+        internal void PrepareSongMessages()
+        {
+            foreach (var type in new[] { TextNotificationType.HotStart, TextNotificationType.FullCombo,
+                         TextNotificationType.StrongFinish })
+                _preparedAwards[type] = new TextNotification(type);
+
+            // Resolve the possible messages now. The stars are sampled when the finish award is shown.
+            for (int stars = 0; stars <= 6; stars++)
+            {
+                string key = GetSongFinishKey(stars);
+                _preparedFinishMessages[key] = Localize.Key("Gameplay.Notifications", key);
+            }
+        }
 
         private Sequence _animationSequence => DOTween.Sequence()
                 .Append(DOTween.Sequence()
@@ -149,6 +162,13 @@ namespace YARG.Gameplay.HUD
             _ => "ThatsAll",
         };
 
+        private string GetSongFinishMessage(float stars)
+        {
+            string key = GetSongFinishKey(stars);
+            return _preparedFinishMessages.TryGetValue(key, out var message)
+                ? message : Localize.Key("Gameplay.Notifications", key);
+        }
+
         public void ShowHotStart()
         {
             ShowNotification(TextNotificationType.HotStart);
@@ -190,14 +210,15 @@ namespace YARG.Gameplay.HUD
 
         public void ShowNotification(TextNotificationType notificationType)
         {
-            var allowSuppress = Array.IndexOf(_highPriorityNotifications, notificationType) == -1;
+            bool allowSuppress = !TextNotificationQueue.IsFinishAward(notificationType);
 
             if (allowSuppress && !isActiveAndEnabled)
             {
                 return;
             }
 
-            _notificationQueue.Enqueue(new TextNotification(notificationType));
+            _notificationQueue.Enqueue(_preparedAwards.TryGetValue(notificationType, out var award)
+                ? award : new TextNotification(notificationType));
         }
 
         public void UpdateNoteStreak(int streak)
@@ -267,7 +288,7 @@ namespace YARG.Gameplay.HUD
         {
             _activeNotification = notification.Type;
             _text.text = notification.Type == TextNotificationType.SongFinish
-                ? Localize.Key("Gameplay.Notifications", GetSongFinishKey(_getSongFinishStars()))
+                ? GetSongFinishMessage(_getSongFinishStars())
                 : notification.Text;
             _activeAnimation = _animationSequence;
             yield return _activeAnimation.WaitForCompletion();

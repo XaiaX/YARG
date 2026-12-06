@@ -197,6 +197,12 @@ namespace YARG.Gameplay
                 return;
             }
 
+            await _failMeter.WarmStarPowerGlow();
+            if (this == null)
+            {
+                return;
+            }
+
             FinalizeChart();
 
             // Add the offset read from the .json file placed in PathHelper.PersistentDataPath
@@ -350,6 +356,18 @@ namespace YARG.Gameplay
                     .Any(_trackViewManager.WarmProDrumHitLighting);
                 YargLogger.LogFormatInfo("[ProDrumHitLighting] Rendered {0} in {1:F3} ms",
                     rendered, lightingStart.Elapsed.TotalMilliseconds);
+            }
+
+            if (!IsPractice)
+            {
+                foreach (var player in _players.OfType<EliteDrumsPlayer>())
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    int count = player.WarmChartNoteVisuals();
+                    YargLogger.LogFormatInfo("[EliteChartVisualWarmup] Prepared {0} chart note visuals in {1:F3} ms",
+                        count, clock.Elapsed.TotalMilliseconds);
+                    player.WarmFirstDrumFill();
+                }
             }
 
             // Loaded, enable updates

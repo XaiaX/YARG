@@ -647,9 +647,31 @@ namespace YARG.Gameplay.Visuals
                 (targetWorldCenter - scaledCenter) / parentScale, position.y, position.z);
         }
 
-        protected override bool CalcStarPowerVisible() => NoteRef.IsStarPower &&
-            !(((YARG.Core.Engine.Drums.DrumsEngineParameters) Player.BaseParameters).NoStarPowerOverlap &&
-                Player.BaseStats.IsStarPowerActive);
+        private int SelectDisplayGroup(EliteDrumNote note, YargProfile profile, bool usesKickBars, out bool splitFlam)
+        {
+            splitFlam = UsesSplitFlam(note, profile);
+            if (EliteDrumsPlayer.IsFootPad(note.Pad))
+                return GetKickGroup(note, !usesKickBars);
+
+            return splitFlam ? GetSplitGroup(note, profile.UseCymbalModels) : SelectModelGroup(note, profile);
+        }
+
+        internal (NoteGroup Group, bool FlatFlam) GetWarmupVisual(EliteDrumsPlayer player, EliteDrumNote note)
+        {
+            int slot = SelectDisplayGroup(note, player.Player.Profile, player.UsesKickBars, out bool splitFlam);
+            bool starPower = IsStarPowerVisibleFor(player, note);
+            var group = splitFlam
+                ? (starPower ? _splitStarGemGroups : _splitGemGroups)[slot * 2 + SPLIT_LEFT]
+                : (starPower ? StarPowerNoteGroups : NoteGroups)[slot];
+            return (group, note.IsFlatFlam);
+        }
+
+        private static bool IsStarPowerVisibleFor(EliteDrumsPlayer player, EliteDrumNote note) =>
+            note.IsStarPower &&
+            !(((YARG.Core.Engine.Drums.DrumsEngineParameters) player.BaseParameters).NoStarPowerOverlap &&
+                player.BaseStats.IsStarPowerActive);
+
+        protected override bool CalcStarPowerVisible() => IsStarPowerVisibleFor(Player, NoteRef);
 
         protected override void HideElement()
         {
@@ -673,9 +695,7 @@ namespace YARG.Gameplay.Visuals
             bool kick = EliteDrumsPlayer.IsFootPad(NoteRef.Pad);
             var groups = IsStarPowerVisible ? StarPowerNoteGroups : NoteGroups;
             var profile = Player.Player.Profile;
-            bool splitFlam = UsesSplitFlam(NoteRef, profile);
-            int group = kick ? GetKickGroup(NoteRef, !Player.UsesKickBars) : splitFlam ? GetSplitGroup() :
-                SelectModelGroup(NoteRef, profile);
+            int group = SelectDisplayGroup(NoteRef, profile, Player.UsesKickBars, out bool splitFlam);
             NoteGroup = groups[group];
             bool weighted = TryGetWeightedHandLane(Player, NoteRef, out int lane);
             if (weighted)

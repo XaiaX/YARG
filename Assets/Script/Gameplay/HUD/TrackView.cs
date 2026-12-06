@@ -51,6 +51,7 @@ namespace YARG.Gameplay.HUD
 
         public void Initialize(HighwayCameraRendering highwayRenderer)
         {
+            _textNotifications.PrepareSongMessages();
             _highwayRenderer = highwayRenderer;
             _topDraggable = _topElementContainer.GetComponent<DraggableHudElement>();
             _highwayDraggable = _highwayEditContainer.GetComponent<DraggableHudElement>();

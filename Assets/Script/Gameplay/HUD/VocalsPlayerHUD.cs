@@ -94,6 +94,7 @@ namespace YARG.Gameplay.HUD
 
         public void Initialize(EnginePreset enginePreset)
         {
+            _textNotifications.PrepareSongMessages();
             GameManager.BeatEventHandler.Visual.Subscribe(_sunburstEffects.PulseSunburst, BeatEventType.StrongBeat);
 
             _multiplierIncreaseSequence = DOTween.Sequence(_multiplierTextContainer)

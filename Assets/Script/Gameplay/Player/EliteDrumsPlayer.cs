@@ -906,6 +906,55 @@ namespace YARG.Gameplay.Player
                 ? new[] { pad, SECOND_KICK_RECEPTOR }
                 : new[] { pad };
 
+        internal int WarmChartNoteVisuals()
+        {
+            var template = _noteTemplate.GetComponent<EliteDrumsNoteElement>();
+            var seen = new HashSet<(NoteGroup Group, bool FlatFlam)>();
+            var leases = new List<EliteDrumsNoteElement>();
+            var randomState = UnityEngine.Random.state;
+            try
+            {
+                foreach (var parent in Notes)
+                {
+                    if (parent.IsBigRockEnding) continue;
+                    foreach (var note in parent.AllNotes)
+                    {
+                        if (note.IsInvisibleTerminator || !seen.Add(template.GetWarmupVisual(this, note)))
+                            continue;
+
+                        var element = (EliteDrumsNoteElement) NotePool.TakePrewarmedWithoutEnabling();
+                        if (element != null)
+                        {
+                            leases.Add(element);
+                        }
+                        else
+                        {
+                            if (leases.Count == 0) return 0;
+                            // Reuse a warmup lease for rare charts with more visual
+                            // types than ready pool entries. Warmup never grows the pool.
+                            element = leases[^1];
+                            element.DisableIntoPool();
+                        }
+
+                        InitializeSpawnedNote(element, note);
+                        element.WarmFromPool();
+                    }
+                }
+                return seen.Count;
+            }
+            finally
+            {
+                // The earliest chart visuals keep their original LIFO lease priority.
+                for (int i = leases.Count - 1; i >= 0; i--)
+                {
+                    var element = leases[i];
+                    NotePool.Return(element);
+                    element.NoteRef = null;
+                }
+                UnityEngine.Random.state = randomState;
+            }
+        }
+
         protected override void SpawnNote(EliteDrumNote note)
         {
             if (!note.IsInvisibleTerminator) base.SpawnNote(note);

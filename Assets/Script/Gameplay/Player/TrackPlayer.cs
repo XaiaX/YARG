@@ -407,6 +407,33 @@ namespace YARG.Gameplay.Player
             }
         }
 
+        internal bool WarmFirstDrumFill()
+        {
+            foreach (var effect in _upcomingEffects)
+            {
+                if (effect.EffectType is not (TrackEffectType.DrumFill or TrackEffectType.SoloAndDrumFill
+                    or TrackEffectType.DrumFillAndUnison))
+                    continue;
+
+                var element = (TrackEffectElement) EffectPool.TakePrewarmedWithoutEnabling();
+                if (element == null) return false;
+                try
+                {
+                    // Use the authored slice without consuming it or applying live Star Power state.
+                    element.EffectRef = effect;
+                    element.WarmFromPool();
+                }
+                finally
+                {
+                    EffectPool.Return(element);
+                    element.EffectRef = null;
+                }
+                return true;
+            }
+
+            return false;
+        }
+
         protected virtual void SetupTheme()
         {
             var (gameMode, instrument) = (Player.Profile.GameMode, Player.Profile.CurrentInstrument);

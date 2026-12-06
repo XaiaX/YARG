@@ -26,7 +26,13 @@ namespace YARG.Gameplay.Visuals
             HideElement();
         }
 
-        public void EnableFromPool()
+        public void EnableFromPool() => EnableFromPool(updateVisualPosition: true);
+
+        // A representative note may be anywhere in the chart. Updating its
+        // position during loading could return it to the pool before warmup finishes.
+        internal void WarmFromPool() => EnableFromPool(updateVisualPosition: false);
+
+        private void EnableFromPool(bool updateVisualPosition)
         {
             using var timing = TargetedPerformance.MeasureWithContext(TargetedOperation.ElementEnable,
                 TargetedPerformance.Enabled ? GetInstanceID() : 0);
@@ -40,8 +46,11 @@ namespace YARG.Gameplay.Visuals
             Initialized = true;
 
             // Force update the position once just in case to prevent flickering
-            using (TargetedPerformance.Measure(TargetedOperation.ElementFirstVisualUpdate))
-                UpdateVisualElement();
+            if (updateVisualPosition)
+            {
+                using (TargetedPerformance.Measure(TargetedOperation.ElementFirstVisualUpdate))
+                    UpdateVisualElement();
+            }
         }
 
         protected abstract void InitializeElement();

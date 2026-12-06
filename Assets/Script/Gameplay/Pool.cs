@@ -98,13 +98,20 @@ namespace YARG.Gameplay
             return false;
         }
 
+        internal IPoolable TakePrewarmedWithoutEnabling()
+        {
+            if (!_pooled.TryPop(out var poolable))
+                return null;
+
+            _spawnedObjects.Add(poolable);
+            return poolable;
+        }
+
         public IPoolable TakeWithoutEnabling()
         {
-            if (_pooled.TryPop(out var poolable))
-            {
-                _spawnedObjects.Add(poolable);
+            var poolable = TakePrewarmedWithoutEnabling();
+            if (poolable != null)
                 return poolable;
-            }
 
             poolable = CreateNew();
             if (poolable != null)

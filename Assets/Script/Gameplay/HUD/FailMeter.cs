@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
 using DG.Tweening;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
@@ -68,6 +69,28 @@ namespace YARG.Gameplay.HUD
                     _meterContainer.transform.position.x,
                     OFFSCREEN_Y,
                     _meterContainer.transform.position.z);
+            }
+        }
+
+        internal async UniTask WarmStarPowerGlow()
+        {
+            if (!_meterSpGlow.isActiveAndEnabled || _meterSpGlow.fillAmount > 0f)
+            {
+                return;
+            }
+
+            // A zero-fill Image submits no geometry, so it cannot prepare the HUD pipeline.
+            _meterSpGlow.fillAmount = 0.5f;
+            try
+            {
+                await UniTask.NextFrame(PlayerLoopTiming.LastPostLateUpdate);
+            }
+            finally
+            {
+                if (_meterSpGlow != null)
+                {
+                    _meterSpGlow.fillAmount = 0f;
+                }
             }
         }
 

@@ -89,6 +89,9 @@ namespace YARG.Gameplay.Visuals
                 return;
             }
 
+            if (!_gameManager.IsPractice && SettingsManager.Settings?.EnableHighwayAnimation.Value == true)
+                PrepareScoop();
+
             // Set the highway raise delay
 
             // +2 because song time starts at -2, not 0.
@@ -139,6 +142,16 @@ namespace YARG.Gameplay.Visuals
         public void Punch()
         {
             PunchHighway();
+        }
+
+        private void PrepareScoop()
+        {
+            // Prime the rotation tweens at the preset pose, before the highway entrance changes it.
+            var restingRotation = transform.localRotation;
+            _scoop.Restart();
+            _scoop.Goto(_scoop.Duration(), false);
+            _scoop.Rewind();
+            transform.localRotation = restingRotation;
         }
 
         public void Scoop()

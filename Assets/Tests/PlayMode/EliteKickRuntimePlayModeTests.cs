@@ -32,6 +32,60 @@ namespace YARG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ChartWarmupIncludesLateModelsAndRestoresThePool()
+        {
+            var profile = Profile();
+            profile.AddSingleModifier(Modifier.Enable2xKicks);
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(KickChart(), profile, Layout(EliteDrumsLayoutKickMode.Bars));
+            var player = Fixture.Player;
+            var pool = player.GetType().GetField("NotePool", INSTANCE).GetValue(player);
+            var idle = pool.GetType().BaseType.GetField("_pooled", INSTANCE).GetValue(pool) as IEnumerable;
+            var initial = idle.Cast<Component>().ToArray();
+            Assert.That(initial.Length, Is.GreaterThan(0));
+            var randomState = UnityEngine.Random.state;
+            var warm = player.GetType().GetMethod("WarmChartNoteVisuals", INSTANCE);
+            Assert.That(warm.Invoke(player, null), Is.EqualTo(6), "Single and flam times three dynamics, shared by both pedals");
+            Assert.That(UnityEngine.Random.state, Is.EqualTo(randomState));
+            Assert.That(idle.Cast<Component>(), Is.EqualTo(initial));
+            Assert.That((IEnumerable)pool.GetType().GetProperty("AllSpawned").GetValue(pool), Is.Empty);
+            Assert.That(initial.All(e => !e.gameObject.activeSelf), Is.True);
+            var last = Playable.Notes[^1];
+            player.GetType().GetMethod("SpawnNote", INSTANCE).Invoke(player, new object[] { last });
+            Assert.That(pool.GetType().GetMethod("GetByKey").Invoke(pool, new object[] { last }), Is.SameAs(initial[0]));
+        }
+
+        [UnityTest]
+        public IEnumerator FirstDrumFillWarmupPreservesItsQueueAndVisibility()
+        {
+            var chart = PreparedElitePlayerFixture.CreateChartWithPhrases(
+                new[] { new Phrase(PhraseType.DrumFill, 8, 0.9, 7680, 864) },
+                Note(EliteDrumPad.Snare, 8), Note(EliteDrumPad.Tom3, 9));
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(chart, Profile(), EliteDrumsLayoutPreset.Full);
+            var player = Fixture.Player;
+            var track = player.GetType().BaseType;
+            var queue = (IEnumerable) track.GetField("_upcomingEffects", INSTANCE).GetValue(player);
+            var first = queue.Cast<object>().First();
+            var visibility = first.GetType().GetProperty("Visibility");
+            Assert.That(visibility.GetValue(first), Is.EqualTo(1f));
+            var pool = track.GetField("EffectPool", INSTANCE).GetValue(player);
+            var spawned = (IEnumerable) pool.GetType().GetProperty("AllSpawned").GetValue(pool);
+            var warm = track.GetMethod("WarmFirstDrumFill", INSTANCE);
+
+            Assert.That(warm.Invoke(player, null), Is.EqualTo(true));
+            Assert.That(spawned, Is.Empty);
+            Assert.That(queue.Cast<object>().First(), Is.SameAs(first));
+            Assert.That(visibility.GetValue(first), Is.EqualTo(1f));
+
+            track.GetMethod("SpawnEffect", INSTANCE).Invoke(player, new[] { first, (object) false });
+            var element = (Component) spawned.Cast<object>().Single();
+            Assert.That(element.gameObject.activeSelf, Is.True);
+            Assert.That(visibility.GetValue(first), Is.EqualTo(0f), "The player has not earned Star Power yet.");
+            Assert.That(warm.Invoke(player, null), Is.EqualTo(false), "The only queued fill has spawned.");
+        }
+
+        [UnityTest]
         public IEnumerator DoubleKickWarningFollowsPlayerSettingsAndSeeks()
         {
             var profile = Profile();
