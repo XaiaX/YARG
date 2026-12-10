@@ -250,7 +250,7 @@ namespace YARG.Gameplay.Player
                 // generated metadata/descriptors; native and disabled states stay legacy.
                 var presetParams = Player.EnginePreset.Drums.Create(
                     StarMultiplierThresholds, SoloBonusStarMultiplierThresholds, mode,
-                    alternateGhostScoring: SettingsManager.Settings?.AlternateGhostScoring.Value ?? false);
+                    alternateGhostScoring: Player.Profile.MissedGhostPreservesStreak ?? SettingsManager.Settings?.AlternateGhostScoring.Value ?? false);
                 EngineParams = ShouldUseEliteFillRulesetV1(Player.Profile, NoteTrack, false)
                     ? new DrumsEngineParameters(presetParams.HitWindow, presetParams.MaxMultiplier,
                         presetParams.StarMultiplierThresholds, presetParams.SoloBonusStarMultiplierThresholds,

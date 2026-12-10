@@ -66,12 +66,17 @@ namespace YARG.Menu.Dialogs
                 if (range > 0) scroll.verticalNormalizedPosition += distance / range;
             };
             _onSettingsClosed = closed;
+            EnableBack();
+            NavigationGroup.SelectAt(null);
+            NavigationGroup.SelectFirst();
+        }
+
+        internal void EnableBack()
+        {
             var entries = GetNavigationScheme().Entries.ToList();
             entries.Add(new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", DialogManager.Instance.ClearDialog));
             Navigator.Instance.PopScheme();
             Navigator.Instance.PushSchemeImmediate(new NavigationScheme(entries, null));
-            NavigationGroup.SelectAt(null);
-            NavigationGroup.SelectFirst();
         }
 
         internal void SelectSetting(int index) => NavigationGroup.SelectAt(index, SelectionOrigin.Navigation);
@@ -82,9 +87,12 @@ namespace YARG.Menu.Dialogs
             _onSettingsClosed?.Invoke();
         }
 
-        public ColoredButton AddListButton(string text, UnityAction handler = null, bool closeOnClick = true)
+        public ColoredButton AddListButton(string text, UnityAction handler = null, bool closeOnClick = true,
+            bool ensureNavigatable = false)
         {
             var button = AddListEntry(_listButtonPrefab);
+            if (ensureNavigatable && button.GetComponentInChildren<NavigatableBehaviour>() == null)
+                RuntimeNavigatable.Attach(button.gameObject, button.OnClick.Invoke);
             RegisterNavigatable(button);
 
             button.Text.text = text;

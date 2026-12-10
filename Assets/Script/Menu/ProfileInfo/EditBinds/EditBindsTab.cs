@@ -1,8 +1,12 @@
+using System;
+using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using YARG.Core;
+using YARG.Core.Game;
+using YARG.Core.Input;
 using YARG.Helpers.Extensions;
 using YARG.Input;
 using YARG.Localization;
@@ -45,6 +49,7 @@ namespace YARG.Menu.ProfileInfo
         private MicBindGroup _micBindGroup;
 
         private YargPlayer _currentPlayer;
+        private RuntimeNavigatable _mappingNavigation;
 
         public GameMode SelectedGameMode { get; private set; }
         public bool SelectingMenuBinds { get; private set; }
@@ -104,20 +109,32 @@ namespace YARG.Menu.ProfileInfo
 
         private void RefreshFromBindingCollection(BindingCollection collection)
         {
-            // Remove old ones
+            if (_mappingNavigation != null)
+            {
+                _gameModeNavGroup.RemoveNavigatable(_mappingNavigation);
+                _mappingNavigation = null;
+            }
             _bindsList.DestroyChildren();
 
+            var mode = _currentPlayer.Profile.HiHatInputMapping ??
+                (collection.Mode == GameMode.EliteDrums ? collection.InferredHiHatMapping : EliteHiHatMapping.SeparateNotes);
             // Create the list of bindings
             foreach (var binding in collection)
             {
                 if (collection.Mode == GameMode.EliteDrums)
                 {
+                    if (binding.Key == "EliteDrums.ClosedHiHat")
+                        AddHiHatModeSelector(mode, collection);
+                    if (!HiHatPedalStateBinding.UsesBinding(mode, (EliteDrumsAction)binding.Action))
+                        continue;
                     string section = binding.Key switch
                     {
                         "EliteDrums.Snare" => "SnareToms",
                         "EliteDrums.LeftCrash" => "Cymbals",
                         "EliteDrums.ClosedHiHat" => "DiscreteHiHat",
-                        "EliteDrums.HiHat" => "PedalControlledHiHat",
+                        "EliteDrums.Stomp" when mode is EliteHiHatMapping.StrikeAndPedalReport or EliteHiHatMapping.StrikeAndLivePedal
+                            => "PedalControlledHiHat",
+                        "EliteDrums.HiHat" when mode == EliteHiHatMapping.Mixed => "PedalControlledHiHat",
                         "EliteDrums.FourLaneRedDrum" => "FourLane",
                         "EliteDrums.FiveLaneRedDrum" => "FiveLane",
                         _ => null
@@ -160,6 +177,46 @@ namespace YARG.Menu.ProfileInfo
                     _micBindGroup.gameObject.SetActive(false);
                 }
             }
+        }
+
+        private void AddHiHatModeSelector(EliteHiHatMapping mode, BindingCollection collection)
+        {
+            var row = new GameObject("Hi-Hat Input Mapping", typeof(RectTransform), typeof(HorizontalLayoutGroup),
+                typeof(LayoutElement));
+            row.transform.SetParent(_bindsList, false);
+            row.layer = _bindsList.gameObject.layer;
+            row.GetComponent<LayoutElement>().preferredHeight = 60f;
+            var layout = row.GetComponent<HorizontalLayoutGroup>();
+            layout.padding = new RectOffset(20, 20, 4, 4);
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = layout.childControlHeight = true;
+            var label = Instantiate(_buttonGroupPrefab.GetComponentInChildren<BindHeader>(true).LabelStyle, row.transform);
+            label.text = Localize.Key("Bindings.EliteDrums.Mapping.Label");
+            label.raycastTarget = false;
+            var dropdown = Instantiate(_buttonGroupPrefab.DropdownTemplate, row.transform);
+            dropdown.onValueChanged = new TMP_Dropdown.DropdownEvent();
+            var automatic = Localize.KeyFormat("Bindings.EliteDrums.Mapping.Auto",
+                Localize.Key("Bindings.EliteDrums.Mapping", collection.InferredHiHatMapping.ToString()));
+            var options = new List<string> { automatic };
+            foreach (EliteHiHatMapping option in Enum.GetValues(typeof(EliteHiHatMapping)))
+                options.Add(Localize.Key("Bindings.EliteDrums.Mapping", option.ToString()));
+            dropdown.ClearOptions();
+            dropdown.AddOptions(options);
+            dropdown.SetValueWithoutNotify(_currentPlayer.Profile.HiHatInputMapping.HasValue ? (int)mode + 1 : 0);
+            if (_gameModeNavGroup != null)
+            {
+                _mappingNavigation = RuntimeNavigatable.Attach(dropdown.gameObject,
+                    () => RuntimeNavigatable.OpenDropdownList(dropdown));
+                _gameModeNavGroup.AddNavigatable(_mappingNavigation);
+            }
+            dropdown.onValueChanged.AddListener(index =>
+            {
+                bool restoreFocus = _mappingNavigation != null && _gameModeNavGroup.SelectedBehaviour == _mappingNavigation;
+                _currentPlayer.Profile.HiHatInputMapping = index == 0 ? null : (EliteHiHatMapping)(index - 1);
+                PlayerContainer.SaveProfiles();
+                RefreshFromBindingCollection(collection);
+                if (restoreFocus) _gameModeNavGroup.Select(_mappingNavigation);
+            });
         }
 
         private void AddSectionHeader(string text)

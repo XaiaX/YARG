@@ -11,6 +11,8 @@ using YARG.Assets.Script.Helpers;
 using YARG.Core;
 using YARG.Core.Game;
 using YARG.Input.Bindings;
+using YARG.Gameplay.Visuals;
+using YARG.Settings;
 using YARG.Menu.Navigation;
 using YARG.Helpers.Extensions;
 using YARG.Localization;
@@ -21,6 +23,7 @@ using YARG.Menu.ProfileInfo;
 using YARG.Player;
 using YARG.Scores;
 using YARG.Settings.Customization;
+using YARG.Themes;
 
 namespace YARG.Menu.ProfileList
 {
@@ -432,7 +435,9 @@ namespace YARG.Menu.ProfileList
                     UpdateOpenHatGlowAvailability();
                 });
             }
-            _volumeCymbalsToggle.SetIsOnWithoutNotify(_profile.UseVolumeCymbals);
+            var theme = SelectedDrumTheme;
+            _volumeCymbalsToggle.SetIsOnWithoutNotify(OffersVolumeCymbals(theme) && (theme.ForceVolumeCymbals || _profile.UseVolumeCymbals));
+            _volumeCymbalsToggle.interactable = OffersVolumeCymbals(theme) && !theme.ForceVolumeCymbals;
         }
 
         private void RefreshOpenHatGlowDropdown()
@@ -472,10 +477,18 @@ namespace YARG.Menu.ProfileList
             UpdateOpenHatGlowAvailability();
         }
 
+        private ThemePreset SelectedDrumTheme =>
+            CustomContentManager.ThemePresets?.GetPresetById(_profile.ThemePreset) ?? ThemePreset.Default;
+
+        private static bool OffersVolumeCymbals(ThemePreset theme) =>
+            ThemeManager.Instance?.GetThemeContainer(theme, VisualStyle.EliteDrums)?.GetThemeComponent()?.HasEliteVolumeCymbals
+            ?? (theme == ThemePreset.Default || theme == ThemePreset.FourteenNightFiesta);
+
         private void UpdateOpenHatGlowAvailability()
         {
             if (_openHatGlowDropdown == null) return;
-            bool available = _profile.UseVolumeCymbals && _profile.UseCymbalModels;
+            bool available = _profile.UseCymbalModels &&
+                OffersVolumeCymbals(SelectedDrumTheme) && (_profile.UseVolumeCymbals || SelectedDrumTheme.ForceVolumeCymbals);
             _openHatGlowDropdown.interactable = available;
             _openHatPulseCadenceDropdown.interactable = available;
         }
@@ -484,15 +497,34 @@ namespace YARG.Menu.ProfileList
         {
             bool elite = _profile.GameMode == GameMode.EliteDrums;
             if (!elite && _profile.GameMode is not (GameMode.FiveFretGuitar or GameMode.ProKeys)) return;
-            ToggleRow(nameof(YargProfile.AlwaysShowFretDots), _profile.AlwaysShowFretDots == true, on => _profile.AlwaysShowFretDots = on);
+            if (!elite) ToggleRow(nameof(YargProfile.AlwaysShowFretDots), _profile.AlwaysShowFretDots == true, on => _profile.AlwaysShowFretDots = on);
             if (!elite) ToggleRow(nameof(YargProfile.ColoredFretDots), _profile.ColoredFretDots == true, on => _profile.ColoredFretDots = on);
             if (elite)
             {
+                ToggleRow(nameof(YargProfile.HideHiHatSustains), _profile.HideHiHatSustains, on => _profile.HideHiHatSustains = on);
+                ToggleRow(nameof(YargProfile.OneFretHiHatSustains), _profile.OneFretHiHatSustains, on => _profile.OneFretHiHatSustains = on);
+                ChoiceRow(nameof(YargProfile.MarkerFrequency), (EliteMarkerFrequency[])Enum.GetValues(typeof(EliteMarkerFrequency)),
+                    _profile.MarkerFrequency, n => Localize.Key("Enum.EliteMarkerFrequency", n), n => _profile.MarkerFrequency = n);
+                ChoiceRow(nameof(YargProfile.EliteRows), (EliteRowArrangement[])Enum.GetValues(typeof(EliteRowArrangement)),
+                    _profile.EliteRows, n => Localize.Key("Enum.EliteRowArrangement", n), n => _profile.EliteRows = n);
+                ToggleRow(nameof(YargProfile.AnchorFrets), _profile.AnchorFrets, on => _profile.AnchorFrets = on);
+                ToggleRow(nameof(YargProfile.CompactFlamGems), _profile.CompactFlamGems, on => _profile.CompactFlamGems = on);
+                ToggleRow(nameof(YargProfile.MoveThinBands), _profile.MoveThinBands, on => _profile.MoveThinBands = on);
+                var recipes = (EliteFretStudyCase[])Enum.GetValues(typeof(EliteFretStudyCase));
+                ChoiceRow("ApplyHighwayRecipe", recipes, EliteFretStudyCase.Profile,
+                    recipe => recipe == EliteFretStudyCase.Profile ? Localize.Key("Menu.ProfileList.ChooseLayoutRecipe") :
+                        Localize.Key("Settings.Setting.EliteFretStudy.Dropdown", recipe) +
+                        (recipe == SettingsManager.Settings.EliteFretStudy.Value ? Localize.Key("Menu.ProfileList.PreviousLabSelection") : ""),
+                    recipe =>
+                    {
+                        EliteHighwayStudy.ApplyRecipe(_profile, recipe);
+                        RefreshFretDotSettings();
+                    });
                 ToggleRow(nameof(YargProfile.ConnectSequentialOpenHats), _profile.ConnectSequentialOpenHats,
                     on => _profile.ConnectSequentialOpenHats = on);
                 ToggleRow(nameof(YargProfile.UseSplashColorForPedalLanes), _profile.UseSplashColorForPedalLanes, on => _profile.UseSplashColorForPedalLanes = on);
                 ToggleRow(nameof(YargProfile.ShowStompLeadIns), _profile.ShowStompLeadIns, on => _profile.ShowStompLeadIns = on);
-                ToggleRow(nameof(YargProfile.RoundedHiHatRings), _profile.RoundedHiHatRings, on => _profile.RoundedHiHatRings = on);
+                ToggleRow(nameof(YargProfile.RoundedHiHatRings), SelectedDrumTheme.ForceRoundedHiHatRings || _profile.RoundedHiHatRings, on => _profile.RoundedHiHatRings = on);
                 ChoiceRow(nameof(YargProfile.StandingHiHatRings), new[] { false, true }, _profile.StandingHiHatRings,
                     standing => Localize.Key(standing ? "Menu.ProfileList.StandingRings" : "Menu.ProfileList.TravelingRings"),
                     standing => _profile.StandingHiHatRings = standing);
@@ -650,13 +682,48 @@ namespace YARG.Menu.ProfileList
             _inactiveFretWeight.Slider.interactable = enabled;
         }
 
+        private void InheritedCueRow<T>(string key, T? value, Action<T?> save) where T : struct, Enum
+        {
+            var options = ((T[])Enum.GetValues(typeof(T))).Select(option => (T?)option).Prepend(null).ToArray();
+            ChoiceRow(key, options, value, option => option.HasValue
+                ? Localize.Key("Enum." + typeof(T).Name, option.Value) : Localize.Key("Menu.ProfileList.RuleInherit"), save);
+        }
+
+        private void InheritedToggleRow(string key, bool? value, Action<bool?> save) =>
+            ChoiceRow(key, new bool?[] { null, true, false }, value,
+                choice => Localize.Key("Menu.ProfileList." + (choice switch
+                {
+                    true => "RuleEnabled",
+                    false => "RuleDisabled",
+                    _ => "RuleInherit"
+                })), save);
+
         private void EnableSettingsForGameMode()
         {
             RefreshFretDotSettings();
+            if (_profile.GameMode is GameMode.EliteDrums or GameMode.FourLaneDrums or GameMode.FiveLaneDrums)
+                InheritedToggleRow(nameof(YargProfile.MissedGhostPreservesStreak), _profile.MissedGhostPreservesStreak,
+                    value => _profile.MissedGhostPreservesStreak = value);
             if (_profile.GameMode == GameMode.EliteDrums)
             {
-                ChoiceRow(nameof(YargProfile.FlatFlamStyle), (EliteFlatFlamStyle[])Enum.GetValues(typeof(EliteFlatFlamStyle)),
-                    _profile.FlatFlamStyle, style => Localize.Key("Enum.EliteFlatFlamStyle", style), style => _profile.FlatFlamStyle = style);
+                bool fiesta = _profile.ThemePreset == ThemePreset.FourteenNightFiesta.Id;
+                InheritedCueRow(nameof(YargProfile.KickEdgeCue), _profile.KickEdgeCue, value => _profile.KickEdgeCue = value);
+                InheritedCueRow(nameof(YargProfile.KickBeaterCue), _profile.KickBeaterCue, value => _profile.KickBeaterCue = value);
+                InheritedToggleRow(nameof(YargProfile.KickWarningThroughMeasures), _profile.KickWarningThroughMeasures,
+                    value => _profile.KickWarningThroughMeasures = value);
+                InheritedToggleRow(nameof(YargProfile.KickWarningSparks), _profile.KickWarningSparks, value => _profile.KickWarningSparks = value);
+                InheritedToggleRow(nameof(YargProfile.StaggerKickWarningSparks), _profile.StaggerKickWarningSparks,
+                    value => _profile.StaggerKickWarningSparks = value);
+                ChoiceRow(nameof(YargProfile.PedalMode), (ElitePedalMode[])Enum.GetValues(typeof(ElitePedalMode)),
+                    _profile.PedalMode, mode => mode.ToLocalizedName(), value => _profile.PedalMode = value);
+                InheritedToggleRow(nameof(YargProfile.HiHatClosureForgiveness), _profile.HiHatClosureForgiveness,
+                    value => _profile.HiHatClosureForgiveness = value);
+                InheritedToggleRow(nameof(YargProfile.LenientHatArticulation), _profile.LenientHatArticulation,
+                    value => _profile.LenientHatArticulation = value);
+                var styles = fiesta ? new[] { EliteFlatFlamStyle.CenterBandWide, EliteFlatFlamStyle.CenterBandRegular }
+                    : (EliteFlatFlamStyle[])Enum.GetValues(typeof(EliteFlatFlamStyle));
+                ChoiceRow(nameof(YargProfile.FlatFlamStyle), styles, fiesta ? ThemeManager.FiestaFlatFlamStyle(_profile.FlatFlamStyle)
+                    : _profile.FlatFlamStyle, style => Localize.Key("Enum.EliteFlatFlamStyle", style), style => _profile.FlatFlamStyle = style);
                 var rows = _sidebarContent.transform;
                 rows.Find(nameof(YargProfile.FlatFlamStyle)).SetSiblingIndex(rows.Find(ProfileSettingStrings.DRUM_FLAM_LAYOUT).GetSiblingIndex() + 1);
                 RefreshVolumeCymbalsToggle();
@@ -831,7 +898,8 @@ namespace YARG.Menu.ProfileList
                     return true;
                 }, SaveColorProfile, SaveLeftyFlip, profile.FlamLayout, profile.KeepOriginalCymbalColors,
                 profile.UseVolumeCymbals, profile.OpenHatGlow, profile.OpenHatPulseCadence, profile.AutomaticFretColors, profile.FretGradient, profile.FlatFlamStyle,
-                () => editor.ConnectMoreSettings(profile, _sidebarContent.transform, _saveProfilesAction));
+                () => editor.ConnectMoreSettings(profile, _sidebarContent.transform, _saveProfilesAction),
+                CustomContentManager.ThemePresets.GetPresetById(profile.ThemePreset));
         }
 
         private void RefreshEliteLayoutDropdown()
@@ -983,6 +1051,7 @@ namespace YARG.Menu.ProfileList
             if (themeGuid == _profile.ThemePreset) return;
 
             _profile.ThemePreset = themeGuid;
+            if (_profile.GameMode == GameMode.EliteDrums) EnableSettingsForGameMode();
 
             var themePreset = CustomContentManager.ThemePresets.GetPresetById(themeGuid);
 

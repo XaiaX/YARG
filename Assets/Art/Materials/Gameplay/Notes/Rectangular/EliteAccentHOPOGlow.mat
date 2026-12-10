@@ -20,6 +20,7 @@ Material:
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
   stringTagMap:
+    EliteAccentTrim: WhiteTrim
     RenderType: Opaque
   disabledShaderPasses:
   - MOTIONVECTORS

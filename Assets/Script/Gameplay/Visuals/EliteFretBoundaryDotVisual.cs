@@ -6,6 +6,8 @@ using UnityEngine.Rendering;
 using YARG.Core.Game;
 using YARG.Core.Chart;
 using YARG.Gameplay.Player;
+using YARG.Helpers.Extensions;
+using YARG.Settings;
 using static YARG.Gameplay.Visuals.EliteDrumsRollLayout;
 
 namespace YARG.Gameplay.Visuals
@@ -69,6 +71,49 @@ namespace YARG.Gameplay.Visuals
             visual.SetRows(new EliteDrumsRollLayout(ordering.Count, sync, heads.ToArray()),
                 spacing is 8 or 16 or 32 or 64 or 128 ? spacing : 32, true, profile.ColoredFretDots == true, colors);
             return visual;
+        }
+
+        internal FretBoundaryDotSubdivision ApplyProfileStyle(YargProfile profile)
+        {
+            Diamond = profile.DiamondFretDots;
+            SizeScale = Mathf.Clamp(profile.FretDotSizePercent, 25, 200) / 100f;
+            DynamicMarkerSize = profile.DynamicMarkerSize;
+            SmallScale = profile.SmallFretDotPercent == 0 ? 0f : Mathf.Clamp(profile.SmallFretDotPercent, 6.25f, 200f) / 100f;
+            var spacing = (FretBoundaryDotSubdivision)(profile.FretDotSubdivision ?? 32);
+            return spacing is FretBoundaryDotSubdivision.Eighth or FretBoundaryDotSubdivision.Sixteenth
+                or FretBoundaryDotSubdivision.ThirtySecond or FretBoundaryDotSubdivision.SixtyFourth
+                or FretBoundaryDotSubdivision.HundredTwentyEighth ? spacing : SettingsManager.DEFAULT_FRET_BOUNDARY_DOT_SPACING;
+        }
+
+        internal void SetEliteRows(EliteDrumsRollLayout plan, FretBoundaryDotSubdivision spacing, YargProfile profile,
+            EliteDrumsResolvedLayout layout, EliteDrumsLayoutPreset preset, ColorProfile.EliteDrumsColors colors,
+            bool lefty, Func<EliteDrumNote, int> columnOf)
+        {
+            bool centers = profile.MarkExpandingFrets != false;
+            Color32[] tints = centers ? new Color32[layout.Lanes.Count] : null;
+            SplitTints = centers && profile.AutomaticFretColors
+                ? new (Color32 Left, Color32 Right, bool Paired)[layout.Lanes.Count] : null;
+            if (SplitTints != null)
+            {
+                plan.PrepareDotCymbals(columnOf, profile.RapidAlternationThreshold != EliteRapidAlternation.None);
+                CymbalOnLeft = lefty;
+                CymbalCueTint = n => colors.GetNoteColor(EliteDrumsColorRoles.GetHandRole(n, profile.KeepOriginalCymbalColors)).ToUnityColor();
+            }
+            if (centers)
+            {
+                foreach (var lane in layout.Lanes)
+                {
+                    int column = lefty ? layout.Lanes.Count - 1 - lane.Index : lane.Index;
+                    if (SplitTints != null)
+                    {
+                        var pair = FretArray.GetLaneTints(lane, colors, preset);
+                        SplitTints[column] = lefty ? (pair.Cymbal, pair.Drum, pair.Paired) : (pair.Drum, pair.Cymbal, pair.Paired);
+                        tints[column] = Color.Lerp(pair.Drum, pair.Cymbal, .5f);
+                    }
+                    else tints[column] = colors.GetSlotFretColor(lane.SavedColumn).ToUnityColor();
+                }
+            }
+            SetRows(plan, (int)spacing, profile.MarkerFrequency == EliteMarkerFrequency.Always, centers, tints);
         }
 
         internal void SetRows(EliteDrumsRollLayout layout, int subdivision, bool alwaysShow, bool markExpandingFrets,

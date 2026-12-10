@@ -34,16 +34,17 @@ namespace YARG.Tests.EditMode
             var names = groups.SelectMany(group => ((IEnumerable) Field(group, "SubGroups")).Cast<object>())
                 .SelectMany(sub => (string[]) Field(sub, "FieldNames")).ToArray();
             var actual = typeof(ColorProfile.EliteDrumsColors).GetFields()
-                .Where(field => field.FieldType == typeof(System.Drawing.Color)).Select(field => field.Name).ToArray();
+                .Where(field => field.FieldType == typeof(System.Drawing.Color) || field.FieldType == typeof(float)).Select(field => field.Name).ToArray();
             Assert.That(names, Is.EquivalentTo(actual.Where(name => !(bool) Invoke("IsHiddenEliteColor", name))));
             Assert.That(names.Distinct().Count(), Is.EqualTo(names.Length));
             foreach (EliteDrumsColorRole role in Enum.GetValues(typeof(EliteDrumsColorRole)))
             {
-                if (role is EliteDrumsColorRole.Wildcard or EliteDrumsColorRole.HandFlam)
+                if (role is EliteDrumsColorRole.Wildcard or EliteDrumsColorRole.HandFlam or EliteDrumsColorRole.KickFlam)
                 {
                     Assert.That(groups.Any(value => (string) Field(value, "Name") == role.ToString()), Is.False);
                     continue;
                 }
+                if (role is EliteDrumsColorRole.Kick or EliteDrumsColorRole.DoubleKick) continue;
                 var group = groups.Single(value => (string) Field(value, "Name") == role.ToString());
                 Assert.That(Field(group, "CopyRole"), Is.EqualTo(role));
                 var sub = ((IEnumerable) Field(group, "SubGroups")).Cast<object>().ToArray();
@@ -62,14 +63,14 @@ namespace YARG.Tests.EditMode
             var elite = fields.Where(info => ((FieldInfo) Field(info, "ParentField"))?.Name == nameof(ColorProfile.EliteDrums))
                 .Select(info => ((FieldInfo) Field(info, "Field")).Name).ToArray();
             var expected = typeof(ColorProfile.EliteDrumsColors).GetFields()
-                .Where(field => field.FieldType == typeof(System.Drawing.Color))
+                .Where(field => field.FieldType == typeof(System.Drawing.Color) || field.FieldType == typeof(float))
                 .Select(field => field.Name).Where(name => !(bool) Invoke("IsHiddenEliteColor", name));
             Assert.That(elite, Is.EquivalentTo(expected));
             Assert.That(elite, Does.Contain("Tom1InputEffect"));
             Assert.That(elite, Does.Not.Contain("SnareInputFret"));
             foreach (EliteDrumsColorRole role in Enum.GetValues(typeof(EliteDrumsColorRole)))
             {
-                if (role is EliteDrumsColorRole.Wildcard or EliteDrumsColorRole.HandFlam)
+                if (role is EliteDrumsColorRole.Wildcard or EliteDrumsColorRole.HandFlam or EliteDrumsColorRole.KickFlam)
                     continue;
                 Assert.That(elite, Does.Not.Contain(role + "InputFret"),
                     $"The obsolete {role} Input Fret color must remain hidden from the editor.");
@@ -99,8 +100,7 @@ namespace YARG.Tests.EditMode
                     "Hidden controls must not delete persisted data.");
             }
             Assert.That(groups.Any(group => (string) Field(group, "Name") == "HandFlam"), Is.False);
-            foreach (var role in new[] { EliteDrumsColorRole.Snare, EliteDrumsColorRole.Tom3,
-                EliteDrumsColorRole.Kick, EliteDrumsColorRole.KickFlam, EliteDrumsColorRole.DoubleKick })
+            foreach (var role in new[] { EliteDrumsColorRole.Snare, EliteDrumsColorRole.Tom3 })
             {
                 // Locate by role identity, never by the index before a hidden role was removed.
                 var group = groups.Single(value => Equals(Field(value, "CopyRole"), role));
@@ -109,8 +109,8 @@ namespace YARG.Tests.EditMode
                     Assert.That(fields, Does.Contain(role + suffix));
             }
             Assert.That(fields, Does.Contain("KickFret"));
-            Assert.That(fields, Does.Contain("KickFretInner"));
-            Assert.That(fields, Does.Contain("KickParticles"));
+            Assert.That(fields, Does.Not.Contain("KickFretInner"));
+            Assert.That(fields, Does.Not.Contain("KickParticles"));
         }
 
         [Test]
@@ -164,6 +164,32 @@ namespace YARG.Tests.EditMode
         }
 
         [Test]
+        public void AccentGlowSliderDisplaysAndAcceptsWholePercentages()
+        {
+            var template = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>(
+                "Assets/Prefabs/Menu/Common/ValueSlider.prefab");
+            var instance = UnityEngine.Object.Instantiate(template);
+            try
+            {
+                var type = Type.GetType("YARG.Menu.ValueSlider, Assembly-CSharp");
+                var slider = instance.GetComponent(type);
+                type.GetProperty("MaximumValue").SetValue(slider, 200f);
+                type.GetProperty("WholePercent").SetValue(slider, true);
+                var input = type.GetField("_inputField", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(slider);
+                foreach (var percent in new[] { 0, 37, 100, 117, 200 })
+                {
+                    type.GetMethod("OnFinishEdit").Invoke(slider, new object[] { $"{percent}%" });
+                    Assert.That(type.GetProperty("Value").GetValue(slider), Is.EqualTo((float)percent));
+                    Assert.That(input.GetType().GetProperty("text").GetValue(input), Is.EqualTo($"{percent}%"));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(instance);
+            }
+        }
+
+        [Test]
         public void TenSavedSlotsAndKickAreSeparateMetadataGroups()
         {
             var groups = ((IEnumerable) Invoke("BuildEliteDrumsGroups")).Cast<object>().ToArray();
@@ -173,7 +199,11 @@ namespace YARG.Tests.EditMode
                 var sub = ((IEnumerable) Field(group, "SubGroups")).Cast<object>().Single();
                 Assert.That(Field(sub, "FieldNames"), Is.EqualTo(new[] { $"Fret{slot}", $"Fret{slot}Inner" }));
             }
-            Assert.That(groups.Count(value => (string) Field(value, "Name") == "Kick Bar"), Is.EqualTo(1));
+            var names = groups.Select(value => (string) Field(value, "Name")).ToArray();
+            Assert.That(names.SkipWhile(name => name != "Fret 10").Take(3), Is.EqualTo(new[] { "Fret 10", "Kicks", "KickBeaters" }));
+            Assert.That(names, Does.Contain("KickBeaters"));
+            Assert.That(names, Does.Not.Contain("KickFlam"));
+            Assert.That(names, Does.Not.Contain("Kick Bar"));
         }
 
         [Test]

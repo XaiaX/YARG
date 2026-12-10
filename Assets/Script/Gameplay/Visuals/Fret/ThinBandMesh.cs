@@ -7,13 +7,14 @@ namespace YARG.Gameplay.Visuals
     {
         Drum,
         Cymbal,
-        Kick
+        Kick,
+        SingleRow
     }
 
     internal static class ThinBandMesh
     {
         internal const int CENTER = 2;
-        private static readonly Mesh[] _shapes = new Mesh[3];
+        private static readonly Mesh[] _shapes = new Mesh[4];
         internal static Mesh For(ThinBandShape shape)
         {
             int index = (int) shape;
@@ -45,12 +46,15 @@ namespace YARG.Gameplay.Visuals
             var rim = new List<int>();
             var bevel = new List<int>();
             var floor = new List<int>();
-            // Dimensions are local to the .394 × .105 receptor. The narrow lip
-            // and bevel each take about .008 highway units along all four edges.
+            // X and Z have different scales in the scene. Insets here give the single row
+            // a roughly .012-wide lip and bevel on each side of the face.
+            bool singleRow = shape == ThinBandShape.SingleRow;
             var bottom = Corners(.5f, .5f, -.5f);
             var outside = Corners(.5f, .5f, .5f);
-            var lip = Corners(.48f, .424f, .5f);
-            var inside = Corners(.46f, .348f, .09f);
+            float lipDepth = singleRow ? .06f : .076f;
+            float lipWidth = singleRow ? .032f : .02f;
+            var lip = Corners(.5f - lipWidth, .5f - lipDepth, .5f);
+            var inside = Corners(.5f - 2 * lipWidth, .5f - 2 * lipDepth, .09f);
             for (int i = 0; i < outside.Length; i++)
             {
                 int next = (i + 1) % outside.Length;
@@ -60,11 +64,17 @@ namespace YARG.Gameplay.Visuals
             }
             int floorStart = vertices.Count;
             vertices.AddRange(inside);
-            for (int i = 1; i < inside.Length - 1; i++)
+            // Pair the back and front vertices at each X so the recessed face bends
+            // at the same points as the lip, even on the rectangular drum frets.
+            for (int i = 0; i < inside.Length / 2 - 1; i++)
             {
-                floor.Add(floorStart);
-                floor.Add(floorStart + i);
-                floor.Add(floorStart + i + 1);
+                int back = floorStart + i, front = floorStart + inside.Length - 1 - i;
+                floor.Add(back);
+                floor.Add(back + 1);
+                floor.Add(front);
+                floor.Add(back + 1);
+                floor.Add(front - 1);
+                floor.Add(front);
             }
             var mesh = new Mesh { name = $"Recessed Elite {shape} strike band", subMeshCount = 3 };
             mesh.SetVertices(vertices);
@@ -80,26 +90,36 @@ namespace YARG.Gameplay.Visuals
 
             Vector3[] Corners(float x, float z, float y)
             {
-                if (shape == ThinBandShape.Drum)
-                    return new[] { new Vector3(-x, y, -z), new Vector3(-x, y, z),
-                        new Vector3(x, y, z), new Vector3(x, y, -z) };
-
-                // Keep the arc centers fixed across the lip and bevel so their thickness
-                // follows the curved ends. One segment gives dedicated kicks clipped corners.
-                int segments = shape == ThinBandShape.Cymbal ? 5 : 1;
-                float radiusX = x - .37f;
-                float radiusZ = z - .035f;
-                var contour = new Vector3[4 * (segments + 1)];
-                for (int corner = 0; corner < 4; corner++)
+                const int widthSegments = 8;
+                int arcSegments = shape switch
                 {
-                    float centerX = corner < 2 ? -.37f : .37f;
-                    float centerZ = corner == 1 || corner == 2 ? .035f : -.035f;
-                    for (int i = 0; i <= segments; i++)
+                    ThinBandShape.Drum => 0,
+                    ThinBandShape.Kick => 1,
+                    _ => 5
+                };
+                float arcX = arcSegments == 0 ? x : singleRow ? .375f : .37f;
+                float arcZ = singleRow ? .265f : .035f;
+                int half = widthSegments + 1 + 2 * arcSegments;
+                var contour = new Vector3[2 * half];
+                for (int i = 0; i < half; i++)
+                {
+                    float px, pz;
+                    if (i < arcSegments || i >= half - arcSegments)
                     {
-                        float angle = (-90f - 90f * (corner + (float) i / segments)) * Mathf.Deg2Rad;
-                        contour[corner * (segments + 1) + i] = new Vector3(
-                            centerX + Mathf.Cos(angle) * radiusX, y, centerZ + Mathf.Sin(angle) * radiusZ);
+                        bool left = i < arcSegments;
+                        int step = left ? arcSegments - i : i - (half - 1 - arcSegments);
+                        float angle = step * Mathf.PI / (2 * arcSegments);
+                        px = arcX + Mathf.Sin(angle) * (x - arcX);
+                        if (left) px = -px;
+                        pz = arcZ + Mathf.Cos(angle) * (z - arcZ);
                     }
+                    else
+                    {
+                        px = Mathf.Lerp(-arcX, arcX, (i - arcSegments) / (float)widthSegments);
+                        pz = z;
+                    }
+                    contour[i] = new Vector3(px, y, pz);
+                    contour[contour.Length - 1 - i] = new Vector3(px, y, -pz);
                 }
                 return contour;
             }

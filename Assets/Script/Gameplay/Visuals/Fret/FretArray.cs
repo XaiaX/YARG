@@ -51,6 +51,8 @@ namespace YARG.Gameplay.Visuals
         private readonly List<(int Pad, Transform Target)> _thinBands = new();
 
         private Transform _thinBandSupport;
+        private Transform _singleRowBacking;
+        private bool _usesSingleRowBacking;
         internal MeshRenderer ThinBandDivider { get; private set; }
 
         internal static (Color Drum, Color Cymbal, bool Paired) GetLaneTints(
@@ -102,6 +104,7 @@ namespace YARG.Gameplay.Visuals
 
         internal void SetColumnVisibility(bool visible)
         {
+            if (_usesSingleRowBacking) _singleRowBacking.gameObject.SetActive(visible);
             foreach (var fret in _columnFrets)
                 if (fret != null) fret.gameObject.SetActive(visible);
         }
@@ -206,8 +209,36 @@ namespace YARG.Gameplay.Visuals
             GameObject? kickFretPrefab, IFretColorProvider fretColorProvider, ThemePreset themePreset, VisualStyle style,
             bool dualHalfFrets)
         {
+            // Elite borrows the five-lane fret effects; its layout places its own receptors.
+            var fretStyle = style == VisualStyle.EliteDrums ? VisualStyle.FiveLaneDrums : style;
             Initialize(highwayOrdering, laneCount, kickFretPrefab, fretColorProvider,
-                ThemeManager.Instance.CreateFretPrefabFromTheme(themePreset, style), dualHalfFrets);
+                ThemeManager.Instance.CreateFretPrefabFromTheme(themePreset, fretStyle), dualHalfFrets);
+            if (themePreset == ThemePreset.FourteenNightFiesta &&
+                style is VisualStyle.FiveFretGuitar or VisualStyle.FiveLaneKeys or
+                    VisualStyle.FourLaneDrums or VisualStyle.FiveLaneDrums or VisualStyle.EliteDrums)
+            {
+                foreach (var binding in _fretColorBindings)
+                    binding.Fret.ShowThinBand(ThinBandShape.SingleRow);
+
+                // Reuse the dark split-row base beneath the gutters and round corners.
+                if (_singleRowBacking == null)
+                {
+                    var support = Resources.Load<GameObject>("EliteStrikeSupport");
+                    _singleRowBacking = Instantiate(support.transform.Find("Drum gem base"), transform, false);
+                    _singleRowBacking.gameObject.layer = gameObject.layer;
+                }
+                _singleRowBacking.localScale = new Vector3(_trackWidth, .045f, .20f);
+                _singleRowBacking.gameObject.SetActive(true);
+                _usesSingleRowBacking = true;
+            }
+        }
+
+        internal void InitializeEliteRowEffects(Dictionary<int, HighwayOrderingInfo> ordering, int laneCount,
+            IFretColorProvider colors, ThemePreset theme)
+        {
+            // PlaceStaggeredRows supplies the receptor shape for each hand and foot.
+            var prefab = ThemeManager.Instance.CreateFretPrefabFromTheme(theme, VisualStyle.FiveLaneDrums);
+            Initialize(ordering, laneCount, null, colors, prefab);
         }
 
         /// <summary>Initializes frets from an explicitly loaded model prefab.</summary>
@@ -236,6 +267,8 @@ namespace YARG.Gameplay.Visuals
             _frets.Clear();
             _thinBands.Clear();
             if (_thinBandSupport != null) _thinBandSupport.gameObject.SetActive(false);
+            if (_singleRowBacking != null) _singleRowBacking.gameObject.SetActive(false);
+            _usesSingleRowBacking = false;
             _fretColorBindings.Clear();
             _usedFretIndexes.Clear();
             _activeFrets.Clear();
@@ -399,6 +432,13 @@ namespace YARG.Gameplay.Visuals
             {
                 kickFret.Initialize(fretColorProvider.GetFretColor(0));
             }
+        }
+
+        internal void SetEliteBeaterColors(EliteDrumsColors colors, bool lefty)
+        {
+            if (_kickFrets.Count != 2) return;
+            _kickFrets[lefty ? 0 : 1].Initialize(colors.KickFret);
+            _kickFrets[lefty ? 1 : 0].Initialize(colors.DoubleKickFret);
         }
 
         // One transform per physical fret. All pad aliases, hit flashes and held

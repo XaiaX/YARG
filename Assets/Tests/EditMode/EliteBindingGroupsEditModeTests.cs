@@ -23,6 +23,7 @@ namespace YARG.Tests.EditMode
         private GameObject _menuDataObject;
         private Component _tab;
         private Transform _list;
+        private YargProfile _profile;
         private IDictionary _localizations;
         private Hashtable _previousLocalizations;
 
@@ -82,13 +83,14 @@ namespace YARG.Tests.EditMode
         [Test]
         public void EliteSectionsKeepKickFirstAndEveryBindingInItsSection()
         {
+            _profile.HiHatInputMapping = EliteHiHatMapping.Mixed;
             Render(Collection("CreateEliteDrumsBindings"));
             var expected = new[]
             {
                 "Drums.Kick",
                 "Localized SnareToms", "EliteDrums.Snare", "EliteDrums.Tom1", "EliteDrums.Tom2", "EliteDrums.Tom3",
                 "Localized Cymbals", "EliteDrums.LeftCrash", "EliteDrums.Ride", "EliteDrums.RightCrash",
-                "Localized DiscreteHiHat", "EliteDrums.ClosedHiHat", "EliteDrums.SizzleHiHat", "EliteDrums.OpenHiHat",
+                "Hi-Hat Input Mapping", "Localized DiscreteHiHat", "EliteDrums.ClosedHiHat", "EliteDrums.SizzleHiHat", "EliteDrums.OpenHiHat",
                 "EliteDrums.Stomp", "EliteDrums.Splash", "EliteDrums.HiHatPosition",
                 "Localized PedalControlledHiHat", "EliteDrums.HiHat", "EliteDrums.HiHatPedalState",
                 "Localized FourLane", "EliteDrums.FourLaneRedDrum", "EliteDrums.FourLaneYellowDrum",
@@ -108,7 +110,7 @@ namespace YARG.Tests.EditMode
         public void SectionLabelsDoNotInterceptPointerOrControllerNavigation()
         {
             Render(Collection("CreateEliteDrumsBindings"));
-            Assert.That(Headers(), Has.Length.EqualTo(6));
+            Assert.That(Headers(), Has.Length.EqualTo(5));
             foreach (var header in Headers())
             {
                 Assert.That(Property(header, "raycastTarget"), Is.False);
@@ -119,6 +121,22 @@ namespace YARG.Tests.EditMode
                 Assert.That(layout, Is.Not.Null);
                 Assert.That(layout.preferredHeight, Is.GreaterThan(0));
             }
+        }
+
+        [TestCase(EliteHiHatMapping.SeparateNotes, true)]
+        [TestCase(EliteHiHatMapping.StrikeAndPedalReport, false)]
+        [TestCase(EliteHiHatMapping.StrikeAndLivePedal, false)]
+        public void MappingShowsRelevantStrikeRowsAndBothFootActions(EliteHiHatMapping mode, bool discrete)
+        {
+            _profile.HiHatInputMapping = mode;
+            Render(Collection("CreateEliteDrumsBindings"));
+            var keys = _list.Cast<Transform>().Select(VisibleEntry).ToArray();
+            Assert.That(keys.Contains("EliteDrums.ClosedHiHat"), Is.EqualTo(discrete));
+            Assert.That(keys.Contains("EliteDrums.HiHatPosition"), Is.EqualTo(discrete));
+            Assert.That(keys.Contains("EliteDrums.HiHat"), Is.EqualTo(!discrete));
+            Assert.That(keys.Contains("EliteDrums.HiHatPedalState"), Is.EqualTo(!discrete));
+            Assert.That(keys, Does.Contain("EliteDrums.Stomp"));
+            Assert.That(keys, Does.Contain("EliteDrums.Splash"));
         }
 
         [TestCase(false)]
@@ -135,7 +153,7 @@ namespace YARG.Tests.EditMode
         }
 
         private void SetPlayer(GameMode mode) => Set(_tab, "_currentPlayer", Activator.CreateInstance(
-            Production("YARG.Player.YargPlayer"), new object[] { new YargProfile { GameMode = mode }, null }));
+            Production("YARG.Player.YargPlayer"), new object[] { _profile = new YargProfile { GameMode = mode }, null }));
 
         private static object Collection(string factory) => Production("YARG.Input.BindingCollection")
             .GetMethod(factory, STATIC).Invoke(null, null);
@@ -148,6 +166,7 @@ namespace YARG.Tests.EditMode
 
         private static string VisibleEntry(Transform row)
         {
+            if (row.name == "Hi-Hat Input Mapping") return row.name;
             var header = row.GetComponentInChildren(Production("YARG.Menu.ProfileInfo.BindHeader"), true);
             return header != null ? (string)Property(Field(header, "_binding"), "Key")
                 : (string)Property(row.GetComponent(Production("TMPro.TextMeshProUGUI")), "text");

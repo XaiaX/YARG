@@ -11,7 +11,8 @@ namespace YARG.Gameplay.Visuals
     /// <summary>Scrolls the charted strips with the notes and anchors the flame sprites at the beaters.</summary>
     internal sealed class EliteDoubleKickWarningVisual : MonoBehaviour
     {
-        internal const float MAX_BEATER_RUNOUT = .35f;
+        // From the strike line to the bottom of the combo meter at the default gameplay angle.
+        internal const float FIRE_STRIP_RUNOUT = .55f;
         private static readonly int _timeId = Shader.PropertyToID("_SongSeconds");
         private readonly List<Vector3> _vertices = new(16);
         private readonly List<Vector4> _uv = new(16);
@@ -71,16 +72,16 @@ namespace YARG.Gameplay.Visuals
                         if (fireStrip)
                         {
                             var beater = _beaters[side < 0 ? 0 : 1];
-                            float reach = .14f;
+                            float beaterReach = .14f;
                             if (beater != null && beater.gameObject.activeInHierarchy)
                             {
                                 var bounds = beater.localBounds;
                                 var m = transform.worldToLocalMatrix * beater.localToWorldMatrix;
                                 var e = bounds.extents;
                                 float extentZ = Mathf.Abs(m.m20) * e.x + Mathf.Abs(m.m21) * e.y + Mathf.Abs(m.m22) * e.z;
-                                reach = Mathf.Clamp(strike - m.MultiplyPoint3x4(bounds.center).z + extentZ, .04f, MAX_BEATER_RUNOUT);
+                                beaterReach = Mathf.Clamp(strike - m.MultiplyPoint3x4(bounds.center).z + extentZ, .04f, .35f);
                             }
-                            float stripFront = Mathf.Max(front, -reach);
+                            float stripFront = Mathf.Max(front, -FIRE_STRIP_RUNOUT);
                             if (back <= stripFront) continue;
                             inner.z = strike + stripFront;
                             span.z = back - stripFront;
@@ -91,7 +92,8 @@ namespace YARG.Gameplay.Visuals
                             float near = (float)((now * speed / tileLength) % 2d);
                             AddQuad(inner, outer, inner + span, outer + span, DoubleKickWarningStyle.EmberTrailsAndFlames,
                                 stripFront / (farZ - strike), back / (farZ - strike), near + stripFront / tileLength,
-                                near + back / tileLength, new Vector4(strike, 1f / reach, strike + front, strike + chartEnd));
+                                near + back / tileLength, new Vector4(strike - FIRE_STRIP_RUNOUT,
+                                    1f / (FIRE_STRIP_RUNOUT - beaterReach), strike + front, strike + chartEnd));
                         }
                         else AddQuad(inner, outer, inner + span, outer + span, DoubleKickWarningStyle.EdgeRails,
                             visibleFront / (farZ - strike), back / (farZ - strike), 0, 0);

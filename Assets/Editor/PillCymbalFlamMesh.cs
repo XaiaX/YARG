@@ -216,6 +216,13 @@ namespace YARG.Editor
             public Section(Vector3 a, Vector3 b) { this.a = a; this.b = b; }
         }
 
+        internal static Mesh JoinReducedBells(Mesh single, Mesh fullPair)
+        {
+            float shift = fullPair.bounds.extents.x - single.bounds.extents.x;
+            float cut = fullPair.vertices.Min(p => Mathf.Abs(p.x - fullPair.bounds.center.x));
+            return JoinBells(single, shift, cut, null);
+        }
+
         private static Mesh JoinBells(Mesh source, float shift, float halfSpine, List<Section> cuts)
         {
             var result = new Surface(source.subMeshCount);

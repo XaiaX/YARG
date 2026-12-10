@@ -15,6 +15,66 @@ namespace YARG.Tests.PlayMode
     public sealed partial class EliteCymbalLaneUnionPlayModeTests
     {
         [UnityTest]
+        public IEnumerator AnchoredCollisionsOnlyHonorsDisabledProfileSizing()
+        {
+            var profile = Profile();
+            profile.AnchorFrets = true;
+            profile.DynamicFretWidths = false;
+            profile.FretActivityMode = EliteFretActivityMode.Off;
+            profile.AlwaysShowFretDots = false;
+            profile.MarkExpandingFrets = true;
+            var first = Note(EliteDrumPad.Tom3, 3);
+            first.AddChildNote(Note(EliteDrumPad.Snare, 3));
+            first.AddChildNote(Note(EliteDrumPad.HatPedal, 3));
+            var collision = Note(EliteDrumPad.Tom3, 8);
+            collision.AddChildNote(Note(EliteDrumPad.RightCrash, 8));
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(PreparedElitePlayerFixture.CreateChart(first, collision),
+                profile, EliteDrumsLayoutPreset.Compact, noFail: true);
+            var player = Fixture.Player;
+            var pads = new[] { EliteDrumPad.Snare, EliteDrumPad.HiHat, EliteDrumPad.Tom1,
+                EliteDrumPad.Tom2, EliteDrumPad.Tom3 };
+            var receptors = pads.Select(pad => Receptor(player, pad).transform).ToArray();
+            var widths = receptors.Select(r => r.localScale.x).ToArray();
+            var centers = receptors.Select(r => r.localPosition.x).ToArray();
+            foreach (var time in new[] { 2.5, 3, 7.5, 8 })
+            {
+                player.GetType().GetMethod("UpdateRollFrets", INSTANCE).Invoke(player, new object[] { time });
+                Assert.That(receptors.Select(r => r.localScale.x), Is.EqualTo(widths).Within(.0001f));
+                Assert.That(receptors.Select(r => r.localPosition.x), Is.EqualTo(centers).Within(.0001f));
+                Assert.That(player.transform.Find("Elite fret boundary dots"), Is.Null);
+            }
+            profile.MarkerFrequency = EliteMarkerFrequency.Always;
+            Assert.That(GetBoundaryDotsAtStrikeLine(player, 2.5), Has.Length.EqualTo(5));
+            profile.MarkerFrequency = EliteMarkerFrequency.Never;
+            player.GetType().GetMethod("UpdateRollFrets", INSTANCE).Invoke(player, new object[] { 8d });
+            Assert.That(player.transform.Find("Elite fret boundary dots").gameObject.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator ActiveFretsAtRestDoNotForceDotsOnInFiesta()
+        {
+            var profile = Profile();
+            var fiesta = Production("YARG.Themes.ThemePreset").GetField("FourteenNightFiesta").GetValue(null);
+            profile.ThemePreset = (Guid)fiesta.GetType().GetField("Id").GetValue(fiesta);
+            profile.MarkExpandingFrets = true;
+            profile.AlwaysShowFretDots = false;
+            profile.FretActivityMode = EliteFretActivityMode.FullyDynamic;
+            var chord = Note(EliteDrumPad.Snare, 3);
+            foreach (var pad in new[] { EliteDrumPad.HiHat, EliteDrumPad.Tom1, EliteDrumPad.Tom2, EliteDrumPad.Tom3 })
+                chord.AddChildNote(Note(pad, 3));
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(PreparedElitePlayerFixture.CreateChart(chord, Note(EliteDrumPad.Snare, 10)),
+                profile, EliteDrumsLayoutPreset.Compact, noFail: true);
+            Assert.That(GetBoundaryDotsAtStrikeLine(Fixture.Player, 2.5), Is.Empty,
+                "All five frets are active at their ordinary widths.");
+            Assert.That(GetBoundaryDotsAtStrikeLine(Fixture.Player, 9.5), Has.Length.EqualTo(1),
+                "An isolated expanding snare still gets a cue.");
+            profile.AlwaysShowFretDots = true;
+            Assert.That(GetBoundaryDotsAtStrikeLine(Fixture.Player, 2.5), Has.Length.EqualTo(5));
+        }
+
+        [UnityTest]
         public IEnumerator BoundaryDotsArriveOnEveryPhysicalSeamDuringMergedTransitions(
             [ValueSource(nameof(MirroredLayouts))] bool lefty)
         {

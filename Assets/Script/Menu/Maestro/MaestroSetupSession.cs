@@ -46,8 +46,7 @@ namespace YARG.Menu.Maestro
         public Modifier Modifiers { get; internal set; }
         internal YargProfile ModifierState { get; } = new();
         public bool LeftyFlip { get; internal set; }
-        public bool AutoHiHatPedal { get; internal set; }
-        public bool NoHiHatPedal { get; internal set; }
+        public ElitePedalMode PedalMode { get; internal set; }
         public bool KeepOriginalCymbalColors { get; internal set; }
         public bool HideHiHatSustains { get; internal set; }
         public bool OneFretHiHatSustains { get; internal set; }
@@ -108,8 +107,7 @@ namespace YARG.Menu.Maestro
             ModifierState.InitializeLiveMidiDrumModifiers();
             Modifiers = ModifierState.CurrentModifiers;
             LeftyFlip = player.Profile.LeftyFlip;
-            AutoHiHatPedal = player.Profile.AutoHiHatPedal;
-            NoHiHatPedal = player.Profile.NoHiHatPedal;
+            PedalMode = player.Profile.PedalMode;
             KeepOriginalCymbalColors = player.Profile.KeepOriginalCymbalColors;
             HideHiHatSustains = player.Profile.HideHiHatSustains;
             OneFretHiHatSustains = player.Profile.OneFretHiHatSustains;
@@ -595,16 +593,11 @@ namespace YARG.Menu.Maestro
             }
         }
 
-        public void StageAutoHiHatPedal(Guid profileId, bool enabled)
+        public void StagePedalMode(Guid profileId, ElitePedalMode mode)
         {
-            if (_players.TryGetValue(profileId, out var player) && player.GameMode == GameMode.EliteDrums)
-                player.AutoHiHatPedal = enabled;
-        }
-
-        public void StageNoHiHatPedal(Guid profileId, bool enabled)
-        {
-            if (_players.TryGetValue(profileId, out var player) && player.GameMode == GameMode.EliteDrums)
-                player.NoHiHatPedal = enabled;
+            if (_players.TryGetValue(profileId, out var player) && player.GameMode == GameMode.EliteDrums
+                && player.Instrument == Instrument.EliteDrums && player.EliteDrumsDownchartTarget == null)
+                player.PedalMode = mode;
         }
 
         public void StageOneFretHiHatSustains(Guid profileId, bool enabled)
@@ -804,8 +797,7 @@ namespace YARG.Menu.Maestro
                     profile.DifficultyFallback = staged.Difficulty;
                     profile.CurrentDifficulty = staged.Difficulty;
                     profile.LeftyFlip = staged.LeftyFlip;
-                    profile.AutoHiHatPedal = staged.AutoHiHatPedal;
-                    profile.NoHiHatPedal = staged.NoHiHatPedal;
+                    profile.PedalMode = staged.PedalMode;
                     profile.KeepOriginalCymbalColors = staged.KeepOriginalCymbalColors;
                     profile.HideHiHatSustains = staged.HideHiHatSustains;
                     profile.OneFretHiHatSustains = staged.OneFretHiHatSustains;

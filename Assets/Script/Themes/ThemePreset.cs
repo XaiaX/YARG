@@ -15,6 +15,9 @@ namespace YARG.Themes
 
         public List<VisualStyle> SupportedStyles = new();
 
+        public bool ForceVolumeCymbals;
+        public bool ForceRoundedHiHatRings;
+
         public Guid PreferredColorProfile = Guid.Empty;
         public Guid PreferredCameraPreset = Guid.Empty;
 

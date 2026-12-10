@@ -95,26 +95,28 @@ namespace YARG.Tests.PlayMode
             var player = Fixture.Player;
             var update = player.GetType().GetMethod("UpdateDoubleKickWarning", INSTANCE);
             var settings = Production("YARG.Settings.SettingsManager").GetProperty("Settings").GetValue(null);
-            var style = settings.GetType().GetProperty("EliteDoubleKickWarningStyle").GetValue(settings);
+            var edge = settings.GetType().GetProperty("EliteKickEdges").GetValue(settings);
+            var beater = settings.GetType().GetProperty("EliteKickBeaters").GetValue(settings);
             var duration = settings.GetType().GetProperty("EliteDoubleKickWarningThroughMeasures").GetValue(settings);
-            var enumType = style.GetType().GetProperty("Value").PropertyType;
             void Sample(double t) => update.Invoke(player, new object[] { t });
-            void SetStyle(string name) => style.GetType().GetMethod("SetValueWithoutNotify")
-                .Invoke(style, new[] { Enum.Parse(enumType, name) });
-            var gate = settings.GetType().GetProperty("EliteDoubleKickFlamesRequireFullMultiplier").GetValue(settings);
+            void SetCue(object setting, string name)
+            {
+                var type = setting.GetType().GetProperty("Value").PropertyType;
+                setting.GetType().GetMethod("SetValueWithoutNotify").Invoke(setting, new[] { Enum.Parse(type, name) });
+            }
             var stagger = settings.GetType().GetProperty("StaggerEliteKickSparkAnimation")?.GetValue(settings);
             Assert.That(stagger, Is.Not.Null, "The experimental toggle must be available during gameplay.");
             bool savedStagger = (bool) stagger.GetType().GetProperty("Value").GetValue(stagger);
             void SetToggle(object setting, bool value) => setting.GetType().GetMethod("SetValueWithoutNotify")
                 .Invoke(setting, new object[] { value });
-            var savedStyle = style.GetType().GetProperty("Value").GetValue(style).ToString();
+            var savedEdge = edge.GetType().GetProperty("Value").GetValue(edge).ToString();
+            var savedBeater = beater.GetType().GetProperty("Value").GetValue(beater).ToString();
             bool savedDuration = (bool) duration.GetType().GetProperty("Value").GetValue(duration);
-            bool savedGate = (bool) gate.GetType().GetProperty("Value").GetValue(gate);
             try
             {
                 SetToggle(duration, true);
-                SetToggle(gate, true);
-                SetStyle("EmberTrailsAndFlames");
+                SetCue(beater, "FullMultiplier");
+                SetCue(edge, "Embers");
                 var stats = (BaseStats) player.GetType().GetProperty("BaseStats").GetValue(player);
                 var parameters = (BaseEngineParameters) player.GetType().GetProperty("BaseParameters").GetValue(player);
                 stats.ScoreMultiplier = parameters.MaxMultiplier;
@@ -153,23 +155,33 @@ namespace YARG.Tests.PlayMode
                 stats.ScoreMultiplier = 1;
                 Sample(1.75);
                 Assert.That(HasFlames(), Is.False);
-                SetToggle(gate, false);
+                profile.KickBeaterCue = EliteKickBeaterCue.Always;
                 Sample(1.75);
                 Assert.That(HasFlames(), Is.True);
 
-                SetStyle("BeaterFlames");
+                profile.KickEdgeCue = EliteKickEdgeCue.Rails;
+                Sample(1.75);
+                mesh.GetUVs(0, uv);
+                Assert.That(uv.Any(point => point.z == 1) && HasFlames(), Is.True,
+                    "One profile can show rails and flames even when the shared preference is embers at full multiplier.");
+                profile.KickEdgeCue = EliteKickEdgeCue.Off;
                 Sample(2.0);
                 float heightOnKick = mesh.bounds.size.y;
                 Sample(2.15);
                 Assert.That(heightOnKick, Is.GreaterThan(mesh.bounds.size.y * 1.5f),
                     "The flame swells on the charted kick.");
-                SetStyle("EmberTrails");
+                profile.KickEdgeCue = null;
+                profile.KickBeaterCue = EliteKickBeaterCue.Off;
                 Sample(2.1);
                 Assert.That(mesh.bounds.size.z, Is.GreaterThan(1f));
                 Assert.That(HasFlames(), Is.False);
                 SetToggle(duration, false);
-                Sample(2.1);
-                Assert.That(marker.enabled, Is.False, "Lead-up only ends on the first 2× kick.");
+                Sample(2 + .4 / speed);
+                Assert.That(marker.enabled, Is.True, "The lead-up strip scrolls past the beaters into its tail.");
+                Assert.That(mesh.bounds.max.z, Is.EqualTo(strike - .4f).Within(.001f),
+                    "The lead-up strip still ends at the charted kick.");
+                Sample(2 + 1 / speed);
+                Assert.That(marker.enabled, Is.False, "The strip hides once the charted end clears the tail.");
                 Sample(1.75);
                 Assert.That(marker.enabled, Is.True, "Seeking back into the lead shows the warning again.");
                 mesh.GetUVs(0, uv);
@@ -200,15 +212,15 @@ namespace YARG.Tests.PlayMode
                     Assert.That(mesh.vertices[0].z, Is.LessThan(strike));
                 }
                 finally { SetToggle(showSparks, savedSparks); }
-                SetStyle("Off");
+                SetCue(edge, "Off");
                 Sample(1.75);
                 Assert.That(marker.enabled, Is.False);
             }
             finally
             {
-                SetStyle(savedStyle);
+                SetCue(edge, savedEdge);
+                SetCue(beater, savedBeater);
                 SetToggle(duration, savedDuration);
-                SetToggle(gate, savedGate);
                 SetToggle(stagger, savedStagger);
             }
         }
@@ -224,6 +236,71 @@ namespace YARG.Tests.PlayMode
                 layout.Slots[9] = EliteDrumsLayoutSlot.Exclusive(EliteDrumsLayoutSlotKind.Kick2);
             }
             return layout;
+        }
+
+        private static readonly bool[] Handedness = { false, true };
+
+        [UnityTest]
+        public IEnumerator FiestaKickMeshesExcludePedalAndFlamGap([ValueSource(nameof(Handedness))] bool lefty)
+        {
+            var layout = EliteDrumsLayoutPreset.Full;
+            // Put the pedal well inside the highway so both remaining kick sections must render.
+            (layout.Slots[1], layout.Slots[4]) = (layout.Slots[4], layout.Slots[1]);
+            var profile = Profile();
+            profile.LeftyFlip = lefty;
+            var fiesta = Production("YARG.Themes.ThemePreset").GetField("FourteenNightFiesta").GetValue(null);
+            profile.ThemePreset = (Guid)fiesta.GetType().GetField("Id").GetValue(fiesta);
+            var single = Note(EliteDrumPad.Kick, 1);
+            single.AddChildNote(Note(EliteDrumPad.HatPedal, 1));
+            var flam = Note(EliteDrumPad.Kick, 2, flam: true);
+            flam.AddChildNote(Note(EliteDrumPad.HatPedal, 2));
+            flam.AddChildNote(Note(EliteDrumPad.Tom1, 2));
+            flam.AddChildNote(Note(EliteDrumPad.LeftCrash, 2));
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(PreparedElitePlayerFixture.CreateChart(single, flam,
+                Note(EliteDrumPad.Kick, 3), Note(EliteDrumPad.Kick, 4, flam: true)), profile, layout);
+            var player = Fixture.Player;
+            var pool = player.GetType().GetField("NotePool", INSTANCE).GetValue(player);
+            foreach (var chord in Playable.Notes)
+            {
+                var kick = chord.ChildNotes.Prepend(chord).Single(n => n.Pad == (int)EliteDrumPad.Kick);
+                player.GetType().GetMethod("SpawnNote", INSTANCE).Invoke(player, new object[] { kick });
+                var element = (Component)pool.GetType().GetMethod("GetByKey").Invoke(pool, new object[] { kick });
+                var slices = element.GetComponentInChildren(Production("YARG.Gameplay.Visuals.FiestaKickSlices"));
+                Assert.That(slices, Is.Not.Null);
+                var spans = new List<(float left, float right)>();
+                foreach (var filter in slices.GetComponentsInChildren<MeshFilter>())
+                {
+                    if (!filter.GetComponent<MeshRenderer>().enabled || filter.sharedMesh == null) continue;
+                    var mesh = filter.sharedMesh;
+                    var matrix = element.transform.parent.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                    var x = mesh.vertices.Select(v => matrix.MultiplyPoint3x4(v).x).ToArray();
+                    var indices = mesh.triangles;
+                    for (int i = 0; i < indices.Length; i += 3)
+                    {
+                        float a = x[indices[i]], b = x[indices[i + 1]], c = x[indices[i + 2]];
+                        spans.Add((Mathf.Min(a, Mathf.Min(b,c)), Mathf.Max(a, Mathf.Max(b,c))));
+                    }
+                }
+                bool Covered(float x) => spans.Any(s => s.left < x && x < s.right);
+                Assert.That(Covered(-.98f) && Covered(.98f), Is.True, "Both outside edges retain a beam.");
+                // Eight quarter-unit frets. The pedal in logical column four covers columns 3–5.
+                float At(float x) => lefty ? -x : x;
+                Assert.That(Covered(At(.12f)), Is.EqualTo(kick.Time == 3), "Pedal cutout and pooled solo kick.");
+                if (kick.Time == 4)
+                {
+                    Assert.That(Covered(-.32f) || Covered(.32f), Is.False, "Solo opening spans the middle third.");
+                    Assert.That(Covered(-.35f) && Covered(.35f), Is.True, "Both tips reach the middle third.");
+                }
+                if (kick.Time == 2)
+                {
+                    // Column two carries the left crash. The nearest empty fret is column one.
+                    Assert.That(Covered(At(-.375f)), Is.True);
+                    Assert.That(Covered(At(-.625f)), Is.False);
+                    Assert.That(Covered(At(-.73f)) && Covered(At(-.52f)), Is.True);
+                }
+                pool.GetType().GetMethod("ReturnAllObjects").Invoke(pool, null);
+            }
         }
 
         private static Bounds RenderedBounds(Component element)
@@ -248,6 +325,10 @@ namespace YARG.Tests.PlayMode
                 Fixture = new InitializedElitePlayerFixture();
                 yield return Fixture.Initialize(KickChart(), profile, Layout(mode));
                 var colors = new ColorProfile("kick runtime colors");
+                colors.EliteDrums.NormalKickGlow = .15f;
+                colors.EliteDrums.SecondKickGlow = .35f;
+                colors.EliteDrums.StarPowerSecondKickGlow = .75f;
+                colors.EliteDrums.StarPowerKickGlow = .95f;
                 colors.EliteDrums.KickNote = System.Drawing.Color.Red;
                 colors.EliteDrums.DoubleKickNote = System.Drawing.Color.Blue;
                 colors.EliteDrums.KickStarpower = System.Drawing.Color.Lime;
@@ -292,7 +373,7 @@ namespace YARG.Tests.PlayMode
                             {
                                 var renderer = (Renderer)entry.GetType().GetField("Mesh").GetValue(entry);
                                 int index = (int)entry.GetType().GetField("MaterialIndex").GetValue(entry);
-                                float addition = (float)entry.GetType().GetField("EmissionAddition").GetValue(entry);
+                                float addition = pedal == 0 ? (star ? .95f : .15f) : (star ? .75f : .35f);
                                 var actual = renderer.sharedMaterials[index].color;
                                 Assert.That(actual.r, Is.EqualTo(expected.R / 255f + addition).Within(.001f));
                                 Assert.That(actual.g, Is.EqualTo(expected.G / 255f + addition).Within(.001f));

@@ -25,6 +25,12 @@ namespace YARG.Menu.ProfileInfo
         private ProfileBindings _profileBindings;
         private ControlBinding _binding;
 
+        private bool ChooseController => _binding is HiHatPositionBinding;
+        internal string BrowseKey => ChooseController ? "Menu.ManualMidiBinding.BrowseController" : "Menu.ManualMidiBinding.Browse";
+
+        private InputControl MidiControl(MidiDevice device, int number) =>
+            ChooseController ? (InputControl)device.GetControl(number) : device.GetNote(number);
+
         internal void RegisterControls(NavigationGroup navigation, Action<InputControl> select)
         {
             _deviceDropdown.onValueChanged.AddListener(_ => RefreshAddButton());
@@ -44,12 +50,12 @@ namespace YARG.Menu.ProfileInfo
             Clear();
             if (binding is not ButtonBinding) return false;
 
+            _binding = binding;
             _devices = profileBindings.InputDevices.OfType<MidiDevice>()
-                .Where(device => device.added && binding.IsControlCompatible(device.GetNote(0))).ToArray();
+                .Where(device => device.added && binding.IsControlCompatible(MidiControl(device, 0))).ToArray();
             if (_devices.Length == 0) return false;
 
             _profileBindings = profileBindings;
-            _binding = binding;
             var deviceLabels = _devices.Select(device =>
             {
                 string portName = string.IsNullOrEmpty(device.SourcePortName) ? device.displayName : device.SourcePortName;
@@ -60,9 +66,9 @@ namespace YARG.Menu.ProfileInfo
             SetOptions(_deviceDropdown, deviceLabels);
             _deviceDropdown.gameObject.SetActive(_devices.Length > 1);
 
-            var noteLabels = new List<string>(NOTE_COUNT + 1) { Localize.Key("Menu.ManualMidiBinding.ChooseNote") };
+            var noteLabels = new List<string>(NOTE_COUNT + 1) { Localize.Key(ChooseController ? "Menu.ManualMidiBinding.ChooseController" : "Menu.ManualMidiBinding.ChooseNote") };
             for (int note = 0; note < NOTE_COUNT; note++)
-                noteLabels.Add(_devices[0].GetNote(note).displayName);
+                noteLabels.Add(ChooseController ? $"CC {note}" : _devices[0].GetNote(note).displayName);
             SetOptions(_noteDropdown, noteLabels);
             RefreshAddButton();
             return true;
@@ -78,7 +84,7 @@ namespace YARG.Menu.ProfileInfo
                     return null;
                 var device = _devices[deviceIndex];
                 if (!device.added || !_profileBindings.ContainsDevice(device)) return null;
-                var control = device.GetNote(note);
+                var control = MidiControl(device, note);
                 return _binding.ContainsControl(control) ? null : control;
             }
         }

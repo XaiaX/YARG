@@ -98,6 +98,8 @@ namespace YARG.Localization
             return Key("Enum.GameMode", gameMode);
         }
 
+        public static string ToLocalizedName(this ElitePedalMode mode) => Key("Enum.ElitePedalMode", mode);
+
         public static string ToLocalizedName(this OpenLaneDisplayType openLaneDisplayType)
         {
             return Key("Enum.OpenLaneDisplayType", openLaneDisplayType);

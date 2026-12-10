@@ -2,6 +2,7 @@ using System;
 using Newtonsoft.Json.Linq;
 using YARG.Core;
 using YARG.Core.Logging;
+using YARG.Core.Game;
 
 namespace YARG.Settings
 {
@@ -78,8 +79,35 @@ namespace YARG.Settings
             {
                 settings[shadowMinimum] = oldMinimum.DeepClone();
             }
+            MigrateDoubleKickWarning(settings);
             SetCurrentSchemaVersion(settings);
             return settings;
+        }
+
+        private static void MigrateDoubleKickWarning(JObject settings)
+        {
+            const string oldStyle = "EliteDoubleKickWarningStyle";
+            const string oldGate = "EliteDoubleKickFlamesRequireFullMultiplier";
+            if (!Enum.TryParse(settings[oldStyle]?.ToString(), true, out DoubleKickWarningStyle style))
+                return;
+
+            const string edges = nameof(SettingsManager.SettingContainer.EliteKickEdges);
+            const string beaters = nameof(SettingsManager.SettingContainer.EliteKickBeaters);
+            settings[edges] ??= (int)(style switch
+            {
+                DoubleKickWarningStyle.EmberTrails or DoubleKickWarningStyle.EmberTrailsAndFlames => EliteKickEdgeCue.Embers,
+                DoubleKickWarningStyle.BeaterFlames or DoubleKickWarningStyle.Off => EliteKickEdgeCue.Off,
+                _ => EliteKickEdgeCue.Rails
+            });
+            settings[beaters] ??= (int)(style switch
+            {
+                DoubleKickWarningStyle.BeaterFlames => EliteKickBeaterCue.Always,
+                DoubleKickWarningStyle.EmberTrailsAndFlames => settings[oldGate]?.Type == JTokenType.Boolean &&
+                    !settings[oldGate].Value<bool>() ? EliteKickBeaterCue.Always : EliteKickBeaterCue.FullMultiplier,
+                _ => EliteKickBeaterCue.Off
+            });
+            settings.Remove(oldStyle);
+            settings.Remove(oldGate);
         }
 
         internal static void SetCurrentSchemaVersion(JObject settings)

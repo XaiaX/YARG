@@ -24,11 +24,13 @@ namespace YARG.Settings.Metadata
 
         public GameMode? StartingGameMode { get; set; }
         public YARG.Core.Game.EliteDrumsLayoutPreset EliteLayoutOverride { get; set; }
+        public YargProfile EliteHighwayProfile { get; set; }
         public bool AllowIncompleteEliteLayoutPreview { get; set; }
         // Standalone settings previews showcase the joined cymbal flams. Profile previews set their own choice.
         public bool AutomaticFretColors { get; set; }
         public EliteFretGradient FretGradient { get; set; }
         public EliteFlatFlamStyle FlatFlamStyle { get; set; }
+        public ThemePreset ThemeOverride { get; set; }
         public bool UseVolumeCymbals { get; set; } = YargProfile.DEFAULT_USE_VOLUME_CYMBALS;
         internal EliteGlowPreview GlowPreview { get; set; }
         public DrumOpenHatGlow OpenHatGlow { get; set; } = DrumOpenHatGlowExtensions.DEFAULT_MODE;
@@ -239,8 +241,10 @@ namespace YARG.Settings.Metadata
             var trackPreview = trackObj.GetComponentInChildren<FakeTrackPlayer>();
             _currentTrackPreview = trackPreview;
             trackPreview.EliteLayoutOverride = EliteLayoutOverride?.Copy();
+            trackPreview.EliteHighwayProfile = EliteHighwayProfile;
             trackPreview.AllowIncompleteEliteLayoutPreview = AllowIncompleteEliteLayoutPreview;
             trackPreview.ColorProfileOverride = ColorProfileOverride;
+            trackPreview.ThemeOverride = ThemeOverride;
 
             trackPreview.ForceShowHitWindow = _forceShowHitWindow;
             trackPreview.ForceGroove = _forceGroove;

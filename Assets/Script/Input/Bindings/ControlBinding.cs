@@ -278,6 +278,7 @@ namespace YARG.Input
 
         protected List<TBinding>          _bindings = new();
         public    IReadOnlyList<TBinding> Bindings => _bindings;
+        internal bool HasAssignedControls => _bindings.Count != 0 || _unresolvedBindings.Count != 0;
 
         public ControlBinding(string name, int action) : base(name, action)
         {
@@ -445,21 +446,16 @@ namespace YARG.Input
 
         public override void ClearBindingsForDevice(InputDevice device)
         {
-            RemoveBindings((binding) => binding.Control.device == device);
-
-            for (int i = 0; i < _unresolvedBindings.Count; i++)
-            {
-                var binding = _unresolvedBindings[i];
-                if (binding.Device.MatchesDevice(device))
-                {
-                    _unresolvedBindings.RemoveAt(i);
-                    i--;
-                }
-            }
+            int unresolvedRemoved = _unresolvedBindings.RemoveAll(binding => binding.Device.MatchesDevice(device));
+            bool resolvedRemoved = RemoveBindings(binding => binding.Control.device == device);
+            if (!resolvedRemoved && unresolvedRemoved > 0)
+                FireBindingsChanged();
         }
 
         public override void ClearAllBindings()
         {
+            if (!HasAssignedControls) return;
+
             for (int i = 0; i < _bindings.Count; i++)
             {
                 var binding = _bindings[i];
@@ -468,6 +464,7 @@ namespace YARG.Input
 
             _bindings.Clear();
             _unresolvedBindings.Clear();
+            FireBindingsChanged();
         }
 
         private void AddBinding(TBinding binding)

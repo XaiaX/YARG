@@ -220,9 +220,13 @@ namespace YARG.Input.Diagnostics
                 var endpoints = devices.Select(device => new MidiTestEndpoint(device.SourcePortId,
                     device.SourcePortName, device.channel)).ToArray();
                 var mappings = new List<MidiTestBinding>();
-                foreach (var binding in _bindings[Profile.GameMode])
+                var collection = _bindings[Profile.GameMode];
+                foreach (var binding in collection)
                 {
                     if (binding is not ButtonBinding buttons) continue;
+                    if (Profile.GameMode == GameMode.EliteDrums &&
+                        !HiHatPedalStateBinding.UsesBinding(Profile.HiHatInputMapping ?? collection.InferredHiHatMapping, (EliteDrumsAction)binding.Action))
+                        continue;
                     string name = Localize.Key("Bindings", Profile.LeftyFlip ? binding.NameLefty : binding.Name);
                     foreach (var single in buttons.Bindings)
                     {

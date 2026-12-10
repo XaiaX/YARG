@@ -17,15 +17,21 @@ namespace YARG.Menu.HighwayConfiguration
         {
             ("GemSettings", new[] { ProfileSettingStrings.DRUM_FLAM_LAYOUT, nameof(YargProfile.FlatFlamStyle),
                 ProfileSettingStrings.USE_VOLUME_CYMBALS, ProfileSettingStrings.OPEN_HAT_GLOW,
-                ProfileSettingStrings.OPEN_HAT_PULSE_CADENCE, nameof(YargProfile.ConnectSequentialOpenHats),
+                ProfileSettingStrings.OPEN_HAT_PULSE_CADENCE }),
+            ("HatSustainSettings", new[] { nameof(YargProfile.HideHiHatSustains), nameof(YargProfile.OneFretHiHatSustains),
+                nameof(YargProfile.ConnectSequentialOpenHats),
                 nameof(YargProfile.ShowStompLeadIns), nameof(YargProfile.RoundedHiHatRings),
                 nameof(YargProfile.StandingHiHatRings), nameof(YargProfile.HiHatWaveSubdivision) }),
+            ("RowSettings", new[] { "ApplyHighwayRecipe", nameof(YargProfile.EliteRows),
+                nameof(YargProfile.AnchorFrets), nameof(YargProfile.MoveThinBands), nameof(YargProfile.CompactFlamGems) }),
             ("FretSizingSettings", new[] { nameof(YargProfile.DynamicFretWidths), nameof(YargProfile.FretActivityMode),
                 nameof(YargProfile.MaxDynamicFretScale), nameof(YargProfile.InactiveFretWeight),
                 nameof(YargProfile.ExpandFretsForFlams), nameof(YargProfile.RapidAlternationThreshold) }),
             ("FretColorSettings", new[] { nameof(YargProfile.AutomaticFretColors), nameof(YargProfile.FretGradient),
                 nameof(YargProfile.UseSplashColorForPedalLanes) }),
-            ("MarkerSettings", new[] { nameof(YargProfile.AlwaysShowFretDots), nameof(YargProfile.MarkExpandingFrets),
+            ("KickGuideSettings", new[] { nameof(YargProfile.KickEdgeCue), nameof(YargProfile.KickBeaterCue),
+                nameof(YargProfile.KickWarningThroughMeasures), nameof(YargProfile.KickWarningSparks), nameof(YargProfile.StaggerKickWarningSparks) }),
+            ("MarkerSettings", new[] { nameof(YargProfile.MarkerFrequency), nameof(YargProfile.MarkExpandingFrets),
                 nameof(YargProfile.DynamicMarkerSize), nameof(YargProfile.FretDotSubdivision),
                 nameof(YargProfile.DiamondFretDots), nameof(YargProfile.FretDotSizePercent), nameof(YargProfile.SmallFretDotPercent) })
         };
@@ -103,19 +109,27 @@ namespace YARG.Menu.HighwayConfiguration
             _morePage.gameObject.AddComponent<Image>().color = Color.clear;
             _morePage.gameObject.AddComponent<Button>().transition = Selectable.Transition.None;
             _popupLayout.CopyFrameTo(_morePage, Localize.Key("Menu.EliteLayout.MoreSettings"));
+            int columns = (MoreGroups.Length + 1) / 2;
+            float tabWidth = .92f / columns;
             for (int i = 0; i < MoreGroups.Length; i++)
             {
                 int page = i;
-                float x = .045f + i * .23f;
-                AddMoreButton(MoreGroups[i].title, x, .77f, x + .218f, .85f,
+                float x = .04f + i % columns * tabWidth;
+                float y = .78f - (i / columns) * .084f;
+                AddMoreButton(MoreGroups[i].title, x, y, x + tabWidth - .009f, y + .073f,
                     Localize.Key("Menu.EliteLayout." + MoreGroups[i].title), () => ShowMorePage(page));
             }
             var rows = MoreGroups[index].settings.Select(key => _profileRows.Find(key))
                 .Where(row => row != null).ToArray();
-            float pitch = Mathf.Min(.08f, .56f / Mathf.Max(1, rows.Length - 1));
+            float pitch = Mathf.Min(.08f, .475f / Mathf.Max(1, rows.Length - 1));
             float halfHeight = Mathf.Min(.033f, pitch * .44f);
             for (int i = 0; i < rows.Length; i++)
-                AddMoreControl(rows[i], .72f - pitch * i, halfHeight);
+                AddMoreControl(rows[i], .642f - pitch * i, halfHeight);
+            var hint = SizingLabel(_morePage, "", .055f, .025f, .69f, .12f);
+            hint.enableAutoSizing = true;
+            hint.fontSizeMax = 22f;
+            hint.fontSizeMin = 14f;
+            _refreshPage += () => hint.text = PageHint(MoreGroups[index].title);
             AddMoreButton("Close", .72f, .035f, .952f, .11f, Localize.Key("Menu.Common.Close"), () => CloseMoreSettings());
             _refreshPage?.Invoke();
             _moreNavigation.SelectAt(index);
@@ -151,7 +165,7 @@ namespace YARG.Menu.HighwayConfiguration
                 display.SetValueWithoutNotify(slider.value);
                 var caption = SizingLabel(_morePage, "", .82f, y-halfHeight, .95f, y+halfHeight);
                 var originalCaption = source.GetComponentsInChildren<TMP_Text>(true).First(t => t.transform.parent == source && t != title);
-                _refreshPage += () => { display.interactable = slider.interactable; caption.text = originalCaption.text; };
+                _refreshPage += () => { display.interactable = slider.interactable && MoreSettingApplies(source.name); display.SetValueWithoutNotify(slider.value); caption.text = originalCaption.text; };
                 display.onValueChanged.AddListener(value => ChangeMore(() => slider.value = value));
             }
             else if (dropdown != null)
@@ -163,7 +177,7 @@ namespace YARG.Menu.HighwayConfiguration
                 display.SetValueWithoutNotify(dropdown.value);
                 display.onValueChanged.AddListener(value => ChangeMore(() => dropdown.value = value));
                 confirm = () => { if (display.IsInteractable()) RuntimeNavigatable.OpenDropdownList(display); };
-                _refreshPage += () => display.interactable = dropdown.interactable && MoreSettingApplies(source.name);
+                _refreshPage += () => { display.interactable = dropdown.interactable && MoreSettingApplies(source.name); display.SetValueWithoutNotify(dropdown.value); };
             }
             else
             {
@@ -181,19 +195,63 @@ namespace YARG.Menu.HighwayConfiguration
                 display.SetIsOnWithoutNotify(toggle.isOn);
                 display.onValueChanged.AddListener(value => ChangeMore(() => toggle.isOn = value));
                 confirm = () => { if (display.IsInteractable()) display.isOn = !display.isOn; };
-                _refreshPage += () => display.interactable = toggle.interactable && MoreSettingApplies(source.name);
+                _refreshPage += () => { display.interactable = toggle.interactable && MoreSettingApplies(source.name); display.SetIsOnWithoutNotify(toggle.isOn); };
             }
             control.name = source.name;
             var navigation = RuntimeNavigatable.AttachTextHighlight(control.gameObject, confirm, label);
             _moreNavigation.AddNavigatable(navigation);
         }
 
+        private YARG.Themes.ThemePreset ProfileThemeForSettings =>
+            YARG.Settings.Customization.CustomContentManager.ThemePresets?.GetPresetById(_moreProfile.ThemePreset)
+            ?? YARG.Themes.ThemePreset.Default;
+
+        private bool UsesSingleRow => _moreProfile.EliteRows == EliteRowArrangement.Single ||
+            _moreProfile.EliteRows == EliteRowArrangement.Staggered && _draft?.Slots.Any(slot =>
+                slot.Kind is EliteDrumsLayoutSlotKind.Kick or EliteDrumsLayoutSlotKind.Kick1 or EliteDrumsLayoutSlotKind.Kick2) == true;
+
+        private EliteKickEdgeCue KickEdges => _moreProfile.KickEdgeCue ?? YARG.Settings.SettingsManager.Settings?.EliteKickEdges.Value ?? EliteKickEdgeCue.Rails;
+        private EliteKickBeaterCue KickBeaters => _moreProfile.KickBeaterCue ?? YARG.Settings.SettingsManager.Settings?.EliteKickBeaters.Value ?? EliteKickBeaterCue.Off;
+
+        private string PageHint(string page)
+        {
+            string key = page switch
+            {
+                "RowSettings" when _moreProfile.EliteRows == EliteRowArrangement.Staggered && UsesSingleRow => "DedicatedKickRowHint",
+                "MarkerSettings" when !UsesSingleRow => "SplitMarkerHint",
+                "MarkerSettings" when _moreProfile.MarkerFrequency == EliteMarkerFrequency.DuringExpansion &&
+                    !_moreProfile.DynamicFretWidths && _moreProfile.FretActivityMode == EliteFretActivityMode.Off => "FixedMarkerHint",
+                "HatSustainSettings" when _moreProfile.HideHiHatSustains => "HiddenSustainHint",
+                "HatSustainSettings" when ProfileThemeForSettings.ForceRoundedHiHatRings => "RoundedSustainHint",
+                "FretColorSettings" when !_moreProfile.AutomaticFretColors => "ManualFretColorHint",
+                "KickGuideSettings" when KickEdges == EliteKickEdgeCue.Off && KickBeaters == EliteKickBeaterCue.Off => "KickGuideOffHint",
+                _ => null
+            };
+            return key == null ? string.Empty : Localize.Key("Menu.EliteLayout." + key);
+        }
+
         private bool MoreSettingApplies(string setting) => setting switch
         {
-            nameof(YargProfile.FretGradient) => _moreProfile.AutomaticFretColors,
-            nameof(YargProfile.ExpandFretsForFlams) or nameof(YargProfile.RapidAlternationThreshold)
-                => _moreProfile.DynamicFretWidths,
-            nameof(YargProfile.ShowStompLeadIns) or nameof(YargProfile.RoundedHiHatRings) or
+            nameof(YargProfile.KickWarningThroughMeasures) => KickEdges != EliteKickEdgeCue.Off || KickBeaters != EliteKickBeaterCue.Off,
+            nameof(YargProfile.KickWarningSparks) => KickEdges == EliteKickEdgeCue.Embers,
+            nameof(YargProfile.StaggerKickWarningSparks) => KickEdges == EliteKickEdgeCue.Embers &&
+                (_moreProfile.KickWarningSparks ?? YARG.Settings.SettingsManager.Settings?.ShowEliteKickSparks.Value ?? true),
+            nameof(YargProfile.MoveThinBands) => _moreProfile.EliteRows == EliteRowArrangement.ThinBands,
+            nameof(YargProfile.AnchorFrets) or nameof(YargProfile.FretActivityMode) or nameof(YargProfile.MaxDynamicFretScale)
+                or nameof(YargProfile.InactiveFretWeight) => UsesSingleRow,
+            nameof(YargProfile.MarkerFrequency) => UsesSingleRow,
+            nameof(YargProfile.SmallFretDotPercent) => UsesSingleRow && _moreProfile.MarkerFrequency == EliteMarkerFrequency.Always &&
+                _moreProfile.MarkExpandingFrets != false,
+            nameof(YargProfile.DynamicMarkerSize) or nameof(YargProfile.MarkExpandingFrets) or nameof(YargProfile.FretDotSubdivision)
+                or nameof(YargProfile.DiamondFretDots) or nameof(YargProfile.FretDotSizePercent)
+                => UsesSingleRow && _moreProfile.MarkerFrequency != EliteMarkerFrequency.Never,
+            nameof(YargProfile.DynamicFretWidths) => UsesSingleRow || _moreProfile.MoveThinBands && _moreProfile.EliteRows == EliteRowArrangement.ThinBands,
+            nameof(YargProfile.FretGradient) => UsesSingleRow && _moreProfile.AutomaticFretColors,
+            nameof(YargProfile.RapidAlternationThreshold) => UsesSingleRow && _moreProfile.DynamicFretWidths,
+            nameof(YargProfile.ExpandFretsForFlams) => _moreProfile.DynamicFretWidths && (UsesSingleRow ||
+                _moreProfile.EliteRows == EliteRowArrangement.ThinBands && _moreProfile.MoveThinBands),
+            nameof(YargProfile.RoundedHiHatRings) => !_moreProfile.HideHiHatSustains && !ProfileThemeForSettings.ForceRoundedHiHatRings,
+            nameof(YargProfile.OneFretHiHatSustains) or nameof(YargProfile.ShowStompLeadIns) or
             nameof(YargProfile.ConnectSequentialOpenHats) or nameof(YargProfile.HiHatWaveSubdivision) or nameof(YargProfile.StandingHiHatRings) => !_moreProfile.HideHiHatSustains,
             ProfileSettingStrings.USE_VOLUME_CYMBALS => _moreProfile.UseCymbalModels,
             _ => true

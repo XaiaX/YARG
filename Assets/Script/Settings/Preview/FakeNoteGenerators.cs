@@ -203,7 +203,7 @@ namespace YARG.Settings.Preview
         };
 
         internal static int ColorPassLength(EliteRole role) =>
-            ComparisonBeats(role) + 2 * VariationCount(role);
+            ComparisonBeats(role) + (role is EliteRole.Kick or EliteRole.DoubleKick ? 4 : 2) * VariationCount(role);
 
         internal static int VariationCount(EliteRole role) => role switch
         {
@@ -221,6 +221,16 @@ namespace YARG.Settings.Preview
 
         internal FakeNoteData CreateColorVariation(double time, EliteRole role, int index) =>
             Variation(role, index).At(time, _kickMode);
+
+        private static readonly EliteRole[] CompanionKicks = { EliteRole.Kick, EliteRole.DoubleKick, EliteRole.KickFlam };
+        internal static int CompanionCycleLength => 1 + CompanionKicks.Length * Dynamics.Length;
+
+        internal FakeNoteData CreateKickCompanion(double time, int step)
+        {
+            if (step == 0) return null;
+            int index = step - 1;
+            return CreateColorVariation(time, CompanionKicks[index / Dynamics.Length], index % Dynamics.Length);
+        }
 
         private static Sample[][] BuildSequence()
         {

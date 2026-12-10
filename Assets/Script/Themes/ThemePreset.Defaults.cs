@@ -25,9 +25,28 @@ namespace YARG.Themes
             PreferredCameraPreset = CameraPreset.Default.Id
         };
 
+        // Share the authored silhouettes and material bindings. Each preset receives its own
+        // template cache, so Fiesta can dress its instances independently of Rectangular.
+        public static readonly ThemePreset FourteenNightFiesta = new("Fourteen Night Fiesta", true)
+        {
+            AssetBundleThemePath = Default.AssetBundleThemePath,
+            PreferredColorProfile = ColorProfile.Fiesta.Id,
+            ForceVolumeCymbals = true,
+            ForceRoundedHiHatRings = true,
+            SupportedStyles =
+            {
+                VisualStyle.FiveFretGuitar,
+                VisualStyle.FiveLaneKeys,
+                VisualStyle.FourLaneDrums,
+                VisualStyle.FiveLaneDrums,
+                VisualStyle.EliteDrums
+            }
+        };
+
         public static readonly List<ThemePreset> Defaults = new()
         {
             Default,
+            FourteenNightFiesta,
             new ThemePreset("Circular (Beta)", true)
             {
                 AssetBundleThemePath = "Themes/Circular",

@@ -30,6 +30,7 @@ namespace YARG.Settings.Preview
         public FakeTrackPlayer FakeTrackPlayer { get; set; }
 
         private NoteGroup _currentNoteGroup;
+        private float _strikeOffset;
         private readonly Dictionary<NoteGroup, Vector3> _authoredGroupScales = new();
         private readonly Dictionary<NoteGroup, Vector3> _authoredGroupPositions = new();
         private readonly Dictionary<NoteGroup, EliteDrumsRuntimeGeometry.ModelGeometry> _geometry = new();
@@ -320,7 +321,10 @@ namespace YARG.Settings.Preview
             }
 
             if (NoteRef.EliteDescriptor is { Role: EliteDrumsColorRole.Kick or EliteDrumsColorRole.DoubleKick or EliteDrumsColorRole.KickFlam })
-                _currentNoteGroup.SetKickBeamColorLift(colorProfile.EliteDrums.KickBeamColorLift);
+                _currentNoteGroup.SetKickBeamColorLift(colorProfile.EliteDrums, useStarPower,
+                    NoteRef.EliteDescriptor.Value.Role == EliteDrumsColorRole.DoubleKick, FakeTrackPlayer.LeftyFlip);
+            if (NoteRef.EliteDescriptor.HasValue)
+                _currentNoteGroup.SetEliteAccentGlow(colorProfile.EliteDrums.AccentGlowPercent);
             _currentNoteGroup.SetColorWithEmission(color, color);
             _currentNoteGroup.ConfigureOpenHatGlow(FakeTrackPlayer.OpenHatGlow, FakeTrackPlayer.OpenHatPulsesPerQuarter, preview: true, leftyFlip: FakeTrackPlayer.LeftyFlip);
             if (NoteRef.EliteDescriptor == null && NoteRef.CenterNote &&
@@ -413,18 +417,22 @@ namespace YARG.Settings.Preview
             int pedalSections = 0;
             var eliteLayout = info.EliteLayout;
             float highwayWidth = info.HighwayWidth;
-            var boundaries = eliteLayout?.GetRestingEdges(FakeTrackPlayer.LeftyFlip);
-            if (layoutPedal)
+            _strikeOffset = 0f;
+            var rows = FakeTrackPlayer.PreviewRows;
+            var boundaries = FakeTrackPlayer.PreviewEdges(NoteRef.Time) ?? eliteLayout?.GetRestingEdges(FakeTrackPlayer.LeftyFlip);
+            bool hasPedalCut = NoteRef.EliteKickHasPedal && eliteLayout?.KickMode == EliteDrumsLayoutKickMode.Bars;
+            if (layoutPedal || hasPedalCut)
             {
                 int column = info.EliteLayout.SourceToLane["hi-hat"];
                 if (FakeTrackPlayer.LeftyFlip) column = info.LaneCount - 1 - column;
-                var (first, end) = EliteDrumsRuntimeGeometry.GetPedalColumnRange(column, info.LaneCount);
-                pedalSections = end - first;
-                float left = boundaries == null ? (float)first / info.LaneCount : boundaries[first];
-                float right = boundaries == null ? (float)end / info.LaneCount : boundaries[end];
-                pedalCenter = ((left + right) * .5f - .5f) * highwayWidth;
-                pedalWidth = (right - left) * highwayWidth;
-                width = 1f;
+                pedalSections = EliteDrumsRuntimeGeometry.GetPedalRegion(column, info.LaneCount,
+                    highwayWidth, out pedalCenter, out pedalWidth, rows == null ? boundaries : null);
+                if (rows != null && rows.TryGetHand((int)YARG.Core.Chart.EliteDrumNote.EliteDrumPad.HiHat, NoteRef.Time, out var hat))
+                {
+                    (pedalCenter, pedalWidth) = rows.GetPedalFootprint(hat);
+                    pedalSections = 3;
+                }
+                if (layoutPedal) width = 1f;
             }
             transform.localScale = new Vector3(width, highwayPreset.NoteHeight, 1f);
             if (info.LaneCount > 0 && FakeTrackPlayer.SelectedGameMode == GameMode.EliteDrums &&
@@ -460,7 +468,9 @@ namespace YARG.Settings.Preview
                 info.LaneCount > 0 && FakeTrackPlayer.SelectedGameMode is GameMode.FourLaneDrums or GameMode.FiveLaneDrums)
             {
                 var split = _currentNoteGroup.GetComponentInChildren<ClassicKickFlamVisual>(true);
-                if (split != null)
+                if (!FiestaKickSlices.TryConfigureClassicFlam(_currentNoteGroup, transform.parent, TrackPlayer.TRACK_WIDTH,
+                    info.LaneCount, NoteRef.ClassicFirstHandColumn, NoteRef.ClassicSecondHandColumn, FakeTrackPlayer.LeftyFlip) &&
+                    split != null)
                 {
                     var endpoints = ClassicKickFlamLayout.GetInnerColumns(info.LaneCount,
                         NoteRef.ClassicFirstHandColumn, NoteRef.ClassicSecondHandColumn,
@@ -480,6 +490,7 @@ namespace YARG.Settings.Preview
                     elite.IsBar && !layoutPedal && info.EliteLayout?.KickMode == EliteDrumsLayoutKickMode.Bars
                     ? highwayWidth : (float?)null;
                 int handLane = -1;
+                float? seatWidth = null;
                 bool weighted = false;
                 float x = elite.IsBar
                     ? layoutPedal
@@ -533,6 +544,20 @@ namespace YARG.Settings.Preview
                         weighted = EliteDrumsRuntimeGeometry.UsesWeightedGemLayout(info.EliteLayout, info.EliteLayout.GrowHighway);
                         float pairWidth = weighted ? EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH :
                             info.EliteLayout.GetLaneWidth(handLane, highwayWidth);
+                        if (rows != null && rows.TryGetHand(FakeTrackPlayer.PreviewPad(elite.Role), NoteRef.Time, out var seat))
+                        {
+                            weighted = false;
+                            x = seat.Center;
+                            pairWidth = seat.Width;
+                            seatWidth = seat.Width;
+                            if (IsCymbal(elite.ModelType)) _strikeOffset = rows.CymbalStrikeOffset;
+                        }
+                        else if (FakeTrackPlayer.EliteHighwayProfile != null && boundaries != null)
+                        {
+                            int col = FakeTrackPlayer.LeftyFlip ? info.LaneCount - 1 - handLane : handLane;
+                            x = ((boundaries[col] + boundaries[col + 1]) * .5f - .5f) * highwayWidth;
+                            seatWidth = (boundaries[col + 1] - boundaries[col]) * highwayWidth;
+                        }
                         // Match live gems: resize the authored model from its five-lane baseline,
                         // while the wrapper retains only the descriptor's model width.
                         transform.localScale = transform.localScale.WithX(elite.Width);
@@ -556,11 +581,28 @@ namespace YARG.Settings.Preview
                 transform.localPosition = transform.localPosition.WithX(x + offset);
                 // Fit only after the wrapper reaches its final X; moving it afterward
                 // would move the renderer bounds away from their fitted center.
-                if (fittedWidth is { } targetModelWidth)
+                var kickSlices = elite.IsBar && eliteLayout?.KickMode == EliteDrumsLayoutKickMode.Bars &&
+                    elite.Role is EliteDrumsColorRole.Kick or EliteDrumsColorRole.DoubleKick or EliteDrumsColorRole.KickFlam
+                    ? _currentNoteGroup.GetComponentInChildren<FiestaKickSlices>(true) : null;
+                if (kickSlices == null && fittedWidth is { } targetModelWidth)
                 {
                     float parentScale = Mathf.Abs(transform.parent.lossyScale.x);
                     float targetCenter = transform.parent.TransformPoint(new Vector3(x, 0f, 0f)).x;
                     FitCurrentModelWidth(targetModelWidth * parentScale, targetCenter);
+                }
+                if (kickSlices != null)
+                {
+                    int hands = 0;
+                    for (int column = 0; column < info.LaneCount; column++)
+                        if ((NoteRef.EliteKickHandColumns & (1 << column)) != 0)
+                            hands |= 1 << (FakeTrackPlayer.LeftyFlip ? info.LaneCount - 1 - column : column);
+                    if (rows != null) hands = NoteRef.EliteKickHandColumns;
+                    float left = pedalCenter - pedalWidth * .5f, right = pedalCenter + pedalWidth * .5f;
+                    float gapLeft = 0f, gapRight = 0f;
+                    bool hasGap = elite.Role == EliteDrumsColorRole.KickFlam &&
+                        FiestaKickPlacement.FindFlamGap(boundaries?.Length - 1 ?? info.LaneCount, boundaries, highwayWidth, FakeTrackPlayer.LeftyFlip,
+                            hands, hasPedalCut, left, right, out gapLeft, out gapRight);
+                    kickSlices.Configure(transform.parent, highwayWidth, hasPedalCut, left, right, hasGap, gapLeft, gapRight);
                 }
                 if (info.EliteLayout != null &&
                     elite.Role is EliteDrumsColorRole.Stomp or EliteDrumsColorRole.Splash)
@@ -579,11 +621,11 @@ namespace YARG.Settings.Preview
                             EliteDrumsRuntimeGeometry.GetVisualLeadOffset((float) FakeTrackPlayer.NOTE_SPEED, tickDuration));
                 }
                 bool splitEliteFlam = NoteRef.EliteHandFlam && !fusedEliteFlam;
-                if (info.EliteLayout != null && (fusedEliteFlam || splitEliteFlam || NoteRef.ElitePairPartner != null))
+                if (info.EliteLayout != null && (fusedEliteFlam || splitEliteFlam || rows == null && NoteRef.ElitePairPartner != null))
                 {
                     transform.localScale = transform.localScale.WithX(1f);
                     float center = weighted ? 0f : transform.localPosition.x;
-                    float laneWidth = weighted ? EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH : info.EliteLayout.GetLaneWidth(TrackPlayer.TRACK_WIDTH);
+                    float laneWidth = weighted ? EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH : seatWidth ?? info.EliteLayout.GetLaneWidth(TrackPlayer.TRACK_WIDTH);
                     var ownGeometry = Geometry(_currentNoteGroup);
                     if (splitEliteFlam)
                     {
@@ -604,11 +646,12 @@ namespace YARG.Settings.Preview
                             FakeTrackPlayer.LeftyFlip);
                         companion.SetActive(true);
                         companion.Initialize();
+                        companion.SetEliteAccentGlow(colorProfile.EliteDrums.AccentGlowPercent);
                         companion.SetColorWithEmission(color, color);
                         companion.ConfigureOpenHatGlow(FakeTrackPlayer.OpenHatGlow, FakeTrackPlayer.OpenHatPulsesPerQuarter, preview: true, leftyFlip: FakeTrackPlayer.LeftyFlip);
                         companion.SetMetalColor(metalColor);
                     }
-                    else if (!weighted && NoteRef.ElitePairPartner?.EliteDescriptor is { } partner)
+                    else if (rows == null && !weighted && NoteRef.ElitePairPartner?.EliteDescriptor is { } partner)
                     {
                         bool partnerStar = NoteRef.ElitePairPartner.ForceStarPower ?? FakeTrackPlayer.ForceStarPowerNotes;
                         var partnerType = ResolveEliteFlamType(NoteRef.ElitePairPartner, EliteModelType(partner.ModelType));
@@ -630,8 +673,8 @@ namespace YARG.Settings.Preview
                 }
                 if (weighted)
                 {
-                    float available = info.EliteLayout.GetLaneWidth(handLane, highwayWidth);
-                    float restWidth = available;
+                    float restWidth = info.EliteLayout.GetLaneWidth(handLane, highwayWidth);
+                    float available = seatWidth ?? restWidth;
                     bool paired = NoteRef.ElitePairPartner?.EliteDescriptor != null;
                     float partnerWidth = 0f;
                     if (paired)
@@ -714,7 +757,7 @@ namespace YARG.Settings.Preview
         public void RefreshPosition()
         {
             float z =
-                TrackPlayer.STRIKE_LINE_POS                            // Shift origin to the strike line
+                TrackPlayer.STRIKE_LINE_POS + _strikeOffset            // Shift origin to this row's strike line
                 + (float) (NoteRef.Time - FakeTrackPlayer.PreviewTime) // Get time of note relative to now
                 * FakeTrackPlayer.NOTE_SPEED;                          // Adjust speed (units/s)
 
@@ -779,6 +822,7 @@ namespace YARG.Settings.Preview
         internal static GameObject CreateFakeNoteForProfile(ThemePreset themePreset, VisualStyle style, bool useVolumeCymbals,
             EliteFlatFlamStyle flatFlamStyle = EliteFlatFlamStyle.Classic)
         {
+            bool fiesta = themePreset == ThemePreset.FourteenNightFiesta && themePreset.SupportedStyles.Contains(style);
             var themeContainer = ThemeManager.Instance.GetThemeContainer(themePreset, style);
             var component = themeContainer.GetThemeComponent();
             var regular = component.GetNoteModelsForVisualStyle(style, false);
@@ -786,12 +830,22 @@ namespace YARG.Settings.Preview
             if (style == VisualStyle.EliteDrums)
             {
                 (regular, stars) = ThemeNoteModelFallbacks.ResolveEliteModels(regular, stars);
-                if (useVolumeCymbals) component.ApplyEliteVolumeCymbals(regular, stars);
-                ThemeManager.Instance.ApplyCenterBandFlatFlams(themeContainer, flatFlamStyle, regular, stars);
+                if (fiesta || useVolumeCymbals) component.ApplyEliteVolumeCymbals(regular, stars);
+                if (fiesta) FiestaPadFlamModels.Apply(flatFlamStyle, regular, stars);
+                else ThemeManager.Instance.ApplyCenterBandFlatFlams(themeContainer, flatFlamStyle, regular, stars);
             }
             else if (style is VisualStyle.FourLaneDrums or VisualStyle.FiveLaneDrums)
                 (regular, stars) = ThemeNoteModelFallbacks.ResolveClassicDrumModels(regular, stars);
+            if (fiesta && style is (VisualStyle.FiveFretGuitar or VisualStyle.FiveLaneKeys))
+                FiestaStringModels.Apply(regular, stars);
+            else if (fiesta)
+            {
+                FiestaPadModels.Apply(regular, stars, style);
+                FiestaKickModels.Apply(regular, stars, style);
+                FiestaCymbalModels.Apply(regular, stars, style);
+            }
             var prefab = CreateFakeNoteFromModels(regular, stars);
+            if (fiesta) FiestaNoteAppearance.Apply(prefab);
             if (style == VisualStyle.EliteDrums)
                 NormalizeElitePreviewBars(prefab.GetComponent<FakeNote>());
             return prefab;

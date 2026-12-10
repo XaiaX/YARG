@@ -72,9 +72,9 @@ namespace YARG.Gameplay.Player
         private bool _pendingWildcardHit;
         internal EliteStaggeredRows StaggeredRows { get; private set; }
         internal bool UsesStaggeredRows => StaggeredRows != null;
-        internal bool ExpandThinBandFlams => UsesStaggeredRows && EliteHighwayStudy.MoveThinBands &&
+        internal bool ExpandThinBandFlams => StaggeredRows?.ThinBands == true && Player.Profile.MoveThinBands &&
             Player.Profile.DynamicFretWidths && Player.Profile.ExpandFretsForFlams;
-        internal bool UsesCompactFlams => !ExpandThinBandFlams && EliteHighwayStudy.StandardFlams && (EliteHighwayStudy.Anchored || UsesStaggeredRows);
+        internal bool UsesCompactFlams => !ExpandThinBandFlams && Player.Profile.CompactFlamGems;
         private FretArray _staggeredFrets;
         private FretArray HandFrets => _staggeredFrets != null && _staggeredFrets.gameObject.activeSelf
             ? _staggeredFrets : _fretArray;
@@ -263,9 +263,9 @@ namespace YARG.Gameplay.Player
             EngineParams = Player.IsReplay ? (DrumsEngineParameters) Player.EngineParameterOverride :
                 Player.EnginePreset.Drums.Create(StarMultiplierThresholds, SoloBonusStarMultiplierThresholds,
                     DrumsEngineParameters.DrumMode.ProFourLane,
-                    SettingsManager.Settings?.EliteHiHatClosureForgiveness.Value ?? false,
-                    lenientHiHatArticulation: SettingsManager.Settings?.LenientHiHatArticulation.Value ?? false,
-                    alternateGhostScoring: SettingsManager.Settings?.AlternateGhostScoring.Value ?? false);
+                    Player.Profile.HiHatClosureForgiveness ?? SettingsManager.Settings?.EliteHiHatClosureForgiveness.Value ?? false,
+                    lenientHiHatArticulation: Player.Profile.LenientHatArticulation ?? SettingsManager.Settings?.LenientHiHatArticulation.Value ?? false,
+                    alternateGhostScoring: Player.Profile.MissedGhostPreservesStreak ?? SettingsManager.Settings?.AlternateGhostScoring.Value ?? false);
             if (EngineContainer != null)
             {
                 if (Engine != null)
@@ -325,6 +325,24 @@ namespace YARG.Gameplay.Player
             return engine;
         }
 
+        internal static void BuildFretOrdering(Dictionary<int, HighwayOrderingInfo> ordering, EliteDrumsResolvedLayout layout, bool lefty)
+        {
+            int Position(int lane) => lefty ? layout.Lanes.Count - 1 - lane : lane;
+            ordering.Clear();
+            for (int pad = 0; pad <= (int) EliteDrumPad.RightCrash; pad++)
+            {
+                string source = IsFootPad(pad) && layout.KickMode == EliteDrumsLayoutKickMode.Split
+                    ? "kick1" : GetLayoutSource(pad);
+                if (layout.SourceToLane.TryGetValue(source, out int lane))
+                    ordering.Add(pad, new HighwayOrderingInfo(Position(lane),
+                        ColorProfile.EliteDrumsFretColorAdapter.EncodeSlot(layout.Lanes[lane].SavedColumn)));
+            }
+            if (layout.KickMode == EliteDrumsLayoutKickMode.Split)
+                ordering.Add(SECOND_KICK_RECEPTOR, new HighwayOrderingInfo(
+                    Position(layout.SourceToLane["kick2"]), ColorProfile.EliteDrumsFretColorAdapter.EncodeSlot(
+                        layout.Lanes[layout.SourceToLane["kick2"]].SavedColumn)));
+        }
+
         protected override void FinishInitialization()
         {
             Layout = EliteDrumsLayoutResolver.TryResolve(_cymbalLayout, out var selectedLayout)
@@ -332,7 +350,8 @@ namespace YARG.Gameplay.Player
             int activePlayers = GameManager.YargPlayers?.Count(p => !p.SittingOut) ?? GameManager.TotalPlayers;
             AppliesHighwayGrowth = Layout.GrowHighway && activePlayers <= 1;
             _highwayWidth = AppliesHighwayGrowth ? TRACK_WIDTH * Layout.TotalWeight / 5f : TRACK_WIDTH;
-            if (AppliesHighwayGrowth && Player.Profile.FretActivityMode != EliteFretActivityMode.Off &&
+            if (AppliesHighwayGrowth && (Player.Profile.EliteRows == EliteRowArrangement.Single ||
+                Player.Profile.EliteRows == EliteRowArrangement.Staggered && !UsesKickBars) && Player.Profile.FretActivityMode != EliteFretActivityMode.Off &&
                 Player.Profile.MaxDynamicFretScale > 0)
             {
                 // A highway wider than the sum of all caps could never be filled.
@@ -344,21 +363,8 @@ namespace YARG.Gameplay.Player
                 Layout.Lanes.Select(lane => string.Join(",", lane.EffectiveIds))
                     .SequenceEqual(compact.Lanes.Select(lane => string.Join(",", lane.EffectiveIds)));
             LaneCount = Layout.Lanes.Count;
-            _ordering.Clear();
-            for (int pad = 0; pad <= (int) EliteDrumPad.RightCrash; pad++)
-            {
-                string source = IsFootPad(pad) && Layout.KickMode == EliteDrumsLayoutKickMode.Split
-                    ? "kick1" : GetLayoutSource(pad);
-                if (Layout.SourceToLane.TryGetValue(source, out int lane))
-                    _ordering.Add(pad, new HighwayOrderingInfo(ApplyLefty(lane),
-                        ColorProfile.EliteDrumsFretColorAdapter.EncodeSlot(Layout.Lanes[lane].SavedColumn)));
-            }
-            if (Layout.KickMode == EliteDrumsLayoutKickMode.Split)
-                _ordering.Add(SECOND_KICK_RECEPTOR, new HighwayOrderingInfo(
-                    ApplyLefty(Layout.SourceToLane["kick2"]), ColorProfile.EliteDrumsFretColorAdapter.EncodeSlot(
-                        Layout.Lanes[Layout.SourceToLane["kick2"]].SavedColumn)));
-            StaggeredRows = (EliteHighwayStudy.StaggeredRows && UsesKickBars) || EliteHighwayStudy.ThinBands
-                ? new EliteStaggeredRows(_ordering, HighwayWidth, Player.Profile.LeftyFlip, EliteHighwayStudy.ThinBands, !UsesKickBars) : null;
+            BuildFretOrdering(_ordering, Layout, Player.Profile.LeftyFlip);
+            StaggeredRows = EliteHighwayStudy.CreateRows(Player.Profile.EliteRows, _ordering, HighwayWidth, Player.Profile.LeftyFlip, UsesKickBars);
             PrepareRollLayout(Engine);
             _fretArray.TrackWidth = HighwayWidth;
             _fretArray.UseKickFrets = UsesKickBars;
@@ -377,7 +383,8 @@ namespace YARG.Gameplay.Player
             }
             _fretArray.Initialize(_ordering, LaneCount, kickPrefab,
                 new ColorProfile.EliteDrumsFretColorAdapter(colors, slotEffects), Player.ThemePreset,
-                VisualStyle.FiveLaneDrums);
+                VisualStyle.EliteDrums);
+            _fretArray.SetEliteBeaterColors(colors, Player.Profile.LeftyFlip);
             _fretArray.SetColumnEdges(UsesActivityWidths ? _rollLayout.Sample(0) : Layout.GetRestingEdges(Player.Profile.LeftyFlip));
             if (Player.Profile.AutomaticFretColors)
                 _fretArray.ApplyAutomaticColors(Layout, colors, Player.Profile.LeftyFlip, _cymbalLayout, Player.Profile.FretGradient);
@@ -421,8 +428,8 @@ namespace YARG.Gameplay.Player
             root.transform.SetParent(_fretArray.transform, false);
             _staggeredFrets = root.AddComponent<FretArray>();
             _staggeredFrets.TrackWidth = HighwayWidth;
-            _staggeredFrets.Initialize(StaggeredRows.Ordering, StaggeredRows.Count, null,
-                new ColorProfile.EliteDrumsFretColorAdapter(colors, slotEffects), Player.ThemePreset, VisualStyle.FiveLaneDrums);
+            _staggeredFrets.InitializeEliteRowEffects(StaggeredRows.Ordering, StaggeredRows.Count,
+                new ColorProfile.EliteDrumsFretColorAdapter(colors, slotEffects), Player.ThemePreset);
             _staggeredFrets.PlaceStaggeredRows(StaggeredRows, Layout, colors, _cymbalLayout, Player.Profile.AutomaticFretColors);
             if (_staggeredFrets.ThinBandDivider != null)
             {
@@ -515,22 +522,22 @@ namespace YARG.Gameplay.Player
         private void UpdateDoubleKickWarning(double visualTime)
         {
             var settings = SettingsManager.Settings;
-            var style = settings?.EliteDoubleKickWarningStyle.Value ?? DoubleKickWarningStyle.EdgeRails;
-            bool through = settings?.EliteDoubleKickWarningThroughMeasures.Value ?? true;
-            bool combined = style == DoubleKickWarningStyle.EmberTrailsAndFlames;
+            var profile = Player.Profile;
+            var edge = profile.KickEdgeCue ?? settings?.EliteKickEdges.Value ?? EliteKickEdgeCue.Rails;
+            var beater = profile.KickBeaterCue ?? settings?.EliteKickBeaters.Value ?? EliteKickBeaterCue.Off;
+            bool through = profile.KickWarningThroughMeasures ?? settings?.EliteDoubleKickWarningThroughMeasures.Value ?? true;
             _visibleKickWindows.Clear();
             double horizon = visualTime;
-            if (style != DoubleKickWarningStyle.Off && style != DoubleKickWarningStyle.BeaterFlames && NoteSpeed > 0)
+            if (edge != EliteKickEdgeCue.Off && NoteSpeed > 0)
             {
                 horizon = visualTime + (ZeroFadePosition - STRIKE_LINE_POS) / NoteSpeed;
-                double start = style == DoubleKickWarningStyle.EdgeRails ? visualTime :
-                    visualTime - EliteDoubleKickWarningVisual.MAX_BEATER_RUNOUT / NoteSpeed;
+                double start = edge == EliteKickEdgeCue.Rails ? visualTime :
+                    visualTime - EliteDoubleKickWarningVisual.FIRE_STRIP_RUNOUT / NoteSpeed;
                 _doubleKickWarning.GetVisibleWindows(start, horizon, through, _visibleKickWindows);
             }
 
-            bool flames = (style == DoubleKickWarningStyle.BeaterFlames ||
-                (combined && (!(settings?.EliteDoubleKickFlamesRequireFullMultiplier.Value ?? true) ||
-                    Engine.BaseStats.ScoreMultiplier == CurrentMaxMultiplier))) &&
+            bool flames = (beater == EliteKickBeaterCue.Always ||
+                (beater == EliteKickBeaterCue.FullMultiplier && Engine.BaseStats.ScoreMultiplier == CurrentMaxMultiplier)) &&
                 _doubleKickWarning.IsActive(visualTime, through);
             if (!flames && _visibleKickWindows.Count == 0)
             {
@@ -545,12 +552,12 @@ namespace YARG.Gameplay.Player
                 _doubleKickVisual = root.AddComponent<EliteDoubleKickWarningVisual>();
             }
             _visibleKickMarkers.Clear();
-            if ((combined || style == DoubleKickWarningStyle.EmberTrails) && (settings?.ShowEliteKickSparks.Value ?? true))
+            if (edge == EliteKickEdgeCue.Embers && (profile.KickWarningSparks ?? settings?.ShowEliteKickSparks.Value ?? true))
                 _doubleKickWarning.GetEmberMarkers(visualTime, horizon, _visibleKickWindows, _visibleKickMarkers);
             float pulse = flames ? _doubleKickWarning.BeaterKickPulse(visualTime, through) : 0;
             _doubleKickVisual.Show(visualTime, NoteSpeed, ZeroFadePosition, _visibleKickWindows,
-                style == DoubleKickWarningStyle.EdgeRails, combined || style == DoubleKickWarningStyle.EmberTrails, _visibleKickMarkers,
-                settings?.StaggerEliteKickSparkAnimation.Value ?? true, flames, pulse);
+                edge == EliteKickEdgeCue.Rails, edge == EliteKickEdgeCue.Embers, _visibleKickMarkers,
+                profile.StaggerKickWarningSparks ?? settings?.StaggerEliteKickSparkAnimation.Value ?? true, flames, pulse);
         }
 
         private void UpdateOpenHatCadence(double visualTime)
@@ -677,36 +684,38 @@ namespace YARG.Gameplay.Player
         // those flags to TrackPlayer would draw a second, cross-pad-truncated strip.
         protected override bool ShouldSpawnNativeLane(EliteDrumNote note) => false;
 
-        private EliteRapidAlternation EffectiveRapidAlternation => UsesStaggeredRows || EliteHighwayStudy.OnlyCollisions
-            ? EliteRapidAlternation.None : EliteHighwayStudy.Anchored ? EliteRapidAlternation.Auto : Player.Profile.RapidAlternationThreshold;
+        private EliteRapidAlternation EffectiveRapidAlternation => UsesStaggeredRows ? EliteRapidAlternation.None : Player.Profile.RapidAlternationThreshold;
+
+        internal static float[] GetActiveWeights(YargProfile profile, EliteDrumsResolvedLayout layout, bool lefty)
+        {
+            var mode = profile.FretActivityMode;
+            float[] activeWeights = null;
+            if (mode == EliteFretActivityMode.FullyDynamic || (mode == EliteFretActivityMode.HybridDynamic &&
+                layout.TotalWeight > layout.Lanes.Count * profile.InactiveFretWeight))
+            {
+                activeWeights = new float[layout.Lanes.Count];
+                for (int column = 0; column < layout.Lanes.Count; column++)
+                    activeWeights[column] = mode == EliteFretActivityMode.FullyDynamic
+                        ? EliteDrumsLayoutPreset.MAX_FRET_WEIGHT : layout.GetLaneWeight(lefty ? layout.Lanes.Count - 1 - column : column);
+            }
+            return activeWeights;
+        }
 
         private void PrepareRollLayout(EliteDrumsEngine engine)
         {
-            if (StaggeredRows?.ThinBands == true && EliteHighwayStudy.MoveThinBands)
+            if (StaggeredRows?.ThinBands == true && Player.Profile.MoveThinBands)
                 StaggeredRows.PlanCollisions(NoteTrack.Notes, GetReceptorKey, GetRollStrips(), engine?.HiHatSustains, ExpandThinBandFlams);
             var cadence = Player.Profile.OpenHatPulseCadence;
             _openHatPulsePlan = cadence == DrumOpenHatPulseCadence.Auto && SyncTrack != null
                 ? OpenHatPulsePlan.FromChart(NoteTrack.Notes, SyncTrack) : OpenHatPulsePlan.Preview;
-            bool study = EliteHighwayStudy.Anchored;
             bool staggered = UsesStaggeredRows;
-            var mode = staggered ? EliteFretActivityMode.Off :
-                study ? EliteFretActivityMode.FullyDynamic : Player.Profile.FretActivityMode;
-            float[] activeWeights = null;
-            if (mode == EliteFretActivityMode.FullyDynamic || (mode == EliteFretActivityMode.HybridDynamic &&
-                Layout.TotalWeight > LaneCount * Player.Profile.InactiveFretWeight))
-            {
-                activeWeights = new float[LaneCount];
-                for (int column = 0; column < LaneCount; column++)
-                    activeWeights[column] = mode == EliteFretActivityMode.FullyDynamic
-                        ? EliteDrumsLayoutPreset.MAX_FRET_WEIGHT : Layout.GetLaneWeight(ApplyLefty(column));
-            }
             _rollLayout = new EliteDrumsRollLayout(GetRollStrips(), NoteTrack.Notes, LaneCount, Player.Profile.LeftyFlip,
                 GetReceptorKey, note => EliteDrumsRuntimeGeometry.GetCollisionPartner(this, note), GetVisualPosition,
-                SyncTrack, GetCenterDotFootprint, !staggered && (study || Player.Profile.DynamicFretWidths),
-                study ? !EliteHighwayStudy.StandardFlams : !staggered && Player.Profile.ExpandFretsForFlams, UsesKickBars,
+                SyncTrack, GetCenterDotFootprint, !staggered && Player.Profile.DynamicFretWidths,
+                !staggered && Player.Profile.ExpandFretsForFlams, UsesKickBars,
                 Layout.GetRestingEdges(Player.Profile.LeftyFlip), HighwayWidth, Layout.FitGemsToFret,
-                EffectiveRapidAlternation, activeWeights, study ? 1.25f : Player.Profile.MaxDynamicFretScale,
-                study ? .05f : Player.Profile.InactiveFretWeight, study);
+                EffectiveRapidAlternation, staggered ? null : GetActiveWeights(Player.Profile, Layout, Player.Profile.LeftyFlip), Player.Profile.MaxDynamicFretScale,
+                Player.Profile.InactiveFretWeight, !staggered && Player.Profile.AnchorFrets);
             _fretBoundaryDotSpacing = 0;
             UpdateFretBoundaryDotRows();
         }
@@ -737,13 +746,23 @@ namespace YARG.Gameplay.Player
             _fretArray.SetColumnEdges(_rollLayout?.Sample(visualTime));
             _fretArray.UpdateColorSplit(_rollLayout, visualTime);
             UpdateFretBoundaryDotRows();
-            _fretBoundaryDots?.Render(visualTime, NoteSpeed, ZeroFadePosition + NOTE_SPAWN_OFFSET);
+            if (_fretBoundaryDots != null && _fretBoundaryDots.gameObject.activeSelf)
+                _fretBoundaryDots.Render(visualTime, NoteSpeed, ZeroFadePosition + NOTE_SPAWN_OFFSET);
         }
 
         private void UpdateFretBoundaryDotRows()
         {
             if (_rollLayout == null || UsesStaggeredRows) return;
-            bool alwaysShow = Player.Profile.AlwaysShowFretDots == true;
+            var frequency = Player.Profile.MarkerFrequency;
+            if (frequency == EliteMarkerFrequency.Never)
+            {
+                if (_fretBoundaryDots != null && _fretBoundaryDots.gameObject.activeSelf)
+                    _fretBoundaryDots.gameObject.SetActive(false);
+                return;
+            }
+            if (_fretBoundaryDots != null && !_fretBoundaryDots.gameObject.activeSelf)
+                _fretBoundaryDots.gameObject.SetActive(true);
+            bool alwaysShow = frequency == EliteMarkerFrequency.Always;
             bool markExpandingFrets = Player.Profile.MarkExpandingFrets != false;
             if (_fretBoundaryDots == null)
             {
@@ -753,48 +772,14 @@ namespace YARG.Gameplay.Player
                 _fretBoundaryDots = root.AddComponent<EliteFretBoundaryDotVisual>();
                 _fretBoundaryDots.Diamond = Player.Profile.DiamondFretDots;
             }
-            _fretBoundaryDots.SizeScale = Mathf.Clamp(Player.Profile.FretDotSizePercent, 25, 200) / 100f;
-            _fretBoundaryDots.DynamicMarkerSize = Player.Profile.DynamicMarkerSize;
-            _fretBoundaryDots.SmallScale = Player.Profile.SmallFretDotPercent == 0 ? 0f :
-                Mathf.Clamp(Player.Profile.SmallFretDotPercent, 6.25f, 200f) / 100f;
-            var spacing = (FretBoundaryDotSubdivision)(Player.Profile.FretDotSubdivision ?? 32);
-            spacing = spacing is FretBoundaryDotSubdivision.Eighth or FretBoundaryDotSubdivision.Sixteenth
-                or FretBoundaryDotSubdivision.ThirtySecond or FretBoundaryDotSubdivision.SixtyFourth
-                or FretBoundaryDotSubdivision.HundredTwentyEighth
-                ? spacing : SettingsManager.DEFAULT_FRET_BOUNDARY_DOT_SPACING;
+            var spacing = _fretBoundaryDots.ApplyProfileStyle(Player.Profile);
             if (spacing == _fretBoundaryDotSpacing && alwaysShow == _alwaysShowFretBoundaryDots &&
                 markExpandingFrets == _markExpandingFrets) return;
             _fretBoundaryDotSpacing = spacing;
             _alwaysShowFretBoundaryDots = alwaysShow;
             _markExpandingFrets = markExpandingFrets;
-            Color32[] fretTints = null;
-            if (markExpandingFrets)
-            {
-                fretTints = new Color32[LaneCount];
-                for (int column = 0; column < LaneCount; column++)
-                {
-                    var color = GetFretSlotColor(column);
-                    fretTints[column] = new Color32(color.R, color.G, color.B, 255);
-                }
-            }
-            if (fretTints != null && Player.Profile.AutomaticFretColors)
-            {
-                _rollLayout.PrepareDotCymbals(GetVisualPosition, EffectiveRapidAlternation != EliteRapidAlternation.None);
-                var pairs = new (Color32 Left, Color32 Right, bool Paired)[LaneCount];
-                for (int column = 0; column < LaneCount; column++)
-                {
-                    var tints = FretArray.GetLaneTints(Layout.Lanes[ApplyLefty(column)], Player.ColorProfile.EliteDrums, _cymbalLayout);
-                    pairs[column] = Player.Profile.LeftyFlip ? (tints.Cymbal, tints.Drum, tints.Paired)
-                        : (tints.Drum, tints.Cymbal, tints.Paired);
-                    fretTints[column] = Color.Lerp(tints.Drum, tints.Cymbal, .5f);
-                }
-                _fretBoundaryDots.SplitTints = pairs;
-                _fretBoundaryDots.CymbalOnLeft = Player.Profile.LeftyFlip;
-                _fretBoundaryDots.CymbalCueTint = note => Player.ColorProfile.EliteDrums.GetNoteColor(
-                    EliteDrumsColorRoles.GetHandRole(note, Player.Profile.KeepOriginalCymbalColors)).ToUnityColor();
-            }
-            else _fretBoundaryDots.SplitTints = null;
-            _fretBoundaryDots.SetRows(_rollLayout, (int)spacing, alwaysShow, markExpandingFrets, fretTints);
+            _fretBoundaryDots.SetEliteRows(_rollLayout, spacing, Player.Profile, Layout, _cymbalLayout,
+                Player.ColorProfile.EliteDrums, Player.Profile.LeftyFlip, GetVisualPosition);
         }
 
         private int GetCenterDotFootprint(EliteDrumNote note)
@@ -1275,6 +1260,10 @@ namespace YARG.Gameplay.Player
             // Elite bindings retain the legacy actions for generated targets, but only the
             // selected chart's action family may reach its typed engine or replay recording.
             var action = input.GetAction<EliteDrumsAction>();
+            var hatMapping = Player.Profile.HiHatInputMapping ?? Player.Bindings?[GameMode.EliteDrums].InferredHiHatMapping;
+            if (!HiHatPedalStateBinding.UsesBinding(hatMapping, action)) return true;
+            if (action == EliteDrumsAction.EliteHiHatPedalState && hatMapping == EliteHiHatMapping.StrikeAndPedalReport)
+                return true; // The CC describes the upcoming strike. Only the pedal note scores a foot hit.
             if (action is EliteDrumsAction.EliteHiHat or EliteDrumsAction.EliteHiHatPedalState or
                 EliteDrumsAction.EliteHiHatPedalHit)
             {
@@ -1293,7 +1282,7 @@ namespace YARG.Gameplay.Player
                     // Record the state used by this strike, including changes made before
                     // song start or while paused. Replay must not sample a live device.
                     QueueGameplayInput(GameInput.Create(input.Time, EliteDrumsAction.EliteHiHatPedalState,
-                        pedal.ReadStateAtStrike()));
+                        pedal.ReadStateAtStrike(hatMapping == EliteHiHatMapping.StrikeAndPedalReport)));
                 }
                 return false;
             }

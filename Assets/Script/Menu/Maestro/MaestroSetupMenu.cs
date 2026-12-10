@@ -1443,18 +1443,17 @@ namespace YARG.Menu.Maestro
 
             if (player.GameMode == GameMode.EliteDrums)
             {
-                AddAdjustmentToggle(dialog, Localize.Key("Menu.DifficultySelect", "AutoHiHatPedal"),
-                    player.AutoHiHatPedal, enabled =>
+                if (player.Instrument == Instrument.EliteDrums && player.EliteDrumsDownchartTarget == null)
                 {
-                    Session.StageAutoHiHatPedal(_selectedProfileId, enabled);
-                    RefreshView();
-                });
-                AddAdjustmentToggle(dialog, Localize.Key("Menu.DifficultySelect", "NoHiHatPedal"),
-                    player.NoHiHatPedal, enabled =>
-                {
-                    Session.StageNoHiHatPedal(_selectedProfileId, enabled);
-                    RefreshView();
-                });
+                    var title = Localize.Key("Menu.DifficultySelect", "PedalMode");
+                    AddAdjustmentToggle(dialog, $"{title} — {player.PedalMode.ToLocalizedName()}", false, _ =>
+                    {
+                        DialogManager.Instance.ClearDialog();
+                        ShowAdjustmentChoices(player, title, (ElitePedalMode[])Enum.GetValues(typeof(ElitePedalMode)),
+                            player.PedalMode, mode => mode.ToLocalizedName(),
+                            mode => Session.StagePedalMode(_selectedProfileId, mode), rightSelectionIndex);
+                    });
+                }
                 ModifierItem sustainWidth = null;
                 AddAdjustmentToggle(dialog, Localize.Key("Menu.DifficultySelect", "HideHiHatSustains"),
                     player.HideHiHatSustains, enabled =>
@@ -1522,18 +1521,24 @@ namespace YARG.Menu.Maestro
                 DialogManager.Instance == null)
                 return;
 
-            string title = Localize.Key("Menu.DifficultySelect", "DedicatedOpenLane");
+            ShowAdjustmentChoices(player, Localize.Key("Menu.DifficultySelect", "DedicatedOpenLane"),
+                OpenLaneOptions, player.OpenLaneDisplayType, option => option.ToLocalizedName(),
+                option => Session.StageOpenLaneDisplayType(_selectedProfileId, option), rightSelectionIndex);
+        }
+
+        private void ShowAdjustmentChoices<T>(MaestroStagedPlayer player, string title, IEnumerable<T> options,
+            T selectedValue, Func<T, string> label, Action<T> stage, int rightSelectionIndex)
+        {
             var dialog = DialogManager.Instance.ShowList($"{title} — {player.Name}");
             dialog.ClearButtons();
             dialog.ClearList();
 
-            foreach (var option in OpenLaneOptions)
+            foreach (var option in options)
             {
-                var capture = option;
-                bool selected = player.OpenLaneDisplayType == option;
-                AddAdjustmentToggle(dialog, capture.ToLocalizedName(), selected, _ =>
+                bool selected = EqualityComparer<T>.Default.Equals(selectedValue, option);
+                AddAdjustmentToggle(dialog, label(option), selected, _ =>
                 {
-                    Session.StageOpenLaneDisplayType(_selectedProfileId, capture);
+                    stage(option);
                     RefreshView();
                     DialogManager.Instance.ClearDialog();
                     ShowAdjustmentPicker(AdjustmentCategory.Accessibility);

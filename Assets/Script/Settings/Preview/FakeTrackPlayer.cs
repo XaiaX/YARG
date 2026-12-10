@@ -22,7 +22,7 @@ using Random = UnityEngine.Random;
 
 namespace YARG.Settings.Preview
 {
-    public class FakeTrackPlayer : MonoBehaviour
+    public partial class FakeTrackPlayer : MonoBehaviour
     {
         public struct Info
         {
@@ -289,8 +289,9 @@ namespace YARG.Settings.Preview
                 var layout = CurrentGameModeInfo.EliteLayout;
                 if (!_initialized || layout == null || _fretArray == null) return;
                 _fretArray.MirrorPreviewColumns();
+                ConfigureEliteRows(layout);
                 _fretArray.SetColumnEdges(layout.GetRestingEdges(value));
-                ApplyAutomaticFretColors(ColorProfile);
+                ApplyEliteFretColors(ColorProfile);
             }
         }
         public EliteFlatFlamStyle FlatFlamStyle { get; set; }
@@ -299,7 +300,12 @@ namespace YARG.Settings.Preview
         public bool UseCymbalModels { get; set; } = true;
         public bool AutomaticFretColors { get; set; }
         public EliteFretGradient FretGradient { get; set; }
-        public bool UseVolumeCymbals { get; set; } = YargProfile.DEFAULT_USE_VOLUME_CYMBALS;
+        private bool _useVolumeCymbals = YargProfile.DEFAULT_USE_VOLUME_CYMBALS;
+        public bool UseVolumeCymbals
+        {
+            get => _useVolumeCymbals || _previewTheme?.ForceVolumeCymbals == true;
+            set => _useVolumeCymbals = value;
+        }
         internal EliteGlowPreview GlowPreview { get; set; }
         public DrumOpenHatGlow OpenHatGlow { get; set; } = DrumOpenHatGlowExtensions.DEFAULT_MODE;
         public DrumOpenHatPulseCadence OpenHatPulseCadence { get; set; }
@@ -349,6 +355,7 @@ namespace YARG.Settings.Preview
         private EliteDrumsLayoutPreset _eliteProjectionLayout;
         /// <summary>Allows structurally valid incomplete layouts for editor previews only.</summary>
         public bool AllowIncompleteEliteLayoutPreview { get; set; }
+        public ThemePreset ThemeOverride { get; set; }
         public ColorProfile ColorProfileOverride { get; set; }
         public HighwayPreset HighwayPreset { get; private set; }
         private bool _initialized;
@@ -361,7 +368,7 @@ namespace YARG.Settings.Preview
         private void Start()
         {
             if (_initialized) return;
-            Initialize(ThemePreset.Default, _notePool,
+            Initialize(ThemeOverride ?? ThemePreset.Default, _notePool,
                 CreatePreviewNotePrefab,
                 PresetsTab.GetLastSelectedPreset(CustomContentManager.CameraSettings),
                 ColorProfileOverride ?? PresetsTab.GetLastSelectedPreset(CustomContentManager.ColorProfiles),
@@ -388,6 +395,7 @@ namespace YARG.Settings.Preview
             if (_initialized) throw new InvalidOperationException("Preview is already initialized.");
             if (notePool == null) throw new ArgumentNullException(nameof(notePool));
             _notePool = notePool;
+            _previewTheme = theme;
             CameraPreset = cameraPreset;
             if (SelectedGameMode == GameMode.EliteDrums)
                 colorProfile = ColorProfile.ForEliteLayout(colorProfile, EliteLayoutOverride);
@@ -471,6 +479,14 @@ namespace YARG.Settings.Preview
             var style = SelectedGameMode == GameMode.EliteDrums ? VisualStyle.FiveLaneDrums
                 : VisualStyleHelpers.GetVisualStyle(SelectedGameMode, CurrentGameModeInfo.UseProKeys ? Instrument.ProKeys : Instrument.FiveFretGuitar);
 
+            if (initializeFrets == null &&
+                (CurrentGameModeInfo.UseKickFrets || CurrentGameModeInfo.EliteLayout?.KickMode == EliteDrumsLayoutKickMode.Bars))
+            {
+                var info = CurrentGameModeInfo;
+                info.KickFretPrefab = ThemeManager.Instance.CreateKickFretPrefabFromTheme(theme, style);
+                CurrentGameModeInfo = info;
+            }
+
             // Create frets and put them on the right layer
             if (_fretArray != null) _fretArray.TrackWidth = CurrentGameModeInfo.HighwayWidth;
             if (initializeFrets != null)
@@ -504,9 +520,10 @@ namespace YARG.Settings.Preview
                     }
                     _fretArray.UseKickFrets = resolved.KickMode == EliteDrumsLayoutKickMode.Bars;
                     _fretArray.Initialize(ordering, resolved.Lanes.Count, CurrentGameModeInfo.KickFretPrefab,
-                        CreateEliteDrumsFretColorProvider(resolved, colorProfile.EliteDrums), theme, style);
+                        CreateEliteDrumsFretColorProvider(resolved, colorProfile.EliteDrums), theme, VisualStyle.EliteDrums);
                     _fretArray.SetColumnEdges(resolved.GetRestingEdges(LeftyFlip));
-                    ApplyAutomaticFretColors(colorProfile);
+                    ConfigureEliteRows(resolved);
+                    ApplyEliteFretColors(colorProfile);
                 }
                 else
                 {
@@ -575,7 +592,7 @@ namespace YARG.Settings.Preview
                 _fretArray.RecolorFrets(
                     CreateEliteDrumsFretColorProvider(CurrentGameModeInfo.EliteLayout, colorProfile.EliteDrums),
                     index => index);
-                ApplyAutomaticFretColors(colorProfile);
+                ApplyEliteFretColors(colorProfile);
             }
             else if (_fretArray != null && CurrentGameModeInfo.FretColorProvider != null
                 && !(SelectedGameMode == GameMode.ProKeys && !UseFiveLaneKeys))
@@ -591,9 +608,17 @@ namespace YARG.Settings.Preview
                 RecolorProKeysOverlay(colorProfile.ProKeys);
         }
 
-        private void ApplyAutomaticFretColors(ColorProfile colors)
+        private void ApplyEliteFretColors(ColorProfile colors)
         {
-            if (AutomaticFretColors && SelectedGameMode == GameMode.EliteDrums && CurrentGameModeInfo.EliteLayout != null)
+            if (SelectedGameMode != GameMode.EliteDrums || CurrentGameModeInfo.EliteLayout == null) return;
+            _fretArray.SetEliteBeaterColors(colors.EliteDrums, LeftyFlip);
+            if (_splitFrets != null && PreviewRows != null)
+            {
+                _splitFrets.RecolorFrets(CreateEliteDrumsFretColorProvider(CurrentGameModeInfo.EliteLayout, colors.EliteDrums));
+                _splitFrets.PlaceStaggeredRows(PreviewRows, CurrentGameModeInfo.EliteLayout, colors.EliteDrums,
+                    EliteLayoutOverride, AutomaticFretColors);
+            }
+            if (AutomaticFretColors)
                 _fretArray.ApplyAutomaticColors(CurrentGameModeInfo.EliteLayout, colors.EliteDrums, LeftyFlip, EliteLayoutOverride, FretGradient);
         }
 
@@ -697,7 +722,7 @@ namespace YARG.Settings.Preview
                         : (Func<int, int>)(index => index);
                 }
                 _fretArray.RecolorFrets(fretColors, colorIndexRemap);
-                ApplyAutomaticFretColors(colorProfile);
+                ApplyEliteFretColors(colorProfile);
             }
 
             if (SelectedGameMode == GameMode.ProKeys && !UseFiveLaneKeys)
@@ -710,6 +735,7 @@ namespace YARG.Settings.Preview
         private ElitePreviewDescriptor? _eliteSpotlight;
         private EliteDrumsColorRole? _eliteColorSpotlight;
         private int _eliteColorSample;
+        private int _eliteKickCompanionStep;
         private bool _eliteSpotlightStarPower;
 
         /// <summary>Shows each playable appearance for the edited color twice in succession.</summary>
@@ -727,10 +753,13 @@ namespace YARG.Settings.Preview
                 _eliteColorSpotlight = role;
                 _eliteSpotlightStarPower = starPower;
                 _eliteColorSample = 0;
+                _eliteKickCompanionStep = 0;
             }
             // Keep the usual inspection time even for a single pedal model, and finish on a complete pass.
             int passLength = EliteDrumsFakeNoteGenerator.ColorPassLength(role);
-            int passes = (_eliteColorSample + SPOTLIGHT_NOTE_COUNT + passLength - 1) / passLength;
+            int noteCount = role is EliteDrumsColorRole.Kick or EliteDrumsColorRole.DoubleKick
+                ? SPOTLIGHT_NOTE_COUNT * 2 : SPOTLIGHT_NOTE_COUNT;
+            int passes = (_eliteColorSample + noteCount + passLength - 1) / passLength;
             _spotlightRemaining = passes * passLength - _eliteColorSample;
         }
 
@@ -856,6 +885,21 @@ namespace YARG.Settings.Preview
                     }
                     sample -= comparisonBeats;
                 }
+                if (role is EliteDrumsColorRole.Kick or EliteDrumsColorRole.DoubleKick)
+                {
+                    role = sample % 2 == 0 ? EliteDrumsColorRole.Kick : EliteDrumsColorRole.DoubleKick;
+                    sample /= 2;
+                }
+                else if (role != EliteDrumsColorRole.KickFlam)
+                {
+                    var kick = generator.CreateKickCompanion(time, _eliteKickCompanionStep);
+                    _eliteKickCompanionStep = (_eliteKickCompanionStep + 1) % EliteDrumsFakeNoteGenerator.CompanionCycleLength;
+                    if (kick != null)
+                    {
+                        kick.ForceStarPower = _eliteSpotlightStarPower;
+                        chord.Add(kick);
+                    }
+                }
                 var variation = generator.CreateColorVariation(time, role, sample / 2);
                 variation.ForceStarPower = _eliteSpotlightStarPower;
                 return variation;
@@ -933,6 +977,7 @@ namespace YARG.Settings.Preview
             EliteDrumsResolvedLayout layout)
         {
             if (layout == null) return;
+            MarkEliteKickChords(notes, layout);
             for (int i = 0; i < notes.Count; i++)
             {
                 var first = notes[i];
@@ -956,6 +1001,31 @@ namespace YARG.Settings.Preview
                     second.OffsetElitePair = true;
                     first.ElitePairPartner = second;
                     second.ElitePairPartner = first;
+                }
+            }
+        }
+
+        private static void MarkEliteKickChords(IReadOnlyList<FakeNoteData> notes, EliteDrumsResolvedLayout layout)
+        {
+            if (layout.KickMode != EliteDrumsLayoutKickMode.Bars) return;
+            foreach (var kick in notes)
+            {
+                if (kick.EliteDescriptor?.Role is not (EliteDrumsColorRole.Kick or EliteDrumsColorRole.DoubleKick or EliteDrumsColorRole.KickFlam))
+                    continue;
+                kick.EliteKickHasPedal = false;
+                kick.EliteKickHandColumns = 0;
+                foreach (var member in notes)
+                {
+                    if (member.Time != kick.Time || member.EliteDescriptor is not { } descriptor) continue;
+                    if (descriptor.Role is EliteDrumsColorRole.Stomp or EliteDrumsColorRole.Splash)
+                    {
+                        kick.EliteKickHasPedal = true;
+                    }
+                    else if (!descriptor.IsBar && EliteSource(descriptor.Role) is { } source &&
+                        layout.SourceToLane.TryGetValue(source, out int column))
+                    {
+                        kick.EliteKickHandColumns |= 1 << column;
+                    }
                 }
             }
         }
@@ -1097,9 +1167,19 @@ namespace YARG.Settings.Preview
                 MarkEliteOffsetPairs(notesToSpawn, CurrentGameModeInfo.EliteLayout);
                 if (SelectedGameMode is GameMode.FourLaneDrums or GameMode.FiveLaneDrums)
                     MarkClassicKickFlamColumns(notesToSpawn);
+                if (EliteHighwayProfile != null && SelectedGameMode == GameMode.EliteDrums)
+                    PlanPreviewChord(notesToSpawn);
                 foreach (var noteToSpawn in notesToSpawn) SpawnNote(noteToSpawn);
             }
 
+            if (_splitFrets != null && PreviewRows?.ThinBands == true)
+                _splitFrets.UpdateThinBands(PreviewRows, PreviewTime);
+            if (_previewRoll != null)
+            {
+                _fretArray.SetColumnEdges(_previewRoll.Sample(PreviewTime));
+                _fretArray.UpdateColorSplit(_previewRoll, PreviewTime);
+                _previewDots?.Render(PreviewTime, NOTE_SPEED, TrackPlayer.NOTE_SPAWN_OFFSET);
+            }
             var spawned = new List<IPoolable>(_notePool.AllSpawned);
             foreach (var pooled in spawned)
             {

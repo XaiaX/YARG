@@ -65,6 +65,7 @@ namespace YARG.Menu.Settings.Visuals
         protected override void OnSettingInit()
         {
             _ignoreCallback = true;
+            _slider.WholePercent = Setting.WholePercent;
             _slider.MinimumValue = Setting.Min;
             _slider.MaximumValue = Setting.Max;
 
@@ -86,14 +87,14 @@ namespace YARG.Menu.Settings.Visuals
                 new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Increase", () =>
                 {
                     var range = Setting.Max - Setting.Min;
-                    Setting.Value += range / 20f;
+                    Setting.Value += Setting.WholePercent ? 1f : range / 20f;
 
                     RefreshVisual();
                 }),
                 new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Decrease", () =>
                 {
                     var range = Setting.Max - Setting.Min;
-                    Setting.Value -= range / 20f;
+                    Setting.Value -= Setting.WholePercent ? 1f : range / 20f;
 
                     RefreshVisual();
                 })

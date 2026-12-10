@@ -18,6 +18,7 @@ using YARG.Menu.Persistent;
 using YARG.Menu.Data;
 using YARG.Settings.Customization;
 using YARG.Settings.Metadata;
+using YARG.Themes;
 using PreviewOptionsDropdown = YARG.Settings.Metadata.PreviewOptionsDropdown;
 
 namespace YARG.Menu.HighwayConfiguration
@@ -69,6 +70,7 @@ namespace YARG.Menu.HighwayConfiguration
         private ColorProfile[] _previewColors;
         private ColorProfile _previewColorProfile;
         private TrackPreviewBuilder _previewBuilder;
+        private ThemePreset _previewTheme;
         private bool _keepOriginalCymbalColors;
         private bool _automaticFretColors;
         private EliteFretGradient _fretGradient;
@@ -751,6 +753,7 @@ namespace YARG.Menu.HighwayConfiguration
             _acceptProfileLayout = null;
             _acceptProfileColor = null;
             _acceptProfileLeftyFlip = null;
+            _previewTheme = null;
             _flatFlamStyle = EliteFlatFlamStyle.Classic;
             _flamLayout = DrumFlamLayout.V;
             _keepOriginalCymbalColors = false;
@@ -776,10 +779,10 @@ namespace YARG.Menu.HighwayConfiguration
             Func<ColorProfile, bool> acceptColor, Func<bool, bool> acceptLeftyFlip,
             DrumFlamLayout flamLayout = DrumFlamLayout.V, bool keepOriginalCymbalColors = false,
             bool useVolumeCymbals = YargProfile.DEFAULT_USE_VOLUME_CYMBALS, DrumOpenHatGlow openHatGlow = DrumOpenHatGlowExtensions.DEFAULT_MODE, DrumOpenHatPulseCadence openHatPulseCadence = DrumOpenHatPulseCadence.Auto, bool automaticFretColors = false, EliteFretGradient fretGradient = EliteFretGradient.Interlocking,
-            EliteFlatFlamStyle flatFlamStyle = EliteFlatFlamStyle.Classic, Action ready = null) =>
+            EliteFlatFlamStyle flatFlamStyle = EliteFlatFlamStyle.Classic, Action ready = null, ThemePreset theme = null) =>
             InitializeForProfileCore(layout, previewColor, leftyFlip, null,
                 commit ?? throw new ArgumentNullException(nameof(commit)), closed, isProfileCurrent,
-                acceptLayout, acceptColor, acceptLeftyFlip, flamLayout, keepOriginalCymbalColors, useVolumeCymbals, openHatGlow, openHatPulseCadence, automaticFretColors, fretGradient, flatFlamStyle, ready);
+                acceptLayout, acceptColor, acceptLeftyFlip, flamLayout, keepOriginalCymbalColors, useVolumeCymbals, openHatGlow, openHatPulseCadence, automaticFretColors, fretGradient, flatFlamStyle, ready, theme);
 
         private void InitializeForProfileCore(EliteDrumsLayoutPreset layout, ColorProfile previewColor,
             bool leftyFlip, Action<EliteDrumsLayoutPreset> save,
@@ -787,7 +790,7 @@ namespace YARG.Menu.HighwayConfiguration
             Func<bool> isProfileCurrent, Func<EliteDrumsLayoutPreset, bool> acceptLayout,
             Func<ColorProfile, bool> acceptColor, Func<bool, bool> acceptLeftyFlip, DrumFlamLayout flamLayout,
             bool keepOriginalCymbalColors, bool useVolumeCymbals, DrumOpenHatGlow openHatGlow, DrumOpenHatPulseCadence openHatPulseCadence, bool automaticFretColors = false, EliteFretGradient fretGradient = EliteFretGradient.Interlocking,
-            EliteFlatFlamStyle flatFlamStyle = EliteFlatFlamStyle.Classic, Action ready = null)
+            EliteFlatFlamStyle flatFlamStyle = EliteFlatFlamStyle.Classic, Action ready = null, ThemePreset theme = null)
         {
             var current = isProfileCurrent ?? throw new ArgumentNullException(nameof(isProfileCurrent));
             var layoutAccepted = acceptLayout ?? throw new ArgumentNullException(nameof(acceptLayout));
@@ -800,7 +803,7 @@ namespace YARG.Menu.HighwayConfiguration
             if (_initialized && IsDirty)
             {
                 RequestDiscard(() => InitializeForProfileCore(layout, previewColor, leftyFlip, save, commit,
-                    closed, current, layoutAccepted, colorAccepted, leftyAccepted, flamLayout, keepOriginalCymbalColors, useVolumeCymbals, openHatGlow, openHatPulseCadence, automaticFretColors, fretGradient, flatFlamStyle, ready));
+                    closed, current, layoutAccepted, colorAccepted, leftyAccepted, flamLayout, keepOriginalCymbalColors, useVolumeCymbals, openHatGlow, openHatPulseCadence, automaticFretColors, fretGradient, flatFlamStyle, ready, theme));
                 return;
             }
 
@@ -813,6 +816,7 @@ namespace YARG.Menu.HighwayConfiguration
             _acceptProfileColor = colorAccepted;
             _acceptProfileLeftyFlip = leftyAccepted;
             _previewColorProfile = previewColor;
+            _previewTheme = theme;
             _leftyFlip = leftyFlip;
             _flatFlamStyle = flatFlamStyle;
             _flamLayout = flamLayout;
@@ -823,11 +827,10 @@ namespace YARG.Menu.HighwayConfiguration
             _openHatGlow = openHatGlow;
             _openHatPulseCadence = openHatPulseCadence;
             _commitDraft = commit;
-            InitializeCore(layout, save, closed);
+            InitializeCore(layout, save, closed, ready);
             _lastAcceptedProfileLayout = layout.Copy();
             _profileSelectedLayoutId = layout.Id;
             _lastEditorLayoutId = layout.Id;
-            ready?.Invoke();
             if (_leftyFlipToggle != null) _leftyFlipToggle.SetIsOnWithoutNotify(leftyFlip);
         }
 
@@ -850,7 +853,7 @@ namespace YARG.Menu.HighwayConfiguration
             InitializeCore(preset, save, closed);
         }
 
-        private void InitializeCore(EliteDrumsLayoutPreset preset, Action<EliteDrumsLayoutPreset> save, Action closed)
+        private void InitializeCore(EliteDrumsLayoutPreset preset, Action<EliteDrumsLayoutPreset> save, Action closed, Action beforeRender = null)
         {
             InitializeControls();
             if (_previewColor != null)
@@ -890,6 +893,7 @@ namespace YARG.Menu.HighwayConfiguration
             _newCopy = false;
             gameObject.SetActive(true);
             _navigation.PushNavGroupToStack();
+            beforeRender?.Invoke();
             Render();
             var firstRow = GetNavigationRows().FirstOrDefault();
             firstRow?.FirstOrDefault()?.SetSelected(true, SelectionOrigin.Programmatically);
@@ -1253,8 +1257,20 @@ namespace YARG.Menu.HighwayConfiguration
                 new(MenuAction.Left, "Menu.Common.Left", () => NavigateGrid(-1, 0), hide: true),
                 new(MenuAction.Right, "Menu.Common.Right", () => NavigateGrid(1, 0), hide: true),
                 NavigationScheme.Entry.NavigateSelect,
+                new(MenuAction.Yellow, "Menu.Settings.PreviewTheme", ChoosePreviewTheme),
                 new(MenuAction.Red, "Menu.Common.Back", Back)
             }, false));
+        }
+
+        private void ChoosePreviewTheme()
+        {
+            if (!_initialized || !BackgroundInputAllowed) return;
+            YARG.Menu.Settings.SettingsMenu.ShowPreviewThemes(_previewTheme ?? PresetSubTab.PreviewTheme, theme =>
+            {
+                _previewTheme = theme;
+                if (_profileContextIsCurrent == null) PresetSubTab.PreviewTheme = theme;
+                RebuildPreview();
+            });
         }
 
         public void NavigateGrid(int horizontal, int vertical)
@@ -1485,8 +1501,10 @@ namespace YARG.Menu.HighwayConfiguration
             {
                 StartingGameMode = YARG.Core.GameMode.EliteDrums,
                 EliteLayoutOverride = _draft.Copy(),
+                EliteHighwayProfile = _moreProfile,
                 AllowIncompleteEliteLayoutPreview = true,
                 ColorProfileOverride = _previewColorProfile,
+                ThemeOverride = _previewTheme ?? PresetSubTab.PreviewTheme,
                 KeepOriginalCymbalColors = _keepOriginalCymbalColors,
                 AutomaticFretColors = _automaticFretColors,
                 FretGradient = _fretGradient,

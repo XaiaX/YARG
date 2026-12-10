@@ -2,6 +2,7 @@ using Minis;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using YARG.Core.Input;
+using YARG.Core.Game;
 
 namespace YARG.Input
 {
@@ -17,14 +18,25 @@ namespace YARG.Input
             return control is ButtonControl or MidiValueControl;
         }
 
-        internal bool ReadStateAtStrike()
+        internal static bool UsesBinding(EliteHiHatMapping? mode, EliteDrumsAction action) => action switch
+        {
+            EliteDrumsAction.EliteClosedHiHat or EliteDrumsAction.EliteOpenHiHat or
+                EliteDrumsAction.EliteSizzleHiHat or EliteDrumsAction.EliteHiHatPosition =>
+                mode is not (EliteHiHatMapping.StrikeAndPedalReport or EliteHiHatMapping.StrikeAndLivePedal),
+            EliteDrumsAction.EliteHiHat or EliteDrumsAction.EliteHiHatPedalState =>
+                mode != EliteHiHatMapping.SeparateNotes,
+            _ => true
+        };
+
+        internal bool ReadStateAtStrike(bool useCurrentCc = false)
         {
             foreach (var binding in _bindings)
             {
-                if (!binding.Control.device.added) continue;
+                if (!binding.Control.device.added || (useCurrentCc && binding.Control is not MidiValueControl))
+                    continue;
                 // MIDI CC messages already arrive in order through their calibrated,
                 // debounced state. Keep an unobserved inverted CC open after resolution.
-                if (binding.Control is MidiValueControl)
+                if (binding.Control is MidiValueControl && !useCurrentCc)
                 {
                     if (binding.IsPressed) return true;
                     continue;

@@ -147,6 +147,44 @@ namespace YARG.Tests.PlayMode
                 "A release while gameplay is gated must be restored before the next strike and recorded.");
         }
 
+        [UnityTest, Timeout(90000)]
+        public IEnumerator TurboCcBeforeNote46SelectsArticulationWithoutAddingPedalHits()
+        {
+            var profile = Profile();
+            profile.AutoHiHatPedal = false;
+            profile.HiHatInputMapping = EliteHiHatMapping.StrikeAndPedalReport;
+            Fixture = new InitializedElitePlayerFixture();
+            yield return Fixture.Initialize(PreparedElitePlayerFixture.CreateChart(
+                Hat(1, EliteDrumsHatState.Closed), Hat(2, EliteDrumsHatState.Open)),
+                profile, EliteDrumsLayoutPreset.Full, noFail: true);
+            ConfigureBindings(profile.GameMode, useCc: true);
+            var bindings = Fixture.Session.GetType().GetProperty("Bindings").GetValue(Fixture.Session);
+            var collection = bindings.GetType().GetProperty("Item").GetValue(bindings, new object[] { profile.GameMode });
+            var note = (InputControl)_midiDevice.GetType().GetMethod("GetNote").Invoke(_midiDevice, new object[] { 46 });
+            Bind(collection, "EliteDrums.HiHat", note);
+            Bind(collection, "EliteDrums.OpenHiHat", note); // An assignment saved under the other mode.
+            double start = InputState.currentTime;
+            profile.InputCalibrationSeconds = start - 1d;
+            foreach (byte position in new byte[] { 127, 0 })
+            {
+                if (position == 0)
+                    while (InputState.currentTime - start < 1d) yield return null;
+                double time = InputState.currentTime;
+                QueueMidiByte(_ccControl, position, time);
+                QueueMidiByte(note, 100, time);
+                QueueMidiByte(note, 0, time);
+                UpdateInputs(time);
+            }
+            Assert.That(Playable.Notes.All(n => n.WasHit), Is.True);
+            Assert.That(Convert.ToInt32(Stat(Engine(Fixture.Player), "Overhits")), Is.Zero);
+            var recorded = (IEnumerable<GameInput>)Fixture.Player.GetType().GetProperty("ReplayInputs")
+                .GetValue(Fixture.Player);
+            Assert.That(recorded.Where(i => i.Action == (int)EliteDrumsAction.EliteHiHatPedalState)
+                .Select(i => i.Button), Is.EqualTo(new[] { true, false }));
+            Assert.That(recorded.Any(i => i.Action == (int)EliteDrumsAction.EliteHiHatPedalHit ||
+                i.Action == (int)EliteDrumsAction.EliteOpenHiHat), Is.False);
+        }
+
         private void ConfigureBindings(YARG.Core.GameMode mode, bool useCc = false, bool legacyCc = false)
         {
             _device = InputSystem.AddDevice<Gamepad>();
@@ -199,10 +237,13 @@ namespace YARG.Tests.PlayMode
         private void SendCc(byte value)
         {
             double time = InputState.currentTime;
-            typeof(InputSystem).GetMethod("QueueDeltaStateEvent").MakeGenericMethod(typeof(byte))
-                .Invoke(null, new object[] { _ccControl, value, time });
+            QueueMidiByte(_ccControl, value, time);
             UpdateInputs(time);
         }
+
+        private static void QueueMidiByte(InputControl control, byte value, double time) =>
+            typeof(InputSystem).GetMethod("QueueDeltaStateEvent").MakeGenericMethod(typeof(byte))
+                .Invoke(null, new object[] { control, value, time });
 
         private void UpdateInputs(double time)
         {

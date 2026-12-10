@@ -73,6 +73,16 @@ namespace YARG.Menu.ProfileInfo
                 _controlChooseContainer.SetActive(false);
                 _manualMidiPicker.gameObject.SetActive(false);
                 bool canBrowse = _manualMidiPicker.Prepare(_profileBindings, _binding);
+                if (canBrowse)
+                {
+                    _browseMidiButton.GetComponentInChildren<YARG.Localization.LocalizeText>(true)
+                        .SetLocalizationKey(_manualMidiPicker.BrowseKey);
+                    foreach (var caption in _manualMidiPicker.GetComponentsInChildren<YARG.Localization.LocalizeText>(true))
+                    {
+                        if (caption.GetComponentInParent<Button>() == null)
+                            caption.SetLocalizationKey(_manualMidiPicker.BrowseKey);
+                    }
+                }
                 _browseMidiButton.gameObject.SetActive(canBrowse);
                 var closePosition = (RectTransform)_waitingCloseButton.transform.parent;
                 closePosition.anchoredPosition = closePosition.anchoredPosition.WithX(canBrowse ? 172 : 0);
@@ -168,7 +178,7 @@ namespace YARG.Menu.ProfileInfo
                 {
                     if (CanNavigate(context)) CancelAndClose();
                 }, hide: hasAssignedKeyboard));
-                entries.Add(new(MenuAction.Green, "Menu.ManualMidiBinding.Browse", context =>
+                entries.Add(new(MenuAction.Green, _manualMidiPicker.BrowseKey, context =>
                 {
                     if (CanNavigate(context)) BrowseMidiNotes();
                 }, hide: hasAssignedKeyboard));

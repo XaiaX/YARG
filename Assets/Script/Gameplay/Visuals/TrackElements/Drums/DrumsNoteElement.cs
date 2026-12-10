@@ -161,7 +161,6 @@ namespace YARG.Gameplay.Visuals
         {
             if (!NoteRef.IsKickFlam || Player.NumberOfDedicatedKickLanes > 0) return;
             var split = NoteGroup.GetComponentInChildren<ClassicKickFlamVisual>(true);
-            if (split == null) return; // Custom themes may retain their own stacked/fallback shape.
             int first = -1, second = -1;
             foreach (var member in NoteRef.ParentOrSelf.AllNotes)
             {
@@ -170,6 +169,9 @@ namespace YARG.Gameplay.Visuals
                 if (first < 0) first = column;
                 else { second = column; break; }
             }
+            if (FiestaKickSlices.TryConfigureClassicFlam(NoteGroup, transform.parent, TrackPlayer.TRACK_WIDTH,
+                Player.LaneCount, first, second, LeftyFlip)) return;
+            if (split == null) return;
             var endpoints = ClassicKickFlamLayout.GetInnerColumns(Player.LaneCount, first, second,
                 Player.Player.Profile.CurrentInstrument == Instrument.FiveLaneDrums, LeftyFlip);
             float pitch = TrackPlayer.TRACK_WIDTH / Player.LaneCount;

@@ -182,9 +182,12 @@ namespace YARG.Settings.Metadata
 
         private static bool IsHiddenEliteColor(string name) =>
             name is "WildcardNote" or "WildcardStarpower"
+                or "KickFlamNote" or "KickFlamStarpower" or "KickFlamInputEffect"
+                or "KickParticles" or "KickFretInner"
                 or "HandFlamNote" or "HandFlamStarpower" or "HandFlamInputEffect"
             || Enum.GetNames(typeof(EliteDrumsColorRole)).Any(role => name == role + "InputFret")
-            || new[] { "Snare", "Hat", "LeftCrashTom1", "RideTom2", "RightCrashTom3", "DoubleKick" }
+            || name is "DoubleKickFretInner" or "DoubleKickParticles"
+            || new[] { "Snare", "Hat", "LeftCrashTom1", "RideTom2", "RightCrashTom3" }
                 .Any(position => name == position + "Fret" || name == position + "FretInner" || name == position + "Particles");
 
         private static FieldGroup[] BuildEliteDrumsGroups()
@@ -192,7 +195,8 @@ namespace YARG.Settings.Metadata
             var groups = new List<FieldGroup>();
             foreach (EliteDrumsColorRole role in Enum.GetValues(typeof(EliteDrumsColorRole)))
             {
-                if (role is EliteDrumsColorRole.Wildcard or EliteDrumsColorRole.HandFlam) continue;
+                if (role is EliteDrumsColorRole.Wildcard or EliteDrumsColorRole.HandFlam or EliteDrumsColorRole.Kick
+                    or EliteDrumsColorRole.DoubleKick or EliteDrumsColorRole.KickFlam) continue;
                 groups.Add(new FieldGroup(role.ToString(), true, new[]
                 {
                     new FieldSubGroup(NotesSub, true, $"{role}Note", $"{role}Starpower"),
@@ -206,14 +210,19 @@ namespace YARG.Settings.Metadata
                     new FieldSubGroup(FretSub, false, $"Fret{slot}", $"Fret{slot}Inner"),
                 }));
             }
-            groups.Add(new FieldGroup("Kick Bar", true, new[]
+            groups.Add(new FieldGroup("Kicks", true, new[]
             {
-                new FieldSubGroup(FretSub, false, "KickFret", "KickFretInner", "KickParticles"),
-                new FieldSubGroup(NotesSub, false, "KickBeamColorLift"),
+                new FieldSubGroup(NotesSub, true, "KickNote", "NormalKickGlow", "KickStarpower", "StarPowerKickGlow",
+                    "DoubleKickNote", "SecondKickGlow", "DoubleKickStarpower", "StarPowerSecondKickGlow"),
+                new FieldSubGroup("InputEffects", false, "KickInputEffect", "DoubleKickInputEffect"),
+            }));
+            groups.Add(new FieldGroup("KickBeaters", true, new[]
+            {
+                new FieldSubGroup(null, true, "KickFret", "DoubleKickFret"),
             }));
             groups.Add(new FieldGroup("General", true, new[]
             {
-                new FieldSubGroup(null, true, "Metal", "MetalStarPower", "Miss"),
+                new FieldSubGroup(null, true, "Metal", "MetalStarPower", "Miss", "AccentGlowPercent"),
             }));
             return groups.ToArray();
         }
@@ -654,7 +663,7 @@ namespace YARG.Settings.Metadata
         /// </summary>
         private static string LocalizeGroupName(string name)
         {
-            if (name.StartsWith("Fret ", StringComparison.Ordinal) || name == "Kick Bar") return name;
+            if (name.StartsWith("Fret ", StringComparison.Ordinal)) return name;
             const string PREFIX = "Settings.PresetSetting.ColorGroups.";
 
             // Drum lanes are composite ("Red Lane"); format the suffix around the
@@ -1634,7 +1643,7 @@ namespace YARG.Settings.Metadata
                         // Re-trigger spotlight so preview updates for strip
                         // emission settings (no-op for unrelated sliders)
                         SpotlightFieldLane(field.Field.Name);
-                    });
+                    }, wholePercent: field.Field.Name == "AccentGlowPercent");
 
                     break;
                 }
@@ -1696,9 +1705,19 @@ namespace YARG.Settings.Metadata
                 return;
             }
 
-            if (_subSection == nameof(ColorProfile.EliteDrums) && fieldName == "KickBeamColorLift")
+            if (_subSection == nameof(ColorProfile.EliteDrums) && fieldName is
+                "NormalKickGlow" or "StarPowerKickGlow" or "SecondKickGlow" or "StarPowerSecondKickGlow"
+                or "KickFret" or "DoubleKickFret" or "KickInputEffect" or "DoubleKickInputEffect")
             {
-                tpb.SpotlightEliteColor(EliteDrumsColorRole.Kick, false);
+                var role = fieldName is "SecondKickGlow" or "StarPowerSecondKickGlow" or "DoubleKickFret"
+                    or "DoubleKickInputEffect" ? EliteDrumsColorRole.DoubleKick : EliteDrumsColorRole.Kick;
+                tpb.SpotlightEliteColor(role, fieldName is "StarPowerKickGlow" or "StarPowerSecondKickGlow");
+                return;
+            }
+            if (fieldName == "AccentGlowPercent")
+            {
+                tpb.SpotlightEliteRole(EliteDrumsColorRole.Snare, false,
+                    YARG.Settings.Preview.EliteDrumsFakeNoteGenerator.Describe(EliteDrumsColorRole.Snare, ThemeNoteType.Accent));
                 return;
             }
             if (fieldName.StartsWith("DoubleKick")) return;

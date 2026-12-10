@@ -119,6 +119,21 @@
 			"Playcount": "Play Count",
 			"Random": "Random"
 		},
+		"EliteKickEdgeCue": {
+			"Off": "Off",
+			"Rails": "Amber rails",
+			"Embers": "Ember trails"
+		},
+		"EliteKickBeaterCue": {
+			"Off": "Off",
+			"Always": "Always during warning",
+			"FullMultiplier": "At full multiplier"
+		},
+		"ElitePedalMode": {
+			"Required": "Required",
+			"Optional": "Optional",
+			"Removed": "Removed"
+		},
 		"EliteFlatFlamStyle": {
 			"Classic": "Original",
 			"CenterBandWide": "Center band (flam width)",
@@ -129,10 +144,12 @@
 			"Bucket": "Bucket",
 			"Parallel": "Parallel"
 		},
-		"EliteFretActivityMode": {
+		"EliteMarkerFrequency": { "DuringExpansion": "During expansion", "Always": "Always", "Never": "Never" },
+        "EliteRowArrangement": { "Single": "Single row", "Staggered": "Staggered rows (bar kicks)", "ThinBands": "Split thin bands" },
+        "EliteFretActivityMode": {
 			"Off": "Off",
-			"FullyDynamic": "Fully Dynamic",
-			"HybridDynamic": "Hybrid Dynamic"
+			"FullyDynamic": "Equal active weights",
+			"HybridDynamic": "Use layout weights"
 		},
 		"EliteRapidAlternation": {
 			"None": "None",
@@ -170,6 +187,8 @@
 		"ManualMidiBinding": {
 			"Browse": "Choose MIDI Note",
 			"ChooseNote": "Select a MIDI note…",
+			"BrowseController": "Choose MIDI Controller",
+			"ChooseController": "Select a MIDI controller…",
 			"Add": "Add Binding"
 		},
 		"MidiTest": {
@@ -371,6 +390,12 @@
 			"Accessibility": "Accessibility",
 			"KeepOriginalCymbalColors": "Unmerge Cymbal Colors",
 			"LeftyFlip": "Lefty Flip",
+			"DrumChartSource": {
+				"FourLane": "4-lane chart",
+				"FiveLane": "5-lane chart",
+				"Elite": "Elite chart"
+			},
+			"PedalMode": "Hi-Hat Pedal Notes",
 			"AutoHiHatPedal": "Auto Hi-Hat Pedal",
 			"NoHiHatPedal": "No Hi-Hat Pedal",
 			"OneFretHiHatSustains": "One-Fret Hi-Hat Sustains",
@@ -677,6 +702,18 @@
 			"BotDelete": "Deleting this bot is permanent.",
 			"ConfigureEliteDrumsLayout": "ELITE DRUMS HIGHWAY",
 			"FlamLayout": "FLAM LAYOUT",
+			"KickEdgeCue": "2× KICK TRACK EDGES",
+			"KickBeaterCue": "2× KICK BEATER FLAMES",
+			"KickWarningThroughMeasures": "CONTINUE THROUGH 2× KICK MEASURES",
+			"KickWarningSparks": "SPARKS ON EMBER TRAILS",
+			"StaggerKickWarningSparks": "STAGGER SPARK ANIMATION",
+			"PedalMode": "ELITE HI-HAT PEDAL NOTES",
+			"HiHatClosureForgiveness": "ELITE HI-HAT CLOSURE FORGIVENESS",
+			"LenientHatArticulation": "ELITE HI-HAT ARTICULATION LENIENCY",
+			"MissedGhostPreservesStreak": "MISSED GHOST PRESERVES STREAK",
+			"RuleInherit": "Use shared setting",
+			"RuleEnabled": "On",
+			"RuleDisabled": "Off",
 			"FlatFlamStyle": "FLAT PAD FLAM MODEL",
 			"ExperimentalCymbals": "EXPERIMENTAL CYMBAL MODELS",
 			"OpenHatGlow": "OPEN HI-HAT GLOW",
@@ -686,6 +723,8 @@
 			"HiHatWaveSubdivision": "Hi-Hat Ring Spacing",
 			"UseSplashColorForPedalLanes": "Use Splash Color for Pedal Lanes",
 			"ShowStompLeadIns": "Show Upcoming Stomp Indicator",
+			"HideHiHatSustains": "Hide hi-hat sustains",
+			"OneFretHiHatSustains": "Limit sustain to one fret",
 			"RoundedHiHatRings": "Full-Width Rings with Rounded Front",
 			"ConnectSequentialOpenHats": "Connect Sequential Open Hats",
 			"FretGradient": "AUTOMATIC FRET GRADIENT",
@@ -697,7 +736,15 @@
 			"MaxDynamicFretScale": "MAXIMUM ORDINARY FRET WIDTH",
 			"InactiveFretWeight": "INACTIVE FRET WEIGHT",
 			"UnlimitedFretWidth": "Unlimited",
-			"DynamicFretWidths": "DYNAMIC ELITE FRET WIDTHS",
+			"ApplyHighwayRecipe": "APPLY LAYOUT PRESET",
+            "PreviousLabSelection": " (previous Fret Lab selection)",
+            "ChooseLayoutRecipe": "Choose preset…",
+            "EliteRows": "FRET ROWS",
+            "CompactFlamGems": "SINGLE-WIDTH HAND FLAMS",
+            "AnchorFrets": "ANCHOR CENTER DURING MOVEMENT",
+            "MoveThinBands": "MOVE THIN BANDS AT COLLISIONS",
+            "MarkerFrequency": "SHOW FRET MARKERS",
+            "DynamicFretWidths": "WIDEN FOR SHARED-FRET COLLISIONS",
 			"ExpandFretsForFlams": "EXPAND FRETS FOR FLAMS",
 			"RapidAlternationThreshold": "EXPAND FRETS FOR RAPID ALTERNATION",
 			"AlwaysShowFretDots": "ALWAYS SHOW FRET DOTS",
@@ -754,6 +801,7 @@
 			"PhraseSummaryHeader": "Phrase Breakdown"
 		},
 		"Settings": {
+			"PreviewTheme": "Preview Theme",
 			"ShowAdvanced": "Show Advanced",
 			"HideAdvanced": "Hide Advanced",
 			"NoFolder": "<i>No Folder</i>",
@@ -868,10 +916,20 @@
 			"Title": "Elite Drums Highway",
 			"AssignmentTitle": "Assign A Piece",
 			"FretWidths": "Fret Widths",
-			"MoreSettings": "More Settings",
-			"GemSettings": "Gems",
+			"MoreSettings": "Profile settings",
+			"GemSettings": "Note shapes",
+			"HatSustainSettings": "Hat sustains",
+			"RowSettings": "Rows and presets",
+            "DedicatedKickRowHint": "This layout uses kick frets. Staggered rows use bar kicks, so this layout plays in one row.",
+            "SplitMarkerHint": "Fret dots are available on the single row. Your marker choices are saved.",
+            "FixedMarkerHint": "Both sizing options are off. Choose Always to see dots on fixed frets.",
+            "HiddenSustainHint": "Show hi-hat sustains to adjust their width and rings. Pedal judging is independent.",
+            "RoundedSustainHint": "This theme uses rounded rings.",
+            "ManualFretColorHint": "Enable automatic fret colors to blend the assigned kit colors on shared frets.",
+            "KickGuideOffHint": "Choose a track edge or beater cue to show double-kick warnings.",
 			"FretSizingSettings": "Fret Sizing",
 			"FretColorSettings": "Fret Colors",
+			"KickGuideSettings": "Kick Guides",
 			"MarkerSettings": "Markers",
 			"ResetWidths": "Reset Widths",
 			"FretWeight": "Fret {0}",
@@ -1328,6 +1386,14 @@
 				"FiveLane": "5-Lane Compatibility"
 			},
 			"HiHat": "Hi-Hat Strike (Use Pedal State)",
+			"Mapping": {
+				"Label": "Hi-Hat Input Mapping",
+				"Auto": "Auto ({0})",
+				"SeparateNotes": "Separate Open / Closed Notes",
+				"StrikeAndPedalReport": "One Note + Pedal CC at Strike (Turbo)",
+				"StrikeAndLivePedal": "One Note + Live Pedal",
+				"Mixed": "Mixed Inputs (Show All)"
+			},
 			"HiHatPedalState": "Hi-Hat Pedal State (Held Button / CC)",
 			"Stomp": "Hi-Hat Pedal Stomp",
 			"HiHatPosition": "Hi-Hat Position (CC)",
@@ -1459,9 +1525,9 @@
 			"EliteInputAndCharting": "Chart Conversion and Hi-Hat Judging",
 			"EliteHighwayExperiments": "Highway Layout",
 			"EliteDoubleKickWarnings": "2× Kick Warning",
-			"ElitePedalAndSustain": "Hat Pedal and Sustain",
-			"EliteOpenHatGlow": "Open Hi-Hat Glow",
-			"EliteCymbalFlamGlow": "Cymbal Flam Glow",
+			"ElitePedalAndSustain": "Pedal and sustain effects · all players",
+			"EliteOpenHatGlow": "Open hi-hat well brightness · all players",
+			"EliteCymbalFlamGlow": "Cymbal flam brightness · all players",
 			"Diagnostics": "Diagnostics"
 		},
 		"Button": {
@@ -2527,19 +2593,19 @@
 					"CollisionsOnly": "Anchored · Collisions Only",
 					"StaggeredRows": "Staggered Rows · Compact Flams",
 					"FixedThinBands": "Thin Bands · Fixed",
+                    "FixedWidths": "Fixed widths (keep row style)",
 					"CollisionAwareThinBands": "Thin Bands · Collision-Aware"
 				}
 			},
-			"EliteDoubleKickWarningStyle": {
-				"Name": "2× Kick Warning",
-				"Description": "Highlights both edges of the Elite Drums highway before a passage of charted 2× kicks.",
-				"Dropdown": {
-					"Off": "Off",
-					"EdgeRails": "Amber Rails",
-					"BeaterFlames": "Beater Flames",
-					"EmberTrails": "Ember Trails",
-					"EmberTrailsAndFlames": "Ember Trails + Beater Flames"
-				}
+			"EliteKickEdges": {
+				"Name": "2× Kick Track Edges",
+				"Description": "Shared track-edge cue for an approaching passage of extra kicks.",
+				"Dropdown": { "Off": "Off", "Rails": "Amber rails", "Embers": "Ember trails" }
+			},
+			"EliteKickBeaters": {
+				"Name": "2× Kick Beater Flames",
+				"Description": "Shared beater cue during a 2× kick warning. Full multiplier lights the beaters once the player earns their maximum multiplier.",
+				"Dropdown": { "Off": "Off", "Always": "Always during warning", "FullMultiplier": "At full multiplier" }
 			},
 			"EliteDoubleKickWarningThroughMeasures": {
 				"Name": "Keep 2× Warning Through Kick Measures",
@@ -2552,10 +2618,6 @@
 			"StaggerEliteKickSparkAnimation": {
 				"Name": "Stagger 2× Kick Sparks",
 				"Description": "Give each mirrored pair in Ember Trails its own flicker timing. Turn off to make every pair change frames together."
-			},
-			"EliteDoubleKickFlamesRequireFullMultiplier": {
-				"Name": "Require Full Multiplier for Combined Beater Flames",
-				"Description": "In Ember Trails + Beater Flames, light the beaters only while your streak earns the full multiplier. The approaching embers appear at every multiplier."
 			},
 			"EliteHiHatClosureForgiveness": {
 				"Name": "Hi-Hat Closure Forgiveness",
@@ -2662,6 +2724,8 @@
 				}
 			},
 			"ColorGroups": {
+				"Kicks": "Kicks",
+				"KickBeaters": "Kick Beaters",
 				"Green": "Green",
 				"Red": "Red",
 				"Yellow": "Yellow",
@@ -2801,8 +2865,8 @@
 					"Tom3Starpower": { "Name": "Tom 3 Star Power" },
 					"KickNote": { "Name": "Kick Note" },
 					"KickStarpower": { "Name": "Kick Star Power" },
-					"DoubleKickNote": { "Name": "Double Kick Note" },
-					"DoubleKickStarpower": { "Name": "Double Kick Star Power" },
+					"DoubleKickNote": { "Name": "Second Kick Note" },
+					"DoubleKickStarpower": { "Name": "Second Kick Star Power" },
 					"KickFlamNote": { "Name": "Kick Flam Note" },
 					"KickFlamStarpower": { "Name": "Kick Flam Star Power" },
 					"StompNote": { "Name": "Hi-Hat Stomp Note" },
@@ -2857,11 +2921,11 @@
 					"Tom2InputEffect": { "Name": "Tom 2 Hit Effect" },
 					"Tom3InputEffect": { "Name": "Tom 3 Hit Effect" },
 					"KickInputEffect": { "Name": "Kick Hit Effect" },
-					"DoubleKickInputEffect": { "Name": "Double Kick Hit Effect" },
+					"DoubleKickInputEffect": { "Name": "Second Kick Hit Effect" },
 					"KickFlamInputEffect": { "Name": "Kick Flam Hit Effect" },
 					"StompInputEffect": { "Name": "Stomp Hit Effect" },
 					"SplashInputEffect": { "Name": "Splash Hit Effect" },
-					"KickFret": { "Name": "Kick Fret" },
+					"KickFret": { "Name": "Kick Beater" },
 					"KickFretInner": { "Name": "Kick Fret Inner" },
 					"KickParticles": { "Name": "Kick Particles" },
 					"SnareFret": { "Name": "Snare Fret" },
@@ -2879,7 +2943,7 @@
 					"RightCrashTom3Fret": { "Name": "Right Crash / Tom 3 Fret" },
 					"RightCrashTom3FretInner": { "Name": "Right Crash / Tom 3 Fret Inner" },
 					"RightCrashTom3Particles": { "Name": "Right Crash / Tom 3 Particles" },
-					"DoubleKickFret": { "Name": "Double Kick Fret" },
+					"DoubleKickFret": { "Name": "Secondary Beater" },
 					"DoubleKickFretInner": { "Name": "Double Kick Fret Inner" },
 					"DoubleKickParticles": { "Name": "Double Kick Particles" },
 					"Metal": { "Name": "Metal" },
@@ -3242,9 +3306,23 @@
 					"Name": "Tap Strip Emission",
 					"Description": "Controls the brightness of the center strip on tap notes. At 0, the strip appears dark; at 100, it glows with the note color."
 				},
-				"KickBeamColorLift": {
-					"Name": "Kick Beam Color Lift",
-					"Description": "Controls the white added to the kick beam before emission. Set to 0% to keep dark kick colors saturated, or 100% for the original brightness."
+				"SecondKickGlow": {
+					"Name": "Normal Second Kick Glow"
+				},
+				"StarPowerSecondKickGlow": {
+					"Name": "Star Power Second Kick Glow"
+				},
+				"AccentGlowPercent": {
+					"Name": "Accent Glow",
+					"Description": "Emission from the white accent trim. 100% uses the original brightness."
+				},
+				"NormalKickGlow": {
+					"Name": "Normal Kick Glow",
+					"Description": "Amount of white added to the normal kick beam color before emission."
+				},
+				"StarPowerKickGlow": {
+					"Name": "Star Power Kick Glow",
+					"Description": "Amount of white added to the Star Power kick beam color before emission."
 				},
 				"GhostStripEmission": {
 					"Name": "Ghost Strip Emission",

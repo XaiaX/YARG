@@ -38,7 +38,7 @@ Shader "YARG/Elite Double Kick Warning"
                 float4 positionCS : SV_POSITION;
                 float4 uv : TEXCOORD0;
                 float4 sparkCells : TEXCOORD1;
-                float beaterFade : TEXCOORD2;
+                float runout : TEXCOORD2;
                 float2 windowDistance : TEXCOORD3;
             };
 
@@ -54,7 +54,7 @@ Shader "YARG/Elite Double Kick Warning"
                 output.positionCS = YargTransformWorldToHClip(TransformObjectToWorld(positionOS));
                 output.uv = uv;
                 output.windowDistance = float2(positionOS.z - spark.z, spark.w - positionOS.z);
-                output.beaterFade = 1 + (positionOS.z - spark.x) * spark.y;
+                output.runout = (positionOS.z - spark.x) * spark.y;
                 // Circular sustain's four-frame loops take 100 ms (inner) and 150 ms (outer).
                 output.sparkCells.xy = sparkCell(_SongSeconds * 10.0 + spark.x);
                 output.sparkCells.zw = spark.y > .5 ? sparkCell(_SongSeconds / .15 + spark.x) : float2(-1, -1);
@@ -96,7 +96,7 @@ Shader "YARG/Elite Double Kick Warning"
                     float taper = smoothstep(0, .48, min(input.windowDistance.x, input.windowDistance.y));
                     half alpha = taper * YargFlameOpacity(h / max(.001, taper), heat);
                     half3 tint = lerp(half3(.84,.075,.012), half3(1,.60,.10), saturate(.35 + heat - h));
-                    return half4(tint, alpha * endFade * .93 * smoothstep(0, .75, input.beaterFade));
+                    return half4(tint, alpha * endFade * .93 * smoothstep(0, 1, input.runout));
                 }
                 if (input.uv.z > 2.5)
                 {

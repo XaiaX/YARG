@@ -7,6 +7,7 @@ using YARG.Core.Engine.Drums;
 using YARG.Core.Engine.Drums.Engines;
 using YARG.Gameplay.Player;
 using YARG.Settings;
+using YARG.Themes;
 
 namespace YARG.Gameplay.Visuals
 {
@@ -128,7 +129,7 @@ namespace YARG.Gameplay.Visuals
             _material.SetFloat("_StandingRings", player.Player.Profile.StandingHiHatRings ? 1f : 0f);
             _material.SetFloat("_WavesPerQuarter", player.Player.Profile.HiHatWaveSubdivision / 4f);
             _connectSequential = player.Player.Profile.ConnectSequentialOpenHats;
-            _roundedRings = player.Player.Profile.RoundedHiHatRings;
+            _roundedRings = player.Player.ThemePreset?.ForceRoundedHiHatRings == true || player.Player.Profile.RoundedHiHatRings;
             _material.SetFloat("_RoundedRings", _roundedRings ? 1f : 0f);
             _rollOffsets = null;
             var range = _material.GetVector("_HeadRange");

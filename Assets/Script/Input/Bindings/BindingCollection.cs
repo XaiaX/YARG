@@ -6,6 +6,8 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.XInput;
 using YARG.Core;
 using YARG.Core.Extensions;
+using YARG.Core.Game;
+using YARG.Core.Input;
 using YARG.Input.Serialization;
 
 namespace YARG.Input
@@ -42,6 +44,25 @@ namespace YARG.Input
             }
         }
 
+        private EliteHiHatMapping? _inferredHiHatMapping;
+        internal EliteHiHatMapping InferredHiHatMapping => _inferredHiHatMapping ??= InferHiHatMode();
+
+        private void InvalidateHiHatMapping() => _inferredHiHatMapping = null;
+
+        private EliteHiHatMapping InferHiHatMode()
+        {
+            bool generic = false, discrete = false;
+            foreach (var binding in _bindings)
+            {
+                if (binding is not ButtonBinding { HasAssignedControls: true }) continue;
+                var action = (EliteDrumsAction)binding.Action;
+                generic |= !HiHatPedalStateBinding.UsesBinding(EliteHiHatMapping.SeparateNotes, action);
+                discrete |= !HiHatPedalStateBinding.UsesBinding(EliteHiHatMapping.StrikeAndLivePedal, action);
+            }
+            if (!generic) return EliteHiHatMapping.SeparateNotes;
+            return discrete ? EliteHiHatMapping.Mixed : EliteHiHatMapping.StrikeAndLivePedal;
+        }
+
         public GameMode? Mode { get; }
 
         public bool IsMenu => Mode == null;
@@ -76,6 +97,7 @@ namespace YARG.Input
             if (serialized is null || serialized.Bindings is null)
                 return;
 
+            InvalidateHiHatMapping();
             foreach (var (key, bindings) in serialized.Bindings)
             {
                 var binding = TryGetBindingByKey(key);
@@ -202,6 +224,8 @@ namespace YARG.Input
                 throw new InvalidOperationException($"A binding already exists for binding {binding.Key} with action {binding.Action}!");
 
             _bindings.Add(binding);
+            if (Mode == GameMode.EliteDrums)
+                binding.BindingsChanged += InvalidateHiHatMapping;
         }
 
         public List<ControlBinding>.Enumerator GetEnumerator()

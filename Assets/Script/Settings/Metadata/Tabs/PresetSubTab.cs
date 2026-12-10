@@ -15,6 +15,7 @@ using YARG.Menu.Dialogs;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Settings.Customization;
+using YARG.Themes;
 
 // pattern: Imperative Shell
 
@@ -41,6 +42,15 @@ namespace YARG.Settings.Metadata
         }
 
         protected static readonly PreviewOptionsState PreviewOptions = new();
+
+        internal static ThemePreset PreviewTheme { get; set; } = ThemePreset.Default;
+
+        public override UniTask BuildPreviewWorld(Transform worldContainer)
+        {
+            if (PreviewBuilder is TrackPreviewBuilder track)
+                track.ThemeOverride = PreviewTheme;
+            return base.BuildPreviewWorld(worldContainer);
+        }
 
         // Single shared container for the preview-header controls (instrument
         // dropdown). Static so all preset sub-tabs reuse one container — with

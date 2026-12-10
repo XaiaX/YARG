@@ -132,6 +132,11 @@ namespace YARG.Input
 
         private bool ControlAllowed(InputControl control)
         {
+            if (_binding is HiHatPedalStateBinding &&
+                _player.Profile.HiHatInputMapping == YARG.Core.Game.EliteHiHatMapping.StrikeAndPedalReport &&
+                control is not Minis.MidiValueControl)
+                return false;
+
             // AnyKeyControl is excluded as it would always be active
             if (control is AnyKeyControl)
             {

@@ -37,11 +37,11 @@ namespace YARG.Gameplay.Visuals
         public bool Configure(Transform highwaySpace, float highwayWidth, float leftInner, float rightInner)
         {
             if (highwaySpace == null || !float.IsFinite(highwayWidth) || highwayWidth <= 0f ||
-                !float.IsFinite(leftInner) || !float.IsFinite(rightInner) || _parts == null || _parts.Length != 6)
+                !float.IsFinite(leftInner) || !float.IsFinite(rightInner) || _parts == null || (_parts.Length != 6 && _parts.Length != 2))
                 return false;
             if (_authored == null)
             {
-                var authored = new Part[6];
+                var authored = new Part[_parts.Length];
                 for (int i = 0; i < authored.Length; i++)
                 {
                     if (_parts[i] == null || _parts[i].sharedMesh == null) return false;
@@ -55,6 +55,14 @@ namespace YARG.Gameplay.Visuals
                 highwaySpace.TransformPoint(new Vector3(value, 0f, 0f))).x;
             float left = LocalX(-highwayWidth * .5f), right = LocalX(highwayWidth * .5f);
             float leftCap = LocalX(leftInner), rightCap = LocalX(rightInner);
+            // Continuous sidewall bars can be fitted directly to both endpoints.
+            if (_parts.Length == 2)
+            {
+                if (left >= leftCap || leftCap >= rightCap || rightCap >= right) return false;
+                Fit(0, (left + leftCap) * .5f, (leftCap - left) / _authored[0].Width);
+                Fit(1, (rightCap + right) * .5f, (right - rightCap) / _authored[1].Width);
+                return true;
+            }
             float leftOuter = left + _authored[0].Width * .5f;
             float rightOuter = right - _authored[3].Width * .5f;
             // Preserve the authored beam/socket overlap at each housing, instead

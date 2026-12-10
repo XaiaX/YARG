@@ -83,25 +83,54 @@ namespace YARG.Tests.EditMode
             Assert.That(buttons, Does.Contain("ResetOpenHatGlow"));
         }
 
-        [TestCase("Off", false, false, false)]
-        [TestCase("EdgeRails", true, false, false)]
-        [TestCase("BeaterFlames", true, false, false)]
-        [TestCase("EmberTrails", true, true, false)]
-        [TestCase("EmberTrailsAndFlames", true, true, true)]
-        public void KickWarningControlsFollowTheSelectedEffect(string style, bool duration, bool sparks, bool multiplier)
+        [TestCase("Off", "Off", false, false)]
+        [TestCase("Rails", "FullMultiplier", true, false)]
+        [TestCase("Off", "Always", true, false)]
+        [TestCase("Embers", "Off", true, true)]
+        [TestCase("Embers", "FullMultiplier", true, true)]
+        public void KickWarningControlsFollowIndependentCues(string edge, string beater, bool duration, bool sparks)
         {
             var settings = Container();
-            var effect = Setting(settings, "EliteDoubleKickWarningStyle");
-            var type = effect.GetType().GetProperty("Value").PropertyType;
-            effect.GetType().GetMethod("SetValueWithoutNotify").Invoke(effect, new[] { Enum.Parse(type, style) });
+            void SetChoice(string key, string name)
+            {
+                var effect = Setting(settings, key);
+                var type = effect.GetType().GetProperty("Value").PropertyType;
+                effect.GetType().GetMethod("SetValueWithoutNotify").Invoke(effect, new[] { Enum.Parse(type, name) });
+            }
+            SetChoice("EliteKickEdges", edge);
+            SetChoice("EliteKickBeaters", beater);
             bool Editable(string name)
             {
                 var field = Setting(settings, name);
                 return (bool) field.GetType().GetProperty("IsEditable").GetValue(field);
             }
             Assert.That(Editable("EliteDoubleKickWarningThroughMeasures"), Is.EqualTo(duration));
+            Assert.That(Editable("ShowEliteKickSparks"), Is.EqualTo(sparks));
             Assert.That(Editable("StaggerEliteKickSparkAnimation"), Is.EqualTo(sparks));
-            Assert.That(Editable("EliteDoubleKickFlamesRequireFullMultiplier"), Is.EqualTo(multiplier));
+        }
+
+        [TestCase("{}", "Rails", "Off")]
+        [TestCase("{\"EliteDoubleKickWarningStyle\":0}", "Off", "Off")]
+        [TestCase("{\"EliteDoubleKickWarningStyle\":1}", "Rails", "Off")]
+        [TestCase("{\"EliteDoubleKickWarningStyle\":2}", "Off", "Always")]
+        [TestCase("{\"EliteDoubleKickWarningStyle\":3}", "Embers", "Off")]
+        [TestCase("{\"EliteDoubleKickWarningStyle\":4}", "Embers", "FullMultiplier")]
+        [TestCase("{\"EliteDoubleKickWarningStyle\":4,\"EliteDoubleKickFlamesRequireFullMultiplier\":false}", "Embers", "Always")]
+        [TestCase("{\"EliteDoubleKickWarningStyle\":4,\"EliteKickEdges\":1,\"EliteKickBeaters\":0}", "Rails", "Off")]
+        public void LegacyDoubleKickStyleMigratesWithoutOverwritingExplicitCues(string json, string edge, string beater)
+        {
+            var jobject = Production("Newtonsoft.Json.Linq.JObject");
+            var saved = jobject.GetMethod("Parse", new[] { typeof(string) }).Invoke(null, new object[] { json });
+            var migrate = Production("YARG.Settings.SettingsMigration").GetMethod("Migrate", BindingFlags.NonPublic | BindingFlags.Static);
+            var migrated = migrate.Invoke(null, new object[] { saved, false });
+            var settings = Production("YARG.Settings.SettingsManager").GetMethod("DeserializeSongSourceSettings").Invoke(null, new[] { migrated });
+            string Choice(string key)
+            {
+                var setting = Setting(settings, key);
+                return setting.GetType().GetProperty("Value").GetValue(setting).ToString();
+            }
+            Assert.That(Choice("EliteKickEdges"), Is.EqualTo(edge));
+            Assert.That(Choice("EliteKickBeaters"), Is.EqualTo(beater));
         }
 
         [Test]

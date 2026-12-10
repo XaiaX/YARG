@@ -394,9 +394,16 @@ namespace YARG.Tests.EditMode
             {
                 profile.AddSingleModifier(Modifier.EnableEliteUpconversion);
                 Call(menu, "LoadSelectedDrumSourcesForLabels");
-                Assert.That((string)Call(menu, "GetDifficultyLabel", Difficulty.Beginner), Does.EndWith(" (1x Kick)"));
+                string Source(DrumSourceFormat format)
+                {
+                    var localize = RuntimeType("YARG.Localization.Localize").GetMethod("Key", new[] { typeof(string) });
+                    return (string)localize.Invoke(null, new object[] { "Menu.DifficultySelect.DrumChartSource." + format });
+                }
+                Assert.That((string)Call(menu, "GetDifficultyLabel", Difficulty.Beginner),
+                    Does.Contain(Source(DrumSourceFormat.FiveLane)).And.EndWith(" (1x Kick)"));
                 profile.AddSingleModifier(Modifier.PreferEliteDowncharts);
-                Assert.That((string)Call(menu, "GetDifficultyLabel", Difficulty.Easy), Does.EndWith(" (0x Kick)"));
+                Assert.That((string)Call(menu, "GetDifficultyLabel", Difficulty.Easy),
+                    Does.Contain(Source(DrumSourceFormat.Elite)).And.EndWith(" (0x Kick)"));
                 profile.CurrentInstrument = Instrument.FiveLaneDrums;
                 Assert.That((string)Call(menu, "GetDifficultyLabel", Difficulty.Easy), Does.EndWith(" (1x Kick)"));
                 profile.CurrentInstrument = Instrument.EliteDrums;

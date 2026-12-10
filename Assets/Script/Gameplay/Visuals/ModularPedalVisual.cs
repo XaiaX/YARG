@@ -8,6 +8,8 @@ namespace YARG.Gameplay.Visuals
 {
     public sealed class ModularPedalVisual : MonoBehaviour
     {
+        public const float CURVE_SEGMENT_WIDTH = .07f;
+
         [SerializeField] private MeshFilter[] _sections;
         [SerializeField] private float _sectionWidth = 0.4f;
         [SerializeField] private Transform _leftEnd;
@@ -106,11 +108,35 @@ namespace YARG.Gameplay.Visuals
             {
                 _flameSheet ??= new Mesh { name = "Splash flame", hideFlags = HideFlags.DontSave };
                 float low = bounds.min.y, high = low + height, z = bounds.center.z;
-                _flameSheet.vertices = new[] { new Vector3(bounds.min.x, low, z), new Vector3(bounds.max.x, low, z),
-                    new Vector3(bounds.min.x, high, z - height * .35f), new Vector3(bounds.max.x, high, z - height * .35f) };
-                _flameSheet.uv = new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one };
-                _flameSheet.colors = new[] { Color.white, Color.white, Color.white, Color.white };
-                _flameSheet.triangles = new[] { 0, 1, 2, 1, 3, 2 };
+                int segments = Mathf.Max(1, Mathf.CeilToInt(bounds.size.x / CURVE_SEGMENT_WIDTH));
+                var vertices = new Vector3[2 * (segments + 1)];
+                var uv = new Vector2[vertices.Length];
+                var colors = new Color[vertices.Length];
+                var triangles = new int[6 * segments];
+                for (int i = 0; i <= segments; i++)
+                {
+                    int bottom = 2 * i, top = bottom + 1;
+                    float u = (float)i / segments;
+                    float x = Mathf.Lerp(bounds.min.x, bounds.max.x, u);
+                    vertices[bottom] = new Vector3(x, low, z);
+                    vertices[top] = new Vector3(x, high, z - height * .35f);
+                    uv[bottom] = new Vector2(u, 0f);
+                    uv[top] = new Vector2(u, 1f);
+                    colors[bottom] = colors[top] = Color.white;
+                    if (i == segments) break;
+                    int offset = i * 6;
+                    triangles[offset] = bottom;
+                    triangles[offset + 1] = bottom + 2;
+                    triangles[offset + 2] = top;
+                    triangles[offset + 3] = bottom + 2;
+                    triangles[offset + 4] = top + 2;
+                    triangles[offset + 5] = top;
+                }
+                _flameSheet.Clear();
+                _flameSheet.vertices = vertices;
+                _flameSheet.uv = uv;
+                _flameSheet.colors = colors;
+                _flameSheet.triangles = triangles;
                 _flameSheet.RecalculateNormals();
                 _flameSheet.RecalculateTangents();
                 _flameSheet.RecalculateBounds();

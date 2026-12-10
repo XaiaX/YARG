@@ -90,6 +90,7 @@ namespace YARG.Gameplay.Visuals
         private readonly float[] _edges;
         private readonly int _columns;
         private readonly float[] _restingEdges;
+        private readonly float[] _anchoredRestingEdges;
         private readonly float _highwayWidth = TrackPlayer.TRACK_WIDTH;
         private double _sampleTime = double.NaN;
         private bool _deformed;
@@ -138,6 +139,7 @@ namespace YARG.Gameplay.Visuals
                 if (anchorFrets && columns >= 3)
                 {
                     _anchoredFrets = new EliteAnchoredFrets(columns, restingEdges);
+                    _anchoredRestingEdges = restingEdges;
                     foreach (var chord in notes)
                     {
                         foreach (var head in chord.AllNotes)
@@ -496,6 +498,15 @@ namespace YARG.Gameplay.Visuals
                     var window = FindWindow(_windows[column], quarter, QUARTER_TOLERANCE);
                     var activity = _activityWindows == null ? null :
                         FindWindow(_activityWindows[column], quarter, QUARTER_TOLERANCE);
+                    // Activity windows can overlap across the whole kit. An active
+                    // fret whose resolved width is still at home needs no expansion cue.
+                    if (markExpandingFrets && activity != null && edges != null)
+                    {
+                        float homeWidth = _anchoredRestingEdges == null ? 1f / _columns :
+                            _anchoredRestingEdges[column + 1] - _anchoredRestingEdges[column];
+                        if (edges[column + 1] - edges[column] <= homeWidth + .0001f)
+                            activity = null;
+                    }
                     if (window == null && activity == null)
                     {
                         if (alwaysShow && markExpandingFrets && (occupied & (1 << column)) == 0)

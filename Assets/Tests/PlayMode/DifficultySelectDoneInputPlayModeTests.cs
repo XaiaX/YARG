@@ -95,13 +95,16 @@ namespace YARG.Tests.PlayMode
                         // Exercise Elite Drums-specific profile flags as well as its common lefty row.
                         if (mode == GameMode.EliteDrums && state == "Accessibility")
                         {
-                            NavigateToCaption(navigator, Header("AutoHiHatPedal"));
-                            DispatchDoneInput(navigator, "Green");
-                            NavigateToCaption(navigator, Header("NoHiHatPedal"));
+                            NavigateToCaption(navigator, Header("PedalMode"));
                             DispatchDoneInput(navigator, "Green");
                             yield return Settle();
-                            Assert.That(_profile.AutoHiHatPedal, Is.True);
-                            Assert.That(_profile.NoHiHatPedal, Is.True);
+                            AssertState("PedalMode");
+                            Call(_navigation, "SelectFirst", EnumValue("YARG.Menu.Navigation.SelectionOrigin", "Navigation"));
+                            DispatchDoneInput(navigator, "Down");
+                            DispatchDoneInput(navigator, "Green");
+                            yield return Settle();
+                            AssertState("Accessibility");
+                            Assert.That(_profile.PedalMode, Is.EqualTo(ElitePedalMode.Optional));
                         }
 
                         yield return ReachAndUseProductionDone(navigator, events, resolution, mode, state, pointerDone);
@@ -115,8 +118,7 @@ namespace YARG.Tests.PlayMode
                         Assert.That(Rows().Length, Is.EqualTo(initialCaptions.Length), "Returning must not lose options or duplicate Done.");
                         if (mode == GameMode.EliteDrums && state == "Accessibility")
                         {
-                            Assert.That(_profile.AutoHiHatPedal, Is.True);
-                            Assert.That(_profile.NoHiHatPedal, Is.True);
+                            Assert.That(_profile.PedalMode, Is.EqualTo(ElitePedalMode.Optional));
                         }
                         yield return ReachAndUseProductionDone(navigator, events, resolution, mode, state + "-reopened", !pointerDone);
                         AssertState("Adjustments");

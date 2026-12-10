@@ -39,11 +39,10 @@ namespace YARG.Tests.EditMode
 
             string difficulty = File.ReadAllText(Path.Combine(root, "Script/Menu/DifficultySelect/DifficultySelectMenu.cs"));
             Assert.That(difficulty, Does.Not.Contain("Modifier.NoHiHat |"));
-            Assert.That(difficulty, Does.Contain("profile.NoHiHatPedal = on"));
+            Assert.That(difficulty, Does.Contain("profile.PedalMode = mode"));
             string maestro = File.ReadAllText(Path.Combine(root, "Script/Menu/Maestro/MaestroSetupSession.cs"));
-            Assert.That(maestro, Does.Contain("profile.NoHiHatPedal = staged.NoHiHatPedal"));
+            Assert.That(maestro, Does.Contain("profile.PedalMode = staged.PedalMode"));
             Assert.That(maestro, Does.Contain("Profile.NoHiHatPedal = NoHiHatPedal"));
-            Assert.That(maestro, Does.Contain("profile.AutoHiHatPedal = staged.AutoHiHatPedal"));
         }
     }
 }

@@ -2,6 +2,7 @@
 using Unity.Profiling;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cysharp.Threading.Tasks;
 using DG.Tweening;
 using TMPro;
@@ -20,6 +21,7 @@ using YARG.Menu.Settings.Visuals;
 using YARG.Settings;
 using YARG.Settings.Customization;
 using YARG.Settings.Metadata;
+using YARG.Themes;
 
 namespace YARG.Menu.Settings
 {
@@ -286,7 +288,9 @@ namespace YARG.Menu.Settings
         {
             CurrentTab?.OnTabExit();
 
+            bool themeButtonChanged = (CurrentTab is PresetsTab) != (tab is PresetsTab);
             CurrentTab = tab;
+            if (themeButtonChanged) RefreshNavigationScheme();
             Refresh();
 
             CurrentTab?.OnTabEnter();
@@ -576,7 +580,7 @@ namespace YARG.Menu.Settings
                 ? "Menu.Settings.HideAdvanced"
                 : "Menu.Settings.ShowAdvanced";
 
-            _ = Navigator.Instance.PushScheme(new NavigationScheme(new()
+            var entries = new List<NavigationScheme.Entry>()
             {
                 NavigationScheme.Entry.NavigateSelect,
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", () =>
@@ -588,7 +592,33 @@ namespace YARG.Menu.Settings
                 _headerTabs.NavigateNextTab,
                 _headerTabs.NavigatePreviousTab,
                 new NavigationScheme.Entry(MenuAction.Blue, advancedKey, ToggleAdvanced)
-            }, true));
+            };
+            if (CurrentTab is PresetsTab)
+                entries.Add(new NavigationScheme.Entry(MenuAction.Yellow, "Menu.Settings.PreviewTheme", SelectPreviewTheme));
+            _ = Navigator.Instance.PushScheme(new NavigationScheme(entries, true));
+        }
+
+        private void SelectPreviewTheme() => ShowPreviewThemes(PresetSubTab.PreviewTheme, theme =>
+        {
+            PresetSubTab.PreviewTheme = theme;
+            RefreshPreview();
+        });
+
+        internal static void ShowPreviewThemes(ThemePreset current, Action<ThemePreset> select)
+        {
+            var dialog = DialogManager.Instance.ShowList(Localize.Key("Menu.Settings.PreviewTheme"));
+            dialog.EnableBack();
+            var themes = CustomContentManager.ThemePresets;
+            foreach (var theme in themes.DefaultPresets.Concat(themes.CustomPresets))
+            {
+                bool selected = theme.Id == current.Id;
+                dialog.AddListButton(selected ? $"✓ {theme.Name}" : theme.Name, () =>
+                {
+                    if (selected) return;
+                    select(theme);
+                }, ensureNavigatable: true);
+                if (selected) dialog.SelectLast();
+            }
         }
 
         public void EnableAdvanced(bool isEnabled)

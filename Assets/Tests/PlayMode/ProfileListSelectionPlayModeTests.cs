@@ -534,7 +534,7 @@ namespace YARG.Tests.PlayMode
                 var activity = activityRow.GetComponentsInChildren<Component>(true).First(c => c.GetType().Name == "TMP_Dropdown");
                 var activityOptions = (IEnumerable)activity.GetType().GetProperty("options").GetValue(activity);
                 Assert.That(activityOptions.Cast<object>().Select(o => o.GetType().GetProperty("text").GetValue(o)),
-                    Is.EqualTo(new[] { "Off", "Fully Dynamic", "Hybrid Dynamic" }));
+                    Is.EqualTo(new[] { "Off", "Equal active weights", "Use layout weights" }));
                 var limitRow = content.transform.Find(nameof(YargProfile.MaxDynamicFretScale));
                 var limit = limitRow.GetComponentInChildren<Slider>(true);
                 var idleRow = content.transform.Find(nameof(YargProfile.InactiveFretWeight));
@@ -615,6 +615,15 @@ namespace YARG.Tests.PlayMode
             yield return null;
             open.onClick.Invoke();
             page = (RectTransform)PrivateField(editor.GetType(), "_morePage").GetValue(editor);
+            var sustains = page.Find("HatSustainSettings").GetComponentInChildren<Button>();
+            Call(sustains.GetComponent(Production("YARG.Menu.Navigation.RuntimeNavigatable")), "Confirm");
+            page = (RectTransform)PrivateField(editor.GetType(), "_morePage").GetValue(editor);
+            var hide = page.Find(nameof(YargProfile.HideHiHatSustains)).GetComponentInChildren<Toggle>();
+            var width = page.Find(nameof(YargProfile.OneFretHiHatSustains)).GetComponentInChildren<Toggle>();
+            hide.isOn = true;
+            Assert.That(width.interactable, Is.False);
+            hide.isOn = false;
+            Assert.That(width.interactable, Is.True);
             var spacing = page.Find(nameof(YargProfile.HiHatWaveSubdivision)).GetComponent(Production("TMPro.TMP_Dropdown"));
             var close = (RectTransform)page.Find("Close");
             Assert.That(((RectTransform)spacing.transform).anchorMin.y, Is.GreaterThan(close.anchorMax.y),

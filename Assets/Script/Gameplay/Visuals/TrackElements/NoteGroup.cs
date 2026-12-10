@@ -17,6 +17,8 @@ namespace YARG.Gameplay.Visuals
             public float EmissionMultiplier;
             public float EmissionAddition;
             public float ColorMultiplier;
+            public float KickBeamLiftScale;
+            public float MetalTintReference;
 
             public Color Tint(Color color)
             {
@@ -43,6 +45,8 @@ namespace YARG.Gameplay.Visuals
                     return new MaterialInfo
                     {
                         MaterialCache = material,
+                        MetalTintReference = material.HasProperty(_metalTintReference) ? material.GetFloat(_metalTintReference) : 1f,
+                        KickBeamLiftScale = material.HasProperty(_kickBeamLiftScale) ? material.GetFloat(_kickBeamLiftScale) : 1f,
                         EmissionMultiplier = a.EmissionMultiplier,
                         EmissionAddition = a.EmissionAddition,
                         ColorMultiplier = a.ColorMultiplier == 0 ? 1 : a.ColorMultiplier,
@@ -59,6 +63,8 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
+        private static readonly int _metalTintReference = Shader.PropertyToID("_MetalTintReference");
+        private static readonly int _kickBeamLiftScale = Shader.PropertyToID("_KickBeamLiftScale");
         private static readonly int _emissionColor = Shader.PropertyToID("_EmissionColor");
         private static readonly int _secondaryColor = Shader.PropertyToID("_SecondaryColor");
         private static readonly int _secondaryEmissionColor = Shader.PropertyToID("_SecondaryEmissionColor");
@@ -199,16 +205,59 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
-        public void SetKickBeamColorLift(float percent)
-        {
-            float scale = float.IsFinite(percent) ? Mathf.Clamp01(percent / 100f) : 1f;
-            Apply(_coloredMaterialCache);
-            Apply(_coloredKick2MaterialCache);
+        private (Renderer renderer, int index, Color emission)[] _accentTrim;
+        private MaterialPropertyBlock _accentProperties;
+        private float _accentGlowPercent = 100f;
 
-            void Apply(MaterialInfo[] slots)
+        public void SetEliteAccentGlow(float percent)
+        {
+            percent = float.IsFinite(percent) ? Mathf.Clamp(percent, 0f, 200f) : 100f;
+            if (_accentGlowPercent == percent) return;
+            if (_themeNote.NoteType is not (ThemeNoteType.Accent or ThemeNoteType.CymbalAccent or
+                ThemeNoteType.OpenHiHatAccent or ThemeNoteType.ClosedHiHatAccent or ThemeNoteType.KickAccent or
+                ThemeNoteType.KickFlamAccent or ThemeNoteType.DedicatedLaneKickAccent or ThemeNoteType.DedicatedLaneKickFlamAccent or
+                ThemeNoteType.EliteFlatFlamAccent or ThemeNoteType.EliteVFlamAccent or ThemeNoteType.CymbalFlamAccent or
+                ThemeNoteType.OpenHiHatFlamAccent or ThemeNoteType.ClosedHiHatFlamAccent)) return;
+            _accentGlowPercent = percent;
+            if (_accentTrim == null)
             {
+                var slots = new System.Collections.Generic.List<(Renderer, int, Color)>();
+                foreach (var renderer in GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    var materials = renderer.sharedMaterials;
+                    for (int i = 0; i < materials.Length; i++)
+                    {
+                        var material = materials[i];
+                        if (material != null && material.GetTag("EliteAccentTrim", false) == "WhiteTrim")
+                            slots.Add((renderer, i, material.GetColor(_emissionColor)));
+                    }
+                }
+                _accentTrim = slots.ToArray();
+                _accentProperties = new MaterialPropertyBlock();
+            }
+            foreach (var (renderer, index, emission) in _accentTrim)
+            {
+                renderer.GetPropertyBlock(_accentProperties, index);
+                _accentProperties.SetColor(_emissionColor, emission * (percent * .01f));
+                renderer.SetPropertyBlock(_accentProperties, index);
+            }
+        }
+
+        public void SetKickBeamColorLift(YARG.Core.Game.ColorProfile.EliteDrumsColors colors, bool starPower,
+            bool secondKick, bool lefty)
+        {
+            float primary = starPower ? colors.StarPowerKickGlow : colors.NormalKickGlow;
+            float secondary = starPower ? colors.StarPowerSecondKickGlow : colors.SecondKickGlow;
+            if (HasKickFlamColors && lefty && _themeNote.KickFlamSwapForLefty)
+                (primary, secondary) = (secondary, primary);
+            Apply(_coloredMaterialCache, secondKick && !HasKickFlamColors ? secondary : primary);
+            Apply(_coloredKick2MaterialCache, secondary);
+
+            static void Apply(MaterialInfo[] slots, float glow)
+            {
+                float addition = float.IsFinite(glow) ? Mathf.Clamp01(glow) : 0.8f;
                 for (int i = 0; i < slots.Length; i++)
-                    slots[i].EmissionAddition = slots[i].OriginalEmissionAddition * scale;
+                    slots[i].EmissionAddition = addition * slots[i].KickBeamLiftScale;
             }
         }
 
@@ -265,6 +314,15 @@ namespace YARG.Gameplay.Visuals
             foreach (var info in _coloredMetalMaterialCache)
             {
                 float multiplier = info.ColorMultiplier;
+                // Some finishes bake their neutral grey into the shading. The matching palette
+                // swatch must reproduce that finish, while brighter swatches retain their hue.
+                if (info.MetalTintReference > 0f && info.MetalTintReference < 1f)
+                {
+                    float peak = metalColor.maxColorComponent;
+                    float reference = info.MetalTintReference;
+                    float gain = (1f + .25f * Mathf.Max(0f, peak - reference)) / Mathf.Max(reference, peak);
+                    multiplier *= gain;
+                }
                 var tint = new Color(metalColor.r * multiplier, metalColor.g * multiplier,
                     metalColor.b * multiplier, metalColor.a);
                 info.MaterialCache.color = tint;

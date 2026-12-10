@@ -52,6 +52,26 @@ namespace YARG.Tests.EditMode
 
         [TestCase(false)]
         [TestCase(true)]
+        public void MergedCrashesSitInTheThreeGapsBetweenFourDrums(bool lefty)
+        {
+            var preset = EliteDrumsLayoutEditor.Place(EliteDrumsLayoutPreset.Compact, 4, "right-crash>left-crash");
+            var rows = Make(preset, lefty, true);
+            var drums = new[] { Pad.Snare, Pad.Tom1, Pad.Tom2, Pad.Tom3 }.Select(pad => Slot(rows, pad)).ToArray();
+            var cymbals = new[] { Pad.HiHat, Pad.Ride, Pad.RightCrash }.Select(pad => Slot(rows, pad)).ToArray();
+            float pitch = 1.89f / drums.Length; // The kick beaters occupy .055 at each outer edge.
+            for (int i = 0; i < drums.Length; i++)
+            {
+                float expected = -.945f + (i + .5f) * pitch;
+                Assert.That(drums[i].X, Is.EqualTo(lefty ? -expected : expected).Within(.00001f));
+                Assert.That(drums[i].Width, Is.EqualTo(pitch).Within(.00001f));
+            }
+            for (int i = 0; i < cymbals.Length; i++)
+                Assert.That(cymbals[i].X, Is.EqualTo((drums[i].X + drums[i + 1].X) / 2).Within(.00001f));
+            Assert.That(Slot(rows, Pad.LeftCrash), Is.EqualTo(Slot(rows, Pad.RightCrash)));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
         public void CollisionPoseClearsEveryOccupiedSlotOnReorderedMergedKit(bool lefty)
         {
             var preset = EliteDrumsLayoutPreset.Compact;

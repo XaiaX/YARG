@@ -113,7 +113,13 @@ namespace YARG.Tests.EditMode
                 var picker = instance.GetComponentsInChildren<MonoBehaviour>(true)
                     .SingleOrDefault(component => component?.GetType().Name == "ManualMidiNotePicker");
                 Assert.That(picker, Is.Not.Null, "Add Binding should offer manual note selection.");
-                Assert.That(Call(picker, "Prepare", _bindings, GetBinding("EliteDrums.HiHatPosition")), Is.False);
+                foreach (var pedalKey in new[] { "EliteDrums.HiHatPosition", "EliteDrums.HiHatPedalState" })
+                {
+                    Assert.That(Call(picker, "Prepare", _bindings, GetBinding(pedalKey)), Is.True);
+                    var numbers = picker.GetType().GetField("_noteDropdown", ALL).GetValue(picker);
+                    numbers.GetType().GetProperty("value").SetValue(numbers, 5);
+                    Assert.That(Get(picker, "SelectedControl"), Is.SameAs(Call(first, "GetControl", 4)));
+                }
                 Assert.That(Call(picker, "Prepare", _bindings, GetBinding(key)), Is.True);
 
                 var fields = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -197,7 +203,7 @@ namespace YARG.Tests.EditMode
             Call(binding, "UpdateForFrame", 0d);
             Assert.That(inputs, Is.Empty, "Resolving the device must not manufacture a closure.");
             if (action == 16)
-                Assert.That(Call(binding, "ReadStateAtStrike"), Is.False,
+                Assert.That(Call(binding, "ReadStateAtStrike", false), Is.False,
                     "An unobserved inverted CC must not close the hat merely by resolving.");
 
             var inputSystem = Type("UnityEngine.InputSystem.InputSystem");

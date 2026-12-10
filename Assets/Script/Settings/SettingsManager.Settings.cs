@@ -12,6 +12,7 @@ using YARG.Core;
 using YARG.Core.Audio;
 using YARG.Core.Engine;
 using YARG.Core.Diagnostics;
+using YARG.Core.Game;
 using YARG.Core.Logging;
 using YARG.Core.Song;
 using YARG.Gameplay.HUD;
@@ -48,7 +49,7 @@ namespace YARG.Settings
 
     public enum EliteFretStudyCase
     {
-        Profile, WideFlams, CompactFlams, CollisionsOnly, StaggeredRows, FixedThinBands, CollisionAwareThinBands
+        Profile, WideFlams, CompactFlams, CollisionsOnly, StaggeredRows, FixedThinBands, CollisionAwareThinBands, FixedWidths
     }
 
     public enum DoubleKickWarningStyle
@@ -467,11 +468,10 @@ namespace YARG.Settings
             public SettingContainer()
             {
                 AutomaticPlaybackBuffer = new(true, AutomaticPlaybackBufferChanged);
-                EliteDoubleKickWarningThroughMeasures.EditableWhen = () => EliteDoubleKickWarningStyle.Value != DoubleKickWarningStyle.Off;
+                EliteDoubleKickWarningThroughMeasures.EditableWhen = () => EliteKickEdges.Value != EliteKickEdgeCue.Off ||
+                    EliteKickBeaters.Value != EliteKickBeaterCue.Off;
+                ShowEliteKickSparks.EditableWhen = () => EliteKickEdges.Value == EliteKickEdgeCue.Embers;
                 StaggerEliteKickSparkAnimation.EditableWhen = () => ShowEliteKickSparks.Value && ShowEliteKickSparks.EditableWhen();
-                ShowEliteKickSparks.EditableWhen = () => EliteDoubleKickWarningStyle.Value is
-                    DoubleKickWarningStyle.EmberTrails or DoubleKickWarningStyle.EmberTrailsAndFlames;
-                EliteDoubleKickFlamesRequireFullMultiplier.EditableWhen = () => EliteDoubleKickWarningStyle.Value == DoubleKickWarningStyle.EmberTrailsAndFlames;
                 PlaybackBufferLength.EditableWhen = () => !AutomaticPlaybackBuffer.Value;
                 FpsCap.EditableWhen = () => !VSync.Value;
                 FullResolutionTextures.EditableWhen = AnisotropicFiltering.EditableWhen =
@@ -877,16 +877,10 @@ namespace YARG.Settings
                 EliteFretStudyCase.FixedThinBands,
                 EliteFretStudyCase.CollisionAwareThinBands
             };
-            public DropdownSetting<DoubleKickWarningStyle> EliteDoubleKickWarningStyle { get; } =
-                new(DoubleKickWarningStyle.EdgeRails)
-                {
-                    DoubleKickWarningStyle.Off,
-                    DoubleKickWarningStyle.EdgeRails,
-                    DoubleKickWarningStyle.BeaterFlames,
-                    DoubleKickWarningStyle.EmberTrails,
-                    DoubleKickWarningStyle.EmberTrailsAndFlames
-                };
-            public ToggleSetting EliteDoubleKickFlamesRequireFullMultiplier { get; } = new(true);
+            public DropdownSetting<EliteKickEdgeCue> EliteKickEdges { get; } = new(EliteKickEdgeCue.Rails)
+                { EliteKickEdgeCue.Off, EliteKickEdgeCue.Rails, EliteKickEdgeCue.Embers };
+            public DropdownSetting<EliteKickBeaterCue> EliteKickBeaters { get; } = new(EliteKickBeaterCue.Off)
+                { EliteKickBeaterCue.Off, EliteKickBeaterCue.Always, EliteKickBeaterCue.FullMultiplier };
             public ToggleSetting ShowEliteKickSparks { get; } = new(true);
             public ToggleSetting StaggerEliteKickSparkAnimation { get; } = new(true);
             public ToggleSetting EliteDoubleKickWarningThroughMeasures { get; } = new(true);

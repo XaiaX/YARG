@@ -49,8 +49,11 @@ namespace YARG.Gameplay.Visuals
             var drumColumns = Columns(false);
             var cymbalColumns = Columns(true);
             int longest = Math.Max(drumColumns.Length, cymbalColumns.Length);
-            float pitch = roadWidth / (longest + .5f);
-            float width = Math.Min(pitch, EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH);
+            // One fewer cymbal lets every cymbal occupy a seam between two full drum seats.
+            bool cymbalsAtSeams = drumColumns.Length == cymbalColumns.Length + 1;
+            float halfSpan = cymbalsAtSeams ? handEdge : roadWidth * .5f;
+            float pitch = cymbalsAtSeams ? 2f * halfSpan / longest : roadWidth / (longest + .5f);
+            float width = cymbalsAtSeams ? pitch : Math.Min(pitch, EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH);
             Count = drumColumns.Length + cymbalColumns.Length;
             AddRow(drumColumns, false, 0);
             AddRow(cymbalColumns, true, drumColumns.Length);
@@ -95,10 +98,11 @@ namespace YARG.Gameplay.Visuals
             {
                 for (int i = 0; i < columns.Length; i++)
                 {
-                    // Leave empty positions when a merge makes the rear row shorter, preserving the half-pitch stagger.
-                    int seat = columns.Length == 1 ? (longest - 1) / 2 :
-                        (int) Math.Round(i * (longest - 1d) / (columns.Length - 1));
-                    float x = (seat + (cymbals ? 1f : .5f)) * pitch - roadWidth * .5f;
+                    int seat = i;
+                    if (!cymbalsAtSeams && columns.Length < longest)
+                        seat = columns.Length == 1 ? (longest - 1) / 2 :
+                            (int) Math.Round(i * (longest - 1d) / (columns.Length - 1));
+                    float x = (seat + (cymbals ? 1f : .5f)) * pitch - halfSpan;
                     float left = Math.Max(-handEdge, x - width * .5f);
                     float right = Math.Min(handEdge, x + width * .5f);
                     float center = (left + right) * .5f;

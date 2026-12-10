@@ -125,10 +125,9 @@ namespace YARG.Menu.Maestro
 
                 if (player.GameMode == GameMode.EliteDrums)
                 {
-                    if (player.AutoHiHatPedal && !player.NoHiHatPedal)
-                        activeAdjustments.Add(Localize.Key("Menu.DifficultySelect", "AutoHiHatPedal"));
-                    if (player.NoHiHatPedal)
-                        activeAdjustments.Add(Localize.Key("Menu.DifficultySelect", "NoHiHatPedal"));
+                    if (player.Instrument == Instrument.EliteDrums && player.EliteDrumsDownchartTarget == null &&
+                        player.PedalMode != ElitePedalMode.Required)
+                        activeAdjustments.Add(Localize.Key("Menu.DifficultySelect", "PedalMode") + " — " + player.PedalMode.ToLocalizedName());
                     if (player.HideHiHatSustains)
                         activeAdjustments.Add(Localize.Key("Menu.DifficultySelect", "HideHiHatSustains"));
                     else if (player.OneFretHiHatSustains)

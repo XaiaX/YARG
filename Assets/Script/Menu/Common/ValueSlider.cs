@@ -26,6 +26,8 @@ namespace YARG.Menu
             set => _formatString = value;
         }
 
+        public bool WholePercent { get; set; }
+
         [Space]
         public UnityEvent<float> ValueChanged;
 
@@ -85,7 +87,7 @@ namespace YARG.Menu
 
         public void OnTextChanged(string text)
         {
-            if (_isSettingValue || !float.TryParse(text, out float value))
+            if (_isSettingValue || !float.TryParse(WholePercent ? text.TrimEnd('%') : text, out float value))
                 return;
 
             // Text/value are not updated until the edit is finished,
@@ -99,7 +101,7 @@ namespace YARG.Menu
                 return;
 
             // Reset text/value on invalid input
-            if (!float.TryParse(text, out float value))
+            if (!float.TryParse(WholePercent ? text.TrimEnd('%') : text, out float value))
             {
                 _isSettingValue = true;
 
@@ -121,7 +123,7 @@ namespace YARG.Menu
             if (ClampMax)
                 value = Math.Min(value, _slider.maxValue);
 
-            if (_slider.wholeNumbers)
+            if (_slider.wholeNumbers || WholePercent)
                 value = Mathf.Round(value);
 
             return value;
@@ -145,7 +147,7 @@ namespace YARG.Menu
                 _value = value;
 
             if (setText)
-                _inputField.SetTextWithoutNotify(value.ToString(_formatString));
+                _inputField.SetTextWithoutNotify(value.ToString(WholePercent ? "0'%'" : _formatString));
 
             if (notify)
                 ValueChanged.Invoke(value);

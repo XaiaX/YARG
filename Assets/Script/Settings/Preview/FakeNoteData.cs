@@ -66,6 +66,8 @@ namespace YARG.Settings.Preview
         public bool EliteFlatFlam;
         public bool ClassicHandFlam;
         public bool ClassicFlatFlam;
+        internal bool EliteKickHasPedal;
+        internal int EliteKickHandColumns;
         public int ClassicFirstHandColumn = -1;
         public int ClassicSecondHandColumn = -1;
     }

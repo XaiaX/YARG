@@ -41,8 +41,10 @@ namespace YARG.Gameplay.Visuals
         private MeshRenderer _band;
         private MaterialPropertyBlock _bandTint;
         private UnityEngine.Color _bandColor;
+        private UnityEngine.Color _bandCymbalColor;
         private float _bandRemaining;
         private bool _bandMiss, _bandHeld;
+        private bool _singleRowBand, _bandPressed;
         private static readonly int _color = Shader.PropertyToID("_Color");
         private static readonly int _baseColor = Shader.PropertyToID("_BaseColor");
 
@@ -56,7 +58,10 @@ namespace YARG.Gameplay.Visuals
             surface.layer = gameObject.layer;
             surface.transform.SetParent(transform, false);
             if (shape == ThinBandShape.Cymbal) surface.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            surface.transform.localScale = new Vector3(EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH * .985f, .022f, .105f);
+            _singleRowBand = shape == ThinBandShape.SingleRow;
+            float depth = _singleRowBand ? .20f : .105f;
+            float widthFraction = _singleRowBand ? .94f : .985f;
+            surface.transform.localScale = new Vector3(EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH * widthFraction, .022f, depth);
             surface.transform.localPosition = new Vector3(0f, .018f, 0f);
             surface.GetComponent<MeshFilter>().sharedMesh = ThinBandMesh.For(shape);
             _band = surface.GetComponent<MeshRenderer>();
@@ -72,17 +77,32 @@ namespace YARG.Gameplay.Visuals
         private void UpdateBandColors()
         {
             _bandColor = _topMaterials[0].color;
-            SetBandTint(1, _bandColor * .78f);
+            _band.GetPropertyBlock(_bandTint, 0);
+            SetBandSplitTint(_bandCymbalColor);
+            _band.SetPropertyBlock(_bandTint, 0);
+            SetBandTint(1, _bandColor * .78f, _bandCymbalColor * .78f);
             UpdateBandPulse();
         }
 
-        private void SetBandTint(int material, UnityEngine.Color tint)
+        private void SetBandTint(int material, UnityEngine.Color tint, UnityEngine.Color cymbal)
         {
             tint.a = 1f;
             _bandTint.SetColor(_color, tint);
             _bandTint.SetColor(_baseColor, tint);
             _bandTint.SetColor(_emissionColor, tint);
+            SetBandSplitTint(cymbal);
             _band.SetPropertyBlock(_bandTint, material);
+        }
+
+        private void SetBandSplitTint(UnityEngine.Color value)
+        {
+            if (!_singleRowBand) return;
+            // The generated band spans -0.5 to +0.5 on both axes in mesh space.
+            // Its shader shares the classic material, whose mesh has a different pivot and scale.
+            _bandTint.SetVector(_kitX, new Vector4(1f, 0f, 0f, 0f));
+            _bandTint.SetVector(_kitZ, new Vector4(0f, 0f, 1f, 0f));
+            var tint = QualitySettings.activeColorSpace == ColorSpace.Linear ? value.linear : value;
+            _bandTint.SetVector(_kitCymbal, new Vector4(tint.r, tint.g, tint.b, _cymbalDirection));
         }
 
         private void FlashBand(bool missed)
@@ -95,11 +115,16 @@ namespace YARG.Gameplay.Visuals
 
         private void UpdateBandPulse()
         {
+            SetBandTint(ThinBandMesh.CENTER, BandPulseColor(_bandColor), BandPulseColor(_bandCymbalColor));
+        }
+
+        private UnityEngine.Color BandPulseColor(UnityEngine.Color color)
+        {
             float intensity = _bandRemaining / .13f;
-            var rest = _bandColor * .53f;
-            var flash = _bandMiss ? rest * .4f : UnityEngine.Color.Lerp(_bandColor, UnityEngine.Color.white, .75f) * 1.6f;
-            var baseTint = _bandHeld ? UnityEngine.Color.Lerp(rest, UnityEngine.Color.white, .25f) : rest;
-            SetBandTint(ThinBandMesh.CENTER, UnityEngine.Color.Lerp(baseTint, flash, intensity));
+            var rest = color * .53f;
+            var flash = _bandMiss ? rest * .4f : UnityEngine.Color.Lerp(color, UnityEngine.Color.white, .75f) * 1.6f;
+            var baseTint = _bandHeld || _bandPressed ? UnityEngine.Color.Lerp(rest, UnityEngine.Color.white, .25f) : rest;
+            return UnityEngine.Color.Lerp(baseTint, flash, intensity);
         }
 
         private static readonly int _kitCymbal = Shader.PropertyToID("_EliteFretCymbal");
@@ -113,6 +138,11 @@ namespace YARG.Gameplay.Visuals
 
         private void SetCymbalTint(UnityEngine.Color value)
         {
+            if (_singleRowBand && _cymbalDirection != 0f && _bandCymbalColor != value)
+            {
+                _bandCymbalColor = value;
+                UpdateBandColors();
+            }
             if (_splitMaterials.Count == 0) return;
             var tint = QualitySettings.activeColorSpace == ColorSpace.Linear ? value.linear : value;
             foreach (var mat in _splitMaterials)
@@ -147,7 +177,7 @@ namespace YARG.Gameplay.Visuals
             _originalCymbal = cymbal;
             // The sign mirrors the pattern. Its magnitude selects the mask in EliteFretBlend.
             int mask = gradient switch { EliteFretGradient.Vertical => 2, EliteFretGradient.Diagonal => 3, _ => 1 };
-            _cymbalDirection = lefty ? -mask : mask;
+            _cymbalDirection = paired ? (lefty ? -mask : mask) : 0f;
             foreach (var surface in ThemeBind.ColorSurfaces)
             {
                 var mat = surface.Mesh.materials[surface.MaterialIndex];
@@ -169,7 +199,9 @@ namespace YARG.Gameplay.Visuals
                 mat.SetFloat(_kitExpansion, 0);
                 _splitMaterials.Add(mat);
             }
+            _bandCymbalColor = cymbal;
             SetCymbalTint(cymbal);
+            if (_band != null) UpdateBandColors();
         }
 
         internal void SetColorSplit(float amount)
@@ -240,6 +272,10 @@ namespace YARG.Gameplay.Visuals
 
         public void Initialize(Color top, Color inner, Color particles, Color openParticles)
         {
+            foreach (var material in _splitMaterials)
+                material.SetVector(_kitCymbal, Vector4.zero);
+            _splitMaterials.Clear();
+            _cymbalDirection = 0f;
             // Clear so Initialize is safe to re-call for live fret recoloring (e.g. the
             // settings preview's lefty flip); these lists are empty on the first call.
             _topMaterials.Clear();
@@ -263,6 +299,8 @@ namespace YARG.Gameplay.Visuals
                 material.color = _originalUnityInnerColor;
                 _innerMaterials.Add(material);
             }
+
+            if (_band != null) UpdateBandColors();
 
             // Stop any in-progress color fade/pulse so an immediate recolor
             // (e.g. a preview color profile switch) is not animating from the
@@ -427,6 +465,12 @@ namespace YARG.Gameplay.Visuals
 
         public void SetPressed(bool pressed, float value)
         {
+            if (_singleRowBand && _bandPressed != pressed)
+            {
+                _bandPressed = pressed;
+                UpdateBandPulse();
+            }
+
             foreach (var material in _innerMaterials)
             {
                 material.SetFloat(_fade, value);

@@ -74,6 +74,7 @@ namespace YARG.Gameplay.Visuals
             _preparedPlacements = new();
         private EliteDrumsNoteElement _geometryTemplate;
 
+        [field: SerializeField] internal bool UsesCurrentCymbalFamily { get; set; }
         [field: SerializeField] internal bool HasCenterBandFlatFlams { get; set; }
 
         private bool UsesCompactFlam(EliteDrumsPlayer player, EliteDrumNote note)
@@ -245,7 +246,7 @@ namespace YARG.Gameplay.Visuals
             var template = _geometryTemplate ?? this;
             var profile = player.Player.Profile;
             return template._fitReference.Width(player.Layout.Lanes[lane], player.Layout.Lanes.Count, profile.FlamLayout,
-                profile.UseVolumeCymbals, profile.UseCymbalModels, profile.LeftyFlip, template.ModelForType);
+                UsesCurrentCymbalFamily || profile.UseVolumeCymbals, profile.UseCymbalModels, profile.LeftyFlip, template.ModelForType);
         }
 
         public override void SetThemeModels(Dictionary<ThemeNoteType, GameObject> models,
@@ -450,7 +451,7 @@ namespace YARG.Gameplay.Visuals
             if (!note.IsHandFlam) return -1;
             var single = BaseTypes[GetSplitGroup(note, profile.UseCymbalModels)];
             if (ThemeNoteModelFallbacks.GetEliteFusedFlamType(single, note.IsFlatFlam, profile.FlamLayout,
-                profile.UseVolumeCymbals) is not { } type)
+                UsesCurrentCymbalFamily || profile.UseVolumeCymbals) is not { } type)
                 return -1;
             int slot = FUSED_FLAM_START + System.Array.IndexOf(FusedFlamTypes, type);
             return slot < NoteGroups.Length && NoteGroups[slot] != null ? slot : -1;
@@ -708,6 +709,7 @@ namespace YARG.Gameplay.Visuals
                 InitializeSplitFlam(group, center, width);
             else if (kick || group is HAT_STOMP or HAT_SPLASH)
             {
+                bool sliced = kick && Player.UsesKickBars && TryFitFiestaKick(group);
                 if (group is HAT_STOMP or HAT_SPLASH)
                 {
                     int sections = EliteDrumsRuntimeGeometry.GetArrivalPedalRegion(Player, NoteRef, out _, out _);
@@ -715,7 +717,7 @@ namespace YARG.Gameplay.Visuals
                     if (StarPowerNoteGroups[group] != NoteGroups[group])
                         StarPowerNoteGroups[group].ConfigurePedalSections(sections);
                 }
-                else if (Player.UsesKickBars)
+                else if (Player.UsesKickBars && !sliced)
                 {
                     var boundaries = Player.StaggeredRows?.GetKickBoundaries(NoteRef.Time) ?? Player.TryGetKickBoundaries(NoteRef);
                     int laneCount = boundaries?.Length - 1 ?? Player.Layout.Lanes.Count;
@@ -734,7 +736,8 @@ namespace YARG.Gameplay.Visuals
                     width *= EliteDrumsRuntimeGeometry.FIT_FRACTION;
                 }
                 transform.localScale = Vector3.Scale(transform.localScale, new Vector3(1f, depthScale, depthScale));
-                FitFootWidth(group, width, center);
+                if (!sliced)
+                    FitFootWidth(group, width, center);
             }
             else if (!_hasRollSlot && EliteDrumsRuntimeGeometry.GetCollisionPartner(Player, NoteRef) is { } partner)
             {
@@ -752,6 +755,57 @@ namespace YARG.Gameplay.Visuals
             }
             ApplyPedalVisualLead(NoteGroup);
             UpdateColor();
+        }
+
+        private bool TryFitFiestaKick(int group)
+        {
+            var slices = NoteGroups[group].GetComponentInChildren<FiestaKickSlices>(true);
+            if (slices == null) return false;
+
+            bool flam = NoteRef.IsFlam || NoteRef.IsFlatFlam;
+            float highwayWidth = Player.HighwayWidth;
+            var rows = Player.StaggeredRows;
+            var edges = flam ? rows?.GetKickBoundaries(NoteRef.Time) ?? Player.TryGetKickBoundaries(NoteRef)
+                ?? Player.Layout.GetRestingEdges(LeftyFlip) : null;
+            int count = edges?.Length - 1 ?? Player.Layout.Lanes.Count;
+            int occupied = 0;
+            bool pedal = false;
+            float pedalLeft = 0f, pedalRight = 0f;
+            foreach (var member in NoteRef.ParentOrSelf.AllNotes)
+            {
+                if (member.IsInvisibleTerminator) continue;
+                if (member.Pad == (int)EliteDrumNote.EliteDrumPad.HatPedal)
+                {
+                    EliteDrumsRuntimeGeometry.GetArrivalPedalRegion(Player, member, out float x, out float w);
+                    pedal = true;
+                    pedalLeft = x - w * .5f;
+                    pedalRight = x + w * .5f;
+                }
+                else if (flam && IsHandFlamPad(member.Pad))
+                {
+                    if (rows != null && rows.TryGetHand(member.Pad, member.Time, out var seat))
+                    {
+                        // Staggered cymbals can cover the seam of two front-row frets.
+                        for (int col = 0; col < count; col++)
+                        {
+                            float left = FiestaKickPlacement.Edge(col, count, edges, highwayWidth);
+                            float right = FiestaKickPlacement.Edge(col + 1, count, edges, highwayWidth);
+                            if (left < seat.Center + seat.Width * .5f - .00001f &&
+                                right > seat.Center - seat.Width * .5f + .00001f)
+                                occupied |= 1 << col;
+                        }
+                    }
+                    else occupied |= 1 << Player.GetVisualPosition(member);
+                }
+            }
+            float gapLeft = 0f, gapRight = 0f;
+            bool gap = flam && FiestaKickPlacement.FindFlamGap(count, edges, highwayWidth, LeftyFlip,
+                occupied, pedal, pedalLeft, pedalRight, out gapLeft, out gapRight);
+            slices.Configure(transform.parent, highwayWidth, pedal, pedalLeft, pedalRight, gap, gapLeft, gapRight);
+            if (StarPowerNoteGroups[group] != NoteGroups[group])
+                StarPowerNoteGroups[group].GetComponentInChildren<FiestaKickSlices>(true)?.Configure(
+                    transform.parent, highwayWidth, pedal, pedalLeft, pedalRight, gap, gapLeft, gapRight);
+            return true;
         }
 
         private static void UseCompactFlatSurface(NoteGroup group)
@@ -1045,7 +1099,9 @@ namespace YARG.Gameplay.Visuals
             float phase = activation ? (float)GameManager.BeatEventHandler.Visual.StrongBeat.CurrentPercentage : 0f;
             color = GetActivationColor(activation ? original : color, activation, phase);
             if (EliteDrumsPlayer.IsFootPad(NoteRef.Pad))
-                NoteGroup.SetKickBeamColorLift(Player.Player.ColorProfile.EliteDrums.KickBeamColorLift);
+                NoteGroup.SetKickBeamColorLift(Player.Player.ColorProfile.EliteDrums, IsStarPowerVisible, NoteRef.IsDoubleKick, LeftyFlip);
+            if (NoteRef.IsAccent)
+                NoteGroup.SetEliteAccentGlow(Player.Player.ColorProfile.EliteDrums.AccentGlowPercent);
             NoteGroup.SetColorWithEmission(color.ToUnityColor(), original.ToUnityColor());
             RefreshOpenHatGlow();
             NoteGroup.SetMetalColor(metal.ToUnityColor());
@@ -1066,6 +1122,8 @@ namespace YARG.Gameplay.Visuals
                 var groups = IsStarPowerVisible ? _splitStarGemGroups : _splitGemGroups;
                 for (int side = SPLIT_LEFT; side <= SPLIT_RIGHT; side++)
                 {
+                    if (NoteRef.IsAccent)
+                        groups[baseIndex + side].SetEliteAccentGlow(Player.Player.ColorProfile.EliteDrums.AccentGlowPercent);
                     groups[baseIndex + side].SetColorWithEmission(color.ToUnityColor(), original.ToUnityColor());
                     groups[baseIndex + side].SetMetalColor(metal.ToUnityColor());
                 }

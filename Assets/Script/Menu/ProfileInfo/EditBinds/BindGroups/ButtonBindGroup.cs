@@ -18,6 +18,8 @@ namespace YARG.Menu.ProfileInfo
         [SerializeField]
         private ValueSlider _debounceSlider;
 
+        internal TMPro.TMP_Dropdown DropdownTemplate => _viewPrefab.GetComponentInChildren<TMPro.TMP_Dropdown>(true);
+
         public override void Init(EditBindsTab editBindsTab, YargPlayer player, ButtonBinding binding)
         {
             base.Init(editBindsTab, player, binding);

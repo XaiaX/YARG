@@ -48,7 +48,7 @@ namespace YARG.Tests.PlayMode
                 .Invoke(_layoutContainer, new object[] { preset });
         }
 
-        private void InitializeBoundaryProfile(Component menu, EliteDrumsLayoutPreset initial)
+        private void InitializeBoundaryProfile(Component menu, EliteDrumsLayoutPreset initial, object theme = null)
         {
             _boundaryProfileLayoutId = initial.Id;
             _boundaryProfileColorId = ColorProfile.Default.Id;
@@ -91,7 +91,7 @@ namespace YARG.Tests.PlayMode
                 initial, ColorProfile.Default, false, commit, (Action)(() => { }), isCurrent,
                 acceptLayout, acceptColor, acceptLeftyFlip, YARG.Core.DrumFlamLayout.Parallel, false, true,
                 YARG.Core.DrumOpenHatGlow.WholeSurface, YARG.Core.DrumOpenHatPulseCadence.Eighth, true, EliteFretGradient.Diagonal,
-                YARG.Core.EliteFlatFlamStyle.CenterBandWide, null
+                YARG.Core.EliteFlatFlamStyle.CenterBandWide, null, theme
             });
             Assert.That(menu.GetType().GetField("_flatFlamStyle", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(menu),
                 Is.EqualTo(YARG.Core.EliteFlatFlamStyle.CenterBandWide));
@@ -156,6 +156,44 @@ namespace YARG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator HighwayThemeChooserUpdatesPreviewAndKeepsDraft()
+        {
+#if UNITY_EDITOR
+            IsolateBoundaryLayoutStore("elitePreviewTheme");
+            var menu = MountBoundaryMenu();
+            var themeType = Production("YARG.Themes.ThemePreset");
+            var fiesta = themeType.GetField("FourteenNightFiesta").GetValue(null);
+            InitializeBoundaryProfile(menu, EliteDrumsLayoutPreset.Compact, fiesta);
+            var draft = Field(menu, "_draft");
+            var listType = Production("YARG.Menu.Dialogs.ListDialog");
+            _dialogManager.GetType().GetField("_listPrefab", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(_dialogManager, AssetDatabase.LoadAssetAtPath<GameObject>(
+                    "Assets/Prefabs/Menu/Common/Dialogs/ListDialog.prefab").GetComponent(listType));
+            yield return null;
+            menu.GetType().GetMethod("ChoosePreviewTheme", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(menu, null);
+            var dialog = _dialogRoot.GetComponentInChildren(listType);
+            Assert.That(dialog, Is.Not.Null);
+            var buttons = ((Transform)Field(dialog, "_listContainer"))
+                .GetComponentsInChildren(Production("YARG.Menu.ColoredButton")).Cast<Component>().ToArray();
+            var original = themeType.GetField("Default").GetValue(null);
+            string Label(Component button)
+            {
+                var text = button.GetType().GetProperty("Text").GetValue(button);
+                return (string)text.GetType().GetProperty("text").GetValue(text);
+            }
+            var target = buttons.Single(b => Label(b) == ((BasePreset)original).Name);
+            InvokeBoundaryDialogButton(target);
+            Assert.That(Field(menu, "_previewTheme"), Is.SameAs(original));
+            var builder = Field(menu, "_previewBuilder");
+            Assert.That(builder.GetType().GetProperty("ThemeOverride").GetValue(builder), Is.SameAs(original));
+            Assert.That(Field(menu, "_draft"), Is.SameAs(draft));
+            Assert.That(_boundaryPreferenceWrites, Is.Zero);
+#else
+            yield break;
+#endif
+        }
+
+        [UnityTest]
         public IEnumerator ReopeningHighwayEditorShowsNewColorProfile()
         {
 #if UNITY_EDITOR
@@ -172,7 +210,9 @@ namespace YARG.Tests.PlayMode
             profiles.Add(added);
             try
             {
-                InitializeBoundaryProfile(menu, EliteDrumsLayoutPreset.Compact);
+                var fiesta = Production("YARG.Themes.ThemePreset").GetField("FourteenNightFiesta").GetValue(null);
+                InitializeBoundaryProfile(menu, EliteDrumsLayoutPreset.Compact, fiesta);
+                Assert.That(Field(menu, "_previewTheme"), Is.SameAs(fiesta));
                 var colors = (ColorProfile[])Field(menu, "_previewColors");
                 int index = Array.FindIndex(colors, color => color.Id == added.Id);
                 Assert.That(index, Is.GreaterThanOrEqualTo(0));

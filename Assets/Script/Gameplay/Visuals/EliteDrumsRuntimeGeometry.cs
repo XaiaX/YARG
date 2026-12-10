@@ -632,10 +632,12 @@ namespace YARG.Gameplay.Visuals
             return layout.FitGemsToFret ? scale * FIT_FRACTION : scale;
         }
 
-        internal static EliteDrumNote GetCollisionPartner(EliteDrumsPlayer player, EliteDrumNote note)
+        internal static EliteDrumNote GetCollisionPartner(EliteDrumsPlayer player, EliteDrumNote note) =>
+            GetCollisionPartner(player.Layout, note);
+
+        internal static EliteDrumNote GetCollisionPartner(EliteDrumsResolvedLayout layout, EliteDrumNote note)
         {
             if (!EliteDrumsNoteElement.IsHandFlamPad(note.Pad)) return null;
-            var layout = player.Layout;
             if (!layout.SourceToLane.TryGetValue(EliteDrumsPlayer.GetLayoutSource(note.Pad), out int lane)) return null;
             if (layout.Lanes[lane].Kind != EliteDrumsLayoutSlotKind.Ordinary ||
                 layout.Lanes[lane].EffectiveIds.Count != 2) return null;

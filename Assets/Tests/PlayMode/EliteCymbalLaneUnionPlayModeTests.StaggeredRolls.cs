@@ -117,7 +117,10 @@ namespace YARG.Tests.PlayMode
             finally { if (baked != null) UnityEngine.Object.DestroyImmediate(baked); }
         }
 
-        private IEnumerator ShowStaggeredRolls(params (EliteDrumPad Pad, PhraseType Phrase, double Start, double End)[] rolls)
+        private IEnumerator ShowStaggeredRolls(params (EliteDrumPad Pad, PhraseType Phrase, double Start, double End)[] rolls) =>
+            ShowStaggeredRolls(Profile(), rolls);
+
+        private IEnumerator ShowStaggeredRolls(YARG.Core.Game.YargProfile profile, params (EliteDrumPad Pad, PhraseType Phrase, double Start, double End)[] rolls)
         {
             var streams = rolls.Select((roll, i) => Stream($"roll-{i}", roll.Pad, roll.Start, roll.End)).ToArray();
             var song = PreparedElitePlayerFixture.CreateChart(streams.SelectMany(stream => stream)
@@ -128,7 +131,7 @@ namespace YARG.Tests.PlayMode
                 new EliteDrumNativeAuthoredLaneRecord(i, rolls[i].Phrase, notes[0].Tick, notes[^1].Tick,
                     notes.Select(note => note.SourceDefinition))).ToArray());
             Fixture = new InitializedElitePlayerFixture();
-            yield return Fixture.Initialize(song, Profile(), EliteDrumsLayoutPreset.Compact, noFail: true);
+            yield return Fixture.Initialize(song, profile, EliteDrumsLayoutPreset.Compact, noFail: true);
             foreach (var note in Playable.Notes)
                 Fixture.Player.GetType().GetMethod("OnNoteSpawned", INSTANCE).Invoke(Fixture.Player, new object[] { note });
             yield return null;

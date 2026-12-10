@@ -47,6 +47,7 @@ namespace YARG.Menu.DifficultySelect
             Adjustments,
             Modifiers,
             OpenLane,
+            PedalMode,
             Accessibility,
             Harmony,
             PartyVocalsBotMicCount,
@@ -246,6 +247,7 @@ namespace YARG.Menu.DifficultySelect
                         _menuState = _menuState switch
                         {
                             State.OpenLane => State.Modifiers,
+                            State.PedalMode => State.Accessibility,
                             State.Modifiers or State.Accessibility => State.Adjustments,
                             _ => State.Main,
                         };
@@ -419,6 +421,9 @@ namespace YARG.Menu.DifficultySelect
                     break;
                 case State.Modifiers:
                     CreateModifierMenu();
+                    break;
+                case State.PedalMode:
+                    CreatePedalModeMenu();
                     break;
                 case State.OpenLane:
                     CreateOpenLaneMenu();
@@ -881,9 +886,9 @@ namespace YARG.Menu.DifficultySelect
                 var resolved = DrumOutputResolver.Resolve(facts, profile.CurrentInstrument, difficulty,
                     profile.IsModifierActive(Modifier.EnableEliteUpconversion), extra,
                     profile.IsModifierActive(Modifier.PreferEliteDowncharts));
-                var tier = difficulty == Difficulty.Beginner ? Difficulty.Easy : difficulty;
-                if (resolved != null && _selectedDrumSources.TryGetTier(resolved.SourceFormat, tier, out var authored))
+                if (resolved != null && _selectedDrumSources.TryGetTier(resolved.SourceFormat, resolved.SourceDifficulty, out var authored))
                 {
+                    label += " · " + Localize.Key("Menu.DifficultySelect.DrumChartSource", resolved.SourceFormat);
                     string suffix = authored.Facts.KickSuffix(extra);
                     if (suffix.Length > 0) label += " " + suffix;
                 }
@@ -1022,6 +1027,22 @@ namespace YARG.Menu.DifficultySelect
             }
         }
 
+        private void CreatePedalModeMenu()
+        {
+            var profile = CurrentPlayer.Profile;
+            Instantiate(_difficultyItemPrefab, _container)
+                .InitializeAsTitle(LocalizeHeader("PedalMode"));
+            foreach (ElitePedalMode mode in Enum.GetValues(typeof(ElitePedalMode)))
+            {
+                CreateItem(mode.ToLocalizedName(), profile.PedalMode == mode, () =>
+                {
+                    profile.PedalMode = mode;
+                    _menuState = State.Accessibility;
+                    UpdateForPlayer();
+                });
+            }
+        }
+
         private void CreateAccessibilityMenu()
         {
             var profile = CurrentPlayer.Profile;
@@ -1045,10 +1066,15 @@ namespace YARG.Menu.DifficultySelect
 
             if (profile.GameMode == GameMode.EliteDrums)
             {
-                AddProfileToggle(LocalizeHeader("AutoHiHatPedal"), profile.AutoHiHatPedal,
-                    on => profile.AutoHiHatPedal = on);
-                AddProfileToggle(LocalizeHeader("NoHiHatPedal"), profile.NoHiHatPedal,
-                    on => profile.NoHiHatPedal = on);
+                if (profile.IsNativeEliteDrums)
+                {
+                    CreateItem(LocalizeHeader("PedalMode"), profile.PedalMode.ToLocalizedName(),
+                        _lastMenuState == State.PedalMode, () =>
+                        {
+                            _menuState = State.PedalMode;
+                            UpdateForPlayer();
+                        });
+                }
                 ModifierItem sustainWidth = null;
                 AddProfileToggle(LocalizeHeader("HideHiHatSustains"), profile.HideHiHatSustains,
                     on =>
@@ -1260,10 +1286,8 @@ namespace YARG.Menu.DifficultySelect
 
             if (profile.GameMode == GameMode.EliteDrums)
             {
-                if (profile.AutoHiHatPedal && !profile.NoHiHatPedal)
-                    text += LocalizeHeader("AutoHiHatPedal") + "\n";
-                if (profile.NoHiHatPedal)
-                    text += LocalizeHeader("NoHiHatPedal") + "\n";
+                if (profile.IsNativeEliteDrums && profile.PedalMode != ElitePedalMode.Required)
+                    text += LocalizeHeader("PedalMode") + " — " + profile.PedalMode.ToLocalizedName() + "\n";
                 if (profile.HideHiHatSustains)
                     text += LocalizeHeader("HideHiHatSustains") + "\n";
                 else if (profile.OneFretHiHatSustains)

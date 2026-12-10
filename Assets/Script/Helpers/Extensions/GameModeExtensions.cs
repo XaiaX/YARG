@@ -77,6 +77,9 @@ namespace YARG.Helpers.Extensions
                     (ProfileSettingStrings.LEFTY_FLIP, null),
                     (ProfileSettingStrings.DRUM_STAR_POWER_ACTIVATION_TYPE, null),
                     (ProfileSettingStrings.DRUM_FLAM_LAYOUT, null),
+                    (nameof(YargProfile.PedalMode), null),
+                    (nameof(YargProfile.HiHatClosureForgiveness), null),
+                    (nameof(YargProfile.LenientHatArticulation), null),
                     (nameof(YargProfile.FlatFlamStyle), null),
                     (ProfileSettingStrings.USE_CYMBAL_MODELS, "USE CYMBAL MODELS IN 5-LANE"),
                     (ProfileSettingStrings.USE_VOLUME_CYMBALS, null),
@@ -119,6 +122,9 @@ namespace YARG.Helpers.Extensions
                 _ => new()
             };
 
+            if (gameMode is GameMode.EliteDrums or GameMode.FourLaneDrums or GameMode.FiveLaneDrums)
+                unconditionalOptionsPerGameMode.Add((nameof(YargProfile.MissedGhostPreservesStreak), null));
+
             var possibleOptions = unconditionallyValidInAllModes;
 
             if (gameMode is not (GameMode.Vocals or GameMode.PartyVocals))
@@ -129,7 +135,7 @@ namespace YARG.Helpers.Extensions
             possibleOptions.AddRange(unconditionalOptionsPerGameMode);
             if (gameMode is GameMode.FiveFretGuitar or GameMode.ProKeys or GameMode.EliteDrums)
             {
-                possibleOptions.Add((nameof(YargProfile.AlwaysShowFretDots), null));
+                if (gameMode != GameMode.EliteDrums) possibleOptions.Add((nameof(YargProfile.AlwaysShowFretDots), null));
                 if (gameMode != GameMode.EliteDrums) possibleOptions.Add((nameof(YargProfile.ColoredFretDots), null));
                 possibleOptions.Add((nameof(YargProfile.FretDotSubdivision), null));
                 possibleOptions.Add((nameof(YargProfile.FretDotSizePercent), null));
