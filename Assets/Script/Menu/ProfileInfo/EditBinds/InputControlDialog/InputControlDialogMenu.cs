@@ -8,6 +8,7 @@ using UnityEngine.UI;
 using YARG.Core.Input;
 using YARG.Helpers.Extensions;
 using YARG.Input;
+using YARG.Localization;
 using YARG.Menu.Navigation;
 using YARG.Player;
 
@@ -37,7 +38,10 @@ namespace YARG.Menu.ProfileInfo
 
         [Space]
         [SerializeField] private ManualMidiNotePicker _manualMidiPicker;
+        [SerializeField] private RectTransform _browseMidiButtonRoot;
         [SerializeField] private Button _browseMidiButton;
+        [SerializeField] private LocalizeText _browseMidiCaption;
+        [SerializeField] private LocalizeText _midiPickerTitle;
         [SerializeField] private Button _waitingCloseButton;
         [SerializeField] private GameObject _waitingHeader;
         [SerializeField] private NavigationGroup _navigation;
@@ -75,15 +79,10 @@ namespace YARG.Menu.ProfileInfo
                 bool canBrowse = _manualMidiPicker.Prepare(_profileBindings, _binding);
                 if (canBrowse)
                 {
-                    _browseMidiButton.GetComponentInChildren<YARG.Localization.LocalizeText>(true)
-                        .SetLocalizationKey(_manualMidiPicker.BrowseKey);
-                    foreach (var caption in _manualMidiPicker.GetComponentsInChildren<YARG.Localization.LocalizeText>(true))
-                    {
-                        if (caption.GetComponentInParent<Button>() == null)
-                            caption.SetLocalizationKey(_manualMidiPicker.BrowseKey);
-                    }
+                    _browseMidiCaption.SetLocalizationKey(_manualMidiPicker.BrowseKey);
+                    _midiPickerTitle.SetLocalizationKey(_manualMidiPicker.BrowseKey);
                 }
-                _browseMidiButton.gameObject.SetActive(canBrowse);
+                _browseMidiButtonRoot.gameObject.SetActive(canBrowse);
                 var closePosition = (RectTransform)_waitingCloseButton.transform.parent;
                 closePosition.anchoredPosition = closePosition.anchoredPosition.WithX(canBrowse ? 172 : 0);
                 gameObject.SetActive(true);
@@ -145,7 +144,7 @@ namespace YARG.Menu.ProfileInfo
             _choosingMidiNote = true;
             _bindingTokenSource.Cancel();
             _waitingHeader.SetActive(false);
-            _browseMidiButton.gameObject.SetActive(false);
+            _browseMidiButtonRoot.gameObject.SetActive(false);
             _manualMidiPicker.gameObject.SetActive(true);
             SetNavigation(true);
         }

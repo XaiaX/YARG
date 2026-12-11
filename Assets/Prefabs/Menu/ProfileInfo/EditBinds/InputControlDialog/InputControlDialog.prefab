@@ -198,7 +198,10 @@ MonoBehaviour:
   _controlEntryPrefab: {fileID: 5120297286938500162, guid: 5ab9188772ed3304391888e30fd5e15e,
     type: 3}
   _manualMidiPicker: {fileID: 8870442144630350768}
+  _browseMidiButtonRoot: {fileID: 8299340784513349174}
   _browseMidiButton: {fileID: 5712486744751654717}
+  _browseMidiCaption: {fileID: 313008557242715820}
+  _midiPickerTitle: {fileID: 3466473574374672402}
   _waitingCloseButton: {fileID: 4947002179294785729}
   _waitingHeader: {fileID: 5360844598090004417}
   _navigation: {fileID: 4100008242500841504}
@@ -1985,7 +1988,7 @@ PrefabInstance:
       propertyPath: m_text
       value: Choose MIDI Note
       objectReference: {fileID: 0}
-    - target: {fileID: 8637973974686150122, guid: 23b94837fb849574ebf1ad7d180706e3, type: 3}
+    - target: {fileID: 4441713907549617493, guid: 23b94837fb849574ebf1ad7d180706e3, type: 3}
       propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}

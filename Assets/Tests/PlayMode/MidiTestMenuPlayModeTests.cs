@@ -179,7 +179,6 @@ namespace YARG.Tests.PlayMode
             var device = inputSystem.GetMethod("AddDevice", new[] { descriptionType }).Invoke(null, new[] { description });
             try
             {
-                bindings.GetType().GetMethod("AddDevice").Invoke(bindings, new[] { device });
                 var collection = bindings.GetType().GetProperty("Item").GetValue(bindings, new object[] { GameMode.EliteDrums });
                 var binding = collection.GetType().GetMethod("TryGetBindingByKey").Invoke(collection,
                     new object[] { "EliteDrums.SizzleHiHat" });
@@ -187,10 +186,20 @@ namespace YARG.Tests.PlayMode
                 var hasControl = binding.GetType().GetMethod("ContainsControl",
                     new[] { Production("UnityEngine.InputSystem.InputControl") });
                 var show = dialog.GetType().GetMethod("Show");
+                var caption = (Component)Field(dialog, "_browseMidiCaption");
+                show.Invoke(dialog, new[] { player, binding });
+                Assert.That(caption.gameObject.activeInHierarchy, Is.False,
+                    "An unavailable MIDI picker must hide its caption along with its button.");
+                dialog.GetType().GetMethod("CancelAndClose").Invoke(dialog, null);
+                yield return null;
+
+                bindings.GetType().GetMethod("AddDevice").Invoke(bindings, new[] { device });
                 show.Invoke(dialog, new[] { player, binding });
                 var browse = (Button)Field(dialog, "_browseMidiButton");
+                Assert.That(caption.gameObject.activeInHierarchy, Is.True);
                 Assert.That(browse.gameObject.activeInHierarchy, Is.True);
                 browse.onClick.Invoke();
+                Assert.That(caption.gameObject.activeInHierarchy, Is.False);
                 var picker = (Component)Field(dialog, "_manualMidiPicker");
                 var noteDropdown = (Component)Field(picker, "_noteDropdown");
                 var add = (Button)Field(picker, "_addButton");
