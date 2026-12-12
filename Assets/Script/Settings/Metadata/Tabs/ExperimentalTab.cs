@@ -16,14 +16,33 @@ namespace YARG.Settings.Metadata
             UseVolumeCymbals = true
         };
 
+        private readonly TrackPreviewBuilder _fiesta = new()
+        {
+            StartingGameMode = GameMode.EliteDrums,
+            EliteLayoutOverride = EliteDrumsLayoutPreset.Compact,
+            ThemeOverride = YARG.Themes.ThemePreset.FourteenNightFiesta
+        };
+        private readonly TrackPreviewBuilder _eliteFinish = new()
+        {
+            StartingGameMode = GameMode.EliteDrums,
+            EliteLayoutOverride = EliteDrumsLayoutPreset.Compact,
+            ThemeOverride = YARG.Themes.ThemePreset.Elite,
+            GlowPreview = EliteGlowPreview.DrumFinishes
+        };
+        private TrackPreviewBuilder _finishPreview;
+
         internal const string TAB_NAME = "EliteDrumExperiments";
 
         internal ExperimentalTab() : base(TAB_NAME, "Beaker", new CharacterPreviewBuilder()) { }
 
         protected override IPreviewBuilder PreviewBuilder =>
-            _drums.GlowPreview == EliteGlowPreview.None ? base.PreviewBuilder : _drums;
+            _finishPreview ?? (_drums.GlowPreview == EliteGlowPreview.None ? base.PreviewBuilder : _drums);
 
-        public override void OnTabExit() => _drums.GlowPreview = EliteGlowPreview.None;
+        public override void OnTabExit()
+        {
+            _finishPreview = null;
+            _drums.GlowPreview = EliteGlowPreview.None;
+        }
 
         public override void OnSettingSelected(string unlocalizedName)
         {
@@ -37,7 +56,14 @@ namespace YARG.Settings.Metadata
                 nameof(Tuning.ElitePedalBeamEffect) or nameof(Tuning.EliteSplashFlames) => EliteGlowPreview.Pedals,
                 _ => EliteGlowPreview.None
             };
-            if (_drums.GlowPreview == sequence) return;
+            var finish = unlocalizedName switch
+            {
+                nameof(Tuning.EliteDrumHeadFinish) or nameof(Tuning.EliteDrumShellFinish) or nameof(Tuning.EliteGemColorInCenter) or nameof(Tuning.EliteDrumColoredHeadFinish) => _eliteFinish,
+                nameof(Tuning.FiestaGemSurface) => _fiesta,
+                _ => null
+            };
+            if (_finishPreview == finish && _drums.GlowPreview == sequence) return;
+            _finishPreview = finish;
             _drums.GlowPreview = sequence;
             SettingsMenu.Instance?.RefreshPreview();
         }

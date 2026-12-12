@@ -24,7 +24,10 @@ namespace YARG.Gameplay.Visuals
         internal readonly float[] KickBoundaries;
         internal int Count { get; }
         internal bool ThinBands { get; }
-        internal float CymbalStrikeOffset => ThinBands ? 0f : BACK_ROW_OFFSET;
+        internal bool FullRowHiHat { get; }
+        internal bool SpansBothRows(int pad) => FullRowHiHat && pad == (int)EliteDrumNote.EliteDrumPad.HiHat;
+        internal float StrikeOffsetFor(int pad) => ThinBands || !EliteDrumsPlayer.IsCymbal(pad)
+            ? 0f : SpansBothRows(pad) ? BACK_ROW_OFFSET * .5f : BACK_ROW_OFFSET;
 
         // Thin receptors bracket the same visual hit line as a regular drum fret.
         private float ReceptorDepth(bool cymbal) => ThinBands
@@ -34,29 +37,56 @@ namespace YARG.Gameplay.Visuals
         private readonly Slot[] _rest;
         private readonly float[] _leftLimit, _rightLimit;
         private readonly int[] _byCenter, _front;
+        private readonly int _spanningHat;
         private readonly List<double> _times = new();
         private readonly List<Slot[]> _poses = new();
 
 
         internal EliteStaggeredRows(IReadOnlyDictionary<int, HighwayOrderingInfo> ordering, float roadWidth, bool lefty,
-            bool thinBands = false, bool dedicatedKicks = false)
+            bool thinBands = false, bool dedicatedKicks = false, bool fullRowHiHat = false, bool cymbalsLeft = false)
         {
             ThinBands = thinBands;
+            FullRowHiHat = fullRowHiHat;
             _roadWidth = roadWidth;
             // The kick beaters project inboard of both highway edges at the strike line.
             float handEdge = roadWidth * .5f - (thinBands ? .055f : 0f);
-            // Read the configured order independently for each family. Merged cymbals retain a shared receptor.
-            var drumColumns = Columns(false);
-            var cymbalColumns = Columns(true);
-            int longest = Math.Max(drumColumns.Length, cymbalColumns.Length);
-            // One fewer cymbal lets every cymbal occupy a seam between two full drum seats.
-            bool cymbalsAtSeams = drumColumns.Length == cymbalColumns.Length + 1;
-            float halfSpan = cymbalsAtSeams ? handEdge : roadWidth * .5f;
-            float pitch = cymbalsAtSeams ? 2f * halfSpan / longest : roadWidth / (longest + .5f);
-            float width = cymbalsAtSeams ? pitch : Math.Min(pitch, EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH);
-            Count = drumColumns.Length + cymbalColumns.Length;
-            AddRow(drumColumns, false, 0);
-            AddRow(cymbalColumns, true, drumColumns.Length);
+            // Walk the saved columns before mirroring, ordering only the two members
+            // of a shared column by the player's offset preference.
+            var seats = ordering.Where(pair => HasSlot(pair.Key))
+                .GroupBy(pair => (pair.Value.Position, Cymbal: EliteDrumsPlayer.IsCymbal(pair.Key)))
+                .OrderBy(group => lefty ? -group.Key.Position : group.Key.Position)
+                .ThenBy(group => group.Key.Cymbal == cymbalsLeft ? 0 : 1).ToArray();
+            Count = seats.Length;
+            var positions = new float[Count];
+            float front = -1f, back = -1f, previous = -.5f;
+            for (int i = 0; i < Count; i++)
+            {
+                bool cymbal = seats[i].Key.Cymbal;
+                bool both = seats[i].Any(pair => SpansBothRows(pair.Key));
+                float occupied = both ? Math.Max(front, back) : cymbal ? back : front;
+                float center = Math.Max(previous + .5f, occupied + 1f);
+                positions[i] = previous = center;
+                if (!cymbal || both) front = center;
+                if (cymbal || both) back = center;
+            }
+            float halfSpan = fullRowHiHat ? handEdge : roadWidth * .5f;
+            float pitch = 2f * halfSpan / (previous + 1f);
+            float width = Math.Min(pitch, EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH);
+            for (int i = 0; i < Count; i++)
+            {
+                float center = (positions[i] + .5f) * pitch - halfSpan;
+                float left = Math.Max(-handEdge, center - width * .5f);
+                float right = Math.Min(handEdge, center + width * .5f);
+                center = (left + right) * .5f;
+                bool both = seats[i].Any(pair => SpansBothRows(pair.Key));
+                float depth = both ? (ReceptorDepth(false) + ReceptorDepth(true)) * .5f : ReceptorDepth(seats[i].Key.Cymbal);
+                var slot = new Slot(i, lefty ? -center : center, right - left, depth);
+                foreach (var (key, info) in seats[i])
+                {
+                    _hands.Add(key, slot);
+                    Ordering.Add(key, new HighwayOrderingInfo(i, info.ColorIndex));
+                }
+            }
             // A pedal strike flashes the same target as its hat, but its full-width glyph stays on the front line.
             int hat = (int) EliteDrumNote.EliteDrumPad.HiHat;
             if (Ordering.TryGetValue(hat, out var hatOrdering))
@@ -65,7 +95,8 @@ namespace YARG.Gameplay.Visuals
             _rest = _hands.Values.GroupBy(slot => slot.Index).OrderBy(group => group.Key)
                 .Select(group => group.First()).ToArray();
             _byCenter = _rest.OrderBy(slot => slot.Center).Select(slot => slot.Index).ToArray();
-            _front = _byCenter.Where(i => _rest[i].ReceptorOffset <= 0).ToArray();
+            _spanningHat = fullRowHiHat && _hands.TryGetValue(hat, out var exclusive) ? exclusive.Index : -1;
+            _front = _byCenter.Where(i => _rest[i].ReceptorOffset <= 0 || i == _spanningHat).ToArray();
             _leftLimit = Enumerable.Repeat(-handEdge, Count).ToArray();
             _rightLimit = Enumerable.Repeat(handEdge, Count).ToArray();
             // A note is placed at its arrival position for the whole approach.
@@ -76,12 +107,12 @@ namespace YARG.Gameplay.Visuals
                 var a = _rest[_byCenter[i]];
                 var b = _rest[_byCenter[k]];
                 float end = a.Center + a.Width * .5f, begin = b.Center - b.Width * .5f;
-                if (a.ReceptorOffset == b.ReceptorOffset || end > begin) continue;
+                if (a.ReceptorOffset == b.ReceptorOffset || end > begin + .00001f) continue;
                 float midpoint = (begin + end) * .5f;
                 _rightLimit[i] = Math.Min(_rightLimit[i], midpoint);
                 _leftLimit[k] = Math.Max(_leftLimit[k], midpoint);
             }
-            var drumCenters = _hands.Where(pair => !EliteDrumsPlayer.IsCymbal(pair.Key))
+            var drumCenters = _hands.Where(pair => !EliteDrumsPlayer.IsCymbal(pair.Key) || SpansBothRows(pair.Key))
                 .Select(pair => pair.Value.Center).Distinct().OrderBy(x => x).ToArray();
             KickBoundaries = new float[drumCenters.Length + 1];
             for (int i = 1; i < drumCenters.Length; i++)
@@ -90,32 +121,7 @@ namespace YARG.Gameplay.Visuals
 
             bool HasSlot(int key) => EliteDrumsNoteElement.IsHandFlamPad(key) || (dedicatedKicks &&
                 (key == (int)EliteDrumNote.EliteDrumPad.Kick || key == EliteDrumsPlayer.SECOND_KICK_RECEPTOR));
-            int[] Columns(bool cymbals) => ordering.Where(pair => HasSlot(pair.Key) &&
-                    EliteDrumsPlayer.IsCymbal(pair.Key) == cymbals).Select(pair => pair.Value.Position).Distinct()
-                .OrderBy(position => lefty ? -position : position).ToArray();
 
-            void AddRow(int[] columns, bool cymbals, int indexOffset)
-            {
-                for (int i = 0; i < columns.Length; i++)
-                {
-                    int seat = i;
-                    if (!cymbalsAtSeams && columns.Length < longest)
-                        seat = columns.Length == 1 ? (longest - 1) / 2 :
-                            (int) Math.Round(i * (longest - 1d) / (columns.Length - 1));
-                    float x = (seat + (cymbals ? 1f : .5f)) * pitch - halfSpan;
-                    float left = Math.Max(-handEdge, x - width * .5f);
-                    float right = Math.Min(handEdge, x + width * .5f);
-                    float center = (left + right) * .5f;
-                    var slot = new Slot(indexOffset + i, lefty ? -center : center, right - left, ReceptorDepth(cymbals));
-                    foreach (var (key, info) in ordering)
-                    {
-                        if (info.Position != columns[i] || !HasSlot(key) ||
-                            EliteDrumsPlayer.IsCymbal(key) != cymbals) continue;
-                        _hands.Add(key, slot);
-                        Ordering.Add(key, new HighwayOrderingInfo(slot.Index, info.ColorIndex));
-                    }
-                }
-            }
         }
 
         internal bool TryGetHand(int pad, out Slot slot) => _hands.TryGetValue(pad, out slot);
@@ -289,7 +295,8 @@ namespace YARG.Gameplay.Visuals
                 var a = _rest[_byCenter[i]];
                 var b = _rest[_byCenter[k]];
                 bool both = (occupied & (1 << a.Index)) != 0 && (occupied & (1 << b.Index)) != 0;
-                if (a.ReceptorOffset != b.ReceptorOffset && !both) continue;
+                if (a.ReceptorOffset != b.ReceptorOffset && !both &&
+                    a.Index != _spanningHat && b.Index != _spanningHat) continue;
                 gap[i, k] = (Width(a) + Width(b)) * .5f;
                 overlap |= b.Center - a.Center < gap[i, k] - .00001f;
             }

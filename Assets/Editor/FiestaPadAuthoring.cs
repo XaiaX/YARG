@@ -128,7 +128,7 @@ namespace YARG.Editor
         }
 
         // Shared by single pads and fused flams. A neutral kick is .021 units tall.
-        private const float BASE_HEIGHT = .017f;
+        private const float BASE_HEIGHT = .034f;
         internal static MeshRenderer AddBase(GameObject root, Material material)
         {
             string path = DIRECTORY + "/Pad base.asset";

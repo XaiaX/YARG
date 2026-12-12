@@ -79,6 +79,8 @@ namespace YARG.Helpers.Extensions
                     (ProfileSettingStrings.DRUM_FLAM_LAYOUT, null),
                     (nameof(YargProfile.PedalMode), null),
                     (nameof(YargProfile.HiHatClosureForgiveness), null),
+                    (nameof(YargProfile.HatClatterEarlyMs), null),
+                    (nameof(YargProfile.HatClatterLateMs), null),
                     (nameof(YargProfile.LenientHatArticulation), null),
                     (nameof(YargProfile.FlatFlamStyle), null),
                     (ProfileSettingStrings.USE_CYMBAL_MODELS, "USE CYMBAL MODELS IN 5-LANE"),

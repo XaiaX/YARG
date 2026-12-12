@@ -209,6 +209,13 @@ namespace YARG.Tests.PlayMode
                 var on = CreateRegisteredEngine();
                 Assert.That(((DrumsEngineParameters)on.BaseParameters).HiHatClosureSuppression, Is.True);
                 Assert.That(((DrumsEngineParameters)on.BaseParameters).HiHatClosureWindow, Is.EqualTo(.03));
+                var profile = (YargProfile)_session.GetType().GetProperty("Profile").GetValue(_session);
+                profile.HatClatterEarlyMs = 65;
+                profile.HatClatterLateMs = 10;
+                var custom = (DrumsEngineParameters)CreateRegisteredEngine().BaseParameters;
+                Assert.That(custom.ClatterEarlyMs, Is.EqualTo(65));
+                Assert.That(custom.ClatterLateMs, Is.EqualTo(10));
+                Assert.That(((DrumsEngineParameters)on.BaseParameters).ClatterEarlyMs, Is.EqualTo(50));
 
                 _session.GetType().GetProperty("IsReplay").GetSetMethod(true).Invoke(_session, new object[] { true });
                 var parameterOverride = _session.GetType().GetProperty("EngineParameterOverride");

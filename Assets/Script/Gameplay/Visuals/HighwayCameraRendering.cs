@@ -232,6 +232,24 @@ namespace YARG.Gameplay.Visuals
             OnHighwaysTextureCreated?.Invoke(HighwaysOutputTexture);
         }
 
+        internal Vector2 CurvedWorldToViewport(Vector3 world, int index)
+        {
+            // Match the cylindrical vertex transform in highways.hlsl before projecting a pointer target.
+            float curve = _curveFactors[index];
+            if (curve != 0f)
+            {
+                float radius = (Mathf.Sign(curve) * 15f - curve * (13f / 3f)) * _highwayWidths[index] * .5f;
+                float angle = (world.x - _highwayOrigins[index]) / radius;
+                float height = radius + world.y - 100f;
+                world.x = _highwayOrigins[index] + Mathf.Sin(angle) * height;
+                world.y = 100f - radius + Mathf.Cos(angle) * height;
+            }
+            var uv = WorldToViewport(world, index);
+            // The render-target GPU projection can invert Y; RawImage uses Unity texture UVs.
+            if (_camProjMatrices[index].m11 < 0f) uv.y = 1f - uv.y;
+            return uv;
+        }
+
         public Vector2 WorldToViewport(Vector3 positionWs, int index)
         {
             Vector4 clipSpacePos = (_camProjMatrices[index] * _camViewMatrices[index]) * new Vector4(positionWs.x, positionWs.y, positionWs.z, 1.0f);

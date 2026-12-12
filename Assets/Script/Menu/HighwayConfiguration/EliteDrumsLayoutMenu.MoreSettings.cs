@@ -15,7 +15,7 @@ namespace YARG.Menu.HighwayConfiguration
     {
         private static readonly (string title, string[] settings)[] MoreGroups =
         {
-            ("GemSettings", new[] { ProfileSettingStrings.DRUM_FLAM_LAYOUT, nameof(YargProfile.FlatFlamStyle),
+            ("GemSettings", new[] { nameof(YargProfile.FlatFlamStyle),
                 ProfileSettingStrings.USE_VOLUME_CYMBALS, ProfileSettingStrings.OPEN_HAT_GLOW,
                 ProfileSettingStrings.OPEN_HAT_PULSE_CADENCE }),
             ("HatSustainSettings", new[] { nameof(YargProfile.HideHiHatSustains), nameof(YargProfile.OneFretHiHatSustains),
@@ -23,12 +23,15 @@ namespace YARG.Menu.HighwayConfiguration
                 nameof(YargProfile.ShowStompLeadIns), nameof(YargProfile.RoundedHiHatRings),
                 nameof(YargProfile.StandingHiHatRings), nameof(YargProfile.HiHatWaveSubdivision) }),
             ("RowSettings", new[] { "ApplyHighwayRecipe", nameof(YargProfile.EliteRows),
+                nameof(YargProfile.FullRowHiHat), nameof(YargProfile.CymbalsLeftOfDrums),
                 nameof(YargProfile.AnchorFrets), nameof(YargProfile.MoveThinBands), nameof(YargProfile.CompactFlamGems) }),
             ("FretSizingSettings", new[] { nameof(YargProfile.DynamicFretWidths), nameof(YargProfile.FretActivityMode),
                 nameof(YargProfile.MaxDynamicFretScale), nameof(YargProfile.InactiveFretWeight),
                 nameof(YargProfile.ExpandFretsForFlams), nameof(YargProfile.RapidAlternationThreshold) }),
             ("FretColorSettings", new[] { nameof(YargProfile.AutomaticFretColors), nameof(YargProfile.FretGradient),
                 nameof(YargProfile.UseSplashColorForPedalLanes) }),
+            ("PedalJudgingSettings", new[] { nameof(YargProfile.PedalMode), nameof(YargProfile.HiHatClosureForgiveness),
+                nameof(YargProfile.HatClatterEarlyMs), nameof(YargProfile.HatClatterLateMs), nameof(YargProfile.LenientHatArticulation) }),
             ("KickGuideSettings", new[] { nameof(YargProfile.KickEdgeCue), nameof(YargProfile.KickBeaterCue),
                 nameof(YargProfile.KickWarningThroughMeasures), nameof(YargProfile.KickWarningSparks), nameof(YargProfile.StaggerKickWarningSparks) }),
             ("MarkerSettings", new[] { nameof(YargProfile.MarkerFrequency), nameof(YargProfile.MarkExpandingFrets),
@@ -40,6 +43,7 @@ namespace YARG.Menu.HighwayConfiguration
         private Transform _profileRows;
         private YargProfile _moreProfile;
         private Action _saveMore, _refreshPage;
+        private Action<YARG.Themes.ThemePreset> _saveProfileTheme;
         private bool _moreChanged;
         private RectTransform _moreBackdrop, _morePage;
         private NavigationGroup _moreNavigation;
@@ -47,11 +51,12 @@ namespace YARG.Menu.HighwayConfiguration
 
         internal static bool IsMoreSetting(string name) => MoreGroups.Any(group => group.settings.Contains(name));
 
-        internal void ConnectMoreSettings(YargProfile profile, Transform rows, Action save)
+        internal void ConnectMoreSettings(YargProfile profile, Transform rows, Action save, Action<YARG.Themes.ThemePreset> saveTheme = null)
         {
             _profileRows = rows;
             _moreProfile = profile;
             _saveMore = save;
+            _saveProfileTheme = saveTheme;
             var widths = (RectTransform)_sizingButton.transform.parent.parent;
             if (_moreButton == null)
             {
@@ -78,6 +83,7 @@ namespace YARG.Menu.HighwayConfiguration
             _profileRows = null;
             _moreProfile = null;
             _saveMore = null;
+            _saveProfileTheme = null;
         }
 
         private void OpenMoreSettings()
@@ -206,9 +212,7 @@ namespace YARG.Menu.HighwayConfiguration
             YARG.Settings.Customization.CustomContentManager.ThemePresets?.GetPresetById(_moreProfile.ThemePreset)
             ?? YARG.Themes.ThemePreset.Default;
 
-        private bool UsesSingleRow => _moreProfile.EliteRows == EliteRowArrangement.Single ||
-            _moreProfile.EliteRows == EliteRowArrangement.Staggered && _draft?.Slots.Any(slot =>
-                slot.Kind is EliteDrumsLayoutSlotKind.Kick or EliteDrumsLayoutSlotKind.Kick1 or EliteDrumsLayoutSlotKind.Kick2) == true;
+        private bool UsesSingleRow => _moreProfile.EliteRows == EliteRowArrangement.Single;
 
         private EliteKickEdgeCue KickEdges => _moreProfile.KickEdgeCue ?? YARG.Settings.SettingsManager.Settings?.EliteKickEdges.Value ?? EliteKickEdgeCue.Rails;
         private EliteKickBeaterCue KickBeaters => _moreProfile.KickBeaterCue ?? YARG.Settings.SettingsManager.Settings?.EliteKickBeaters.Value ?? EliteKickBeaterCue.Off;
@@ -217,7 +221,6 @@ namespace YARG.Menu.HighwayConfiguration
         {
             string key = page switch
             {
-                "RowSettings" when _moreProfile.EliteRows == EliteRowArrangement.Staggered && UsesSingleRow => "DedicatedKickRowHint",
                 "MarkerSettings" when !UsesSingleRow => "SplitMarkerHint",
                 "MarkerSettings" when _moreProfile.MarkerFrequency == EliteMarkerFrequency.DuringExpansion &&
                     !_moreProfile.DynamicFretWidths && _moreProfile.FretActivityMode == EliteFretActivityMode.Off => "FixedMarkerHint",
@@ -236,6 +239,7 @@ namespace YARG.Menu.HighwayConfiguration
             nameof(YargProfile.KickWarningSparks) => KickEdges == EliteKickEdgeCue.Embers,
             nameof(YargProfile.StaggerKickWarningSparks) => KickEdges == EliteKickEdgeCue.Embers &&
                 (_moreProfile.KickWarningSparks ?? YARG.Settings.SettingsManager.Settings?.ShowEliteKickSparks.Value ?? true),
+            nameof(YargProfile.FullRowHiHat) or nameof(YargProfile.CymbalsLeftOfDrums) => !UsesSingleRow,
             nameof(YargProfile.MoveThinBands) => _moreProfile.EliteRows == EliteRowArrangement.ThinBands,
             nameof(YargProfile.AnchorFrets) or nameof(YargProfile.FretActivityMode) or nameof(YargProfile.MaxDynamicFretScale)
                 or nameof(YargProfile.InactiveFretWeight) => UsesSingleRow,

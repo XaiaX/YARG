@@ -222,7 +222,7 @@ namespace YARG.Settings.Metadata
             }));
             groups.Add(new FieldGroup("General", true, new[]
             {
-                new FieldSubGroup(null, true, "Metal", "MetalStarPower", "Miss", "AccentGlowPercent"),
+                new FieldSubGroup(null, true, "Metal", "MetalStarPower", "DrumHead", "DrumHeadMatteBlend", "Miss", "AccentGlowPercent"),
             }));
             return groups.ToArray();
         }
@@ -1711,13 +1711,17 @@ namespace YARG.Settings.Metadata
             {
                 var role = fieldName is "SecondKickGlow" or "StarPowerSecondKickGlow" or "DoubleKickFret"
                     or "DoubleKickInputEffect" ? EliteDrumsColorRole.DoubleKick : EliteDrumsColorRole.Kick;
-                tpb.SpotlightEliteColor(role, fieldName is "StarPowerKickGlow" or "StarPowerSecondKickGlow");
+                if (fieldName.EndsWith("Glow", StringComparison.Ordinal))
+                    tpb.SpotlightEliteRole(role, fieldName is "StarPowerKickGlow" or "StarPowerSecondKickGlow");
+                else
+                    tpb.SpotlightEliteColor(role, false);
                 return;
             }
-            if (fieldName == "AccentGlowPercent")
+            if (fieldName is "AccentGlowPercent" or "DrumHead" or "DrumHeadMatteBlend")
             {
-                tpb.SpotlightEliteRole(EliteDrumsColorRole.Snare, false,
-                    YARG.Settings.Preview.EliteDrumsFakeNoteGenerator.Describe(EliteDrumsColorRole.Snare, ThemeNoteType.Accent));
+                tpb.SpotlightEliteRole(EliteDrumsColorRole.Snare, null,
+                    YARG.Settings.Preview.EliteDrumsFakeNoteGenerator.Describe(EliteDrumsColorRole.Snare,
+                        fieldName != "AccentGlowPercent" ? ThemeNoteType.Normal : ThemeNoteType.Accent));
                 return;
             }
             if (fieldName.StartsWith("DoubleKick")) return;

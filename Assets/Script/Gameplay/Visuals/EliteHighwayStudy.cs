@@ -6,12 +6,12 @@ namespace YARG.Gameplay.Visuals
 {
     internal static class EliteHighwayStudy
     {
-        internal static EliteStaggeredRows CreateRows(EliteRowArrangement arrangement,
+        internal static EliteStaggeredRows CreateRows(YargProfile profile,
             IReadOnlyDictionary<int, HighwayOrderingInfo> ordering, float width, bool lefty, bool barKicks)
         {
-            if (arrangement == EliteRowArrangement.ThinBands ||
-                (arrangement == EliteRowArrangement.Staggered && barKicks))
-                return new EliteStaggeredRows(ordering, width, lefty, arrangement == EliteRowArrangement.ThinBands, !barKicks);
+            if (profile.EliteRows == EliteRowArrangement.ThinBands)
+                return new EliteStaggeredRows(ordering, width, lefty, true, !barKicks,
+                    profile.FullRowHiHat, profile.CymbalsLeftOfDrums);
             return null;
         }
 
@@ -28,8 +28,7 @@ namespace YARG.Gameplay.Visuals
             }
             profile.EliteRows = recipe switch
             {
-                EliteFretStudyCase.StaggeredRows => EliteRowArrangement.Staggered,
-                EliteFretStudyCase.FixedThinBands or EliteFretStudyCase.CollisionAwareThinBands => EliteRowArrangement.ThinBands,
+                EliteFretStudyCase.StaggeredRows or EliteFretStudyCase.FixedThinBands or EliteFretStudyCase.CollisionAwareThinBands => EliteRowArrangement.ThinBands,
                 _ => EliteRowArrangement.Single
             };
             profile.AnchorFrets = profile.EliteRows == EliteRowArrangement.Single;

@@ -45,6 +45,8 @@ namespace YARG.Gameplay.Visuals
         private readonly List<(Fret Fret, int PrimaryColorIndex, int SecondaryColorIndex)> _fretColorBindings = new();
         private readonly List<KickFret> _kickFrets = new();
         private Transform[] _columnFrets;
+        internal IReadOnlyList<Transform> PreviewColumns => _columnFrets;
+        internal IReadOnlyList<KickFret> PreviewKickFrets => _kickFrets;
         private float[] _columnEdges;
         private bool _resized;
         private Fret[] _automaticFrets;
@@ -132,11 +134,11 @@ namespace YARG.Gameplay.Visuals
                 if (!rows.TryGetHand(pad, out var slot) || !placed.Add(slot.Index)) continue;
                 var fret = _frets[pad];
                 fret.transform.localPosition = new Vector3(slot.Center, 0f, slot.ReceptorOffset);
-                fret.transform.localScale = new Vector3(slot.Width / EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH, 1f, .85f);
+                fret.transform.localScale = new Vector3(slot.Width / EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH, 1f, rows.SpansBothRows(pad) ? 1.7f : .85f);
                 if (rows.ThinBands)
                 {
                     bool kick = pad == (int) EliteDrumNote.EliteDrumPad.Kick || pad == Player.EliteDrumsPlayer.SECOND_KICK_RECEPTOR;
-                    var shape = kick ? ThinBandShape.Kick : Player.EliteDrumsPlayer.IsCymbal(pad) ? ThinBandShape.Cymbal : ThinBandShape.Drum;
+                    var shape = rows.SpansBothRows(pad) ? ThinBandShape.SingleRow : kick ? ThinBandShape.Kick : Player.EliteDrumsPlayer.IsCymbal(pad) ? ThinBandShape.Cymbal : ThinBandShape.Drum;
                     fret.ShowThinBand(shape);
                     _thinBands.Add((pad, fret.transform));
                     fret.transform.localScale = new Vector3(slot.Width / EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH, 1f, 1f);
@@ -213,7 +215,7 @@ namespace YARG.Gameplay.Visuals
             var fretStyle = style == VisualStyle.EliteDrums ? VisualStyle.FiveLaneDrums : style;
             Initialize(highwayOrdering, laneCount, kickFretPrefab, fretColorProvider,
                 ThemeManager.Instance.CreateFretPrefabFromTheme(themePreset, fretStyle), dualHalfFrets);
-            if (themePreset == ThemePreset.FourteenNightFiesta &&
+            if ((themePreset == ThemePreset.FourteenNightFiesta || themePreset == ThemePreset.Elite) &&
                 style is VisualStyle.FiveFretGuitar or VisualStyle.FiveLaneKeys or
                     VisualStyle.FourLaneDrums or VisualStyle.FiveLaneDrums or VisualStyle.EliteDrums)
             {

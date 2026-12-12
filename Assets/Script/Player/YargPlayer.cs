@@ -173,7 +173,7 @@ namespace YARG.Player
             Profile.EnginePreset = EnginePreset.Id;
             ThemePreset = CustomContentManager.ThemePresets.GetPresetById(Profile.ThemePreset)
                 ?? ThemePreset.Default;
-            Profile.ThemePreset = ThemePreset.Id;
+            // A missing theme can become available again after content reloads. Keep its saved ID.
             ColorProfile = CustomContentManager.ColorProfiles.GetPresetById(Profile.ColorProfile)
                 ?? ColorProfile.Default;
             Profile.ColorProfile = ColorProfile.Id;

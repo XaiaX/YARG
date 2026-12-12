@@ -358,7 +358,7 @@ namespace YARG.Tests.EditMode
         }
 
         [Test]
-        public void HiHatClosureSettingDefaultsOffAndPersistsWithoutEnablingLogging()
+        public void HiHatClosureSettingsDefaultOnAndPreserveExplicitOverrides()
         {
             using var audio = new SettingsCompatibilityAudioScope();
             var manager = Type.GetType("YARG.Settings.SettingsManager, Assembly-CSharp", true);
@@ -369,17 +369,20 @@ namespace YARG.Tests.EditMode
             var deserialize = json.GetMethod("DeserializeObject", new[] { typeof(string), typeof(Type), jsonSettings.GetType() });
             var serialize = json.GetMethod("SerializeObject", new[] { typeof(object), jsonSettings.GetType() });
             object Read(string text) => deserialize.Invoke(null, new object[] { text, container, jsonSettings });
-            bool Value(object settings, string name)
+            object Value(object settings, string name)
             {
-                var toggle = container.GetProperty(name).GetValue(settings);
-                return (bool)toggle.GetType().GetProperty("Value").GetValue(toggle);
+                var setting = container.GetProperty(name).GetValue(settings);
+                return setting.GetType().GetProperty("Value").GetValue(setting);
             }
             var defaults = Read("{}");
-            Assert.That(Value(defaults, "EliteHiHatClosureForgiveness"), Is.False);
-            var enabled = Read("{\"EliteHiHatClosureForgiveness\":true,\"RawMidiLogging\":false}");
-            var saved = (string)serialize.Invoke(null, new[] { enabled, jsonSettings });
-            var restored = Read(saved);
-            Assert.That(Value(restored, "EliteHiHatClosureForgiveness"), Is.True);
+            Assert.That(Value(defaults, "EliteHiHatClosureForgiveness"), Is.True);
+            Assert.That(Value(defaults, "EliteHatClatterEarlyMs"), Is.EqualTo(50));
+            Assert.That(Value(defaults, "EliteHatClatterLateMs"), Is.EqualTo(15));
+            var custom = Read(@"{""EliteHiHatClosureForgiveness"":false,""EliteHatClatterEarlyMs"":35,""EliteHatClatterLateMs"":20,""RawMidiLogging"":false}");
+            var restored = Read((string)serialize.Invoke(null, new[] { custom, jsonSettings }));
+            Assert.That(Value(restored, "EliteHiHatClosureForgiveness"), Is.False);
+            Assert.That(Value(restored, "EliteHatClatterEarlyMs"), Is.EqualTo(35));
+            Assert.That(Value(restored, "EliteHatClatterLateMs"), Is.EqualTo(20));
             Assert.That(Value(restored, "RawMidiLogging"), Is.False);
         }
 

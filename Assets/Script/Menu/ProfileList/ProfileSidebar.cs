@@ -482,7 +482,7 @@ namespace YARG.Menu.ProfileList
 
         private static bool OffersVolumeCymbals(ThemePreset theme) =>
             ThemeManager.Instance?.GetThemeContainer(theme, VisualStyle.EliteDrums)?.GetThemeComponent()?.HasEliteVolumeCymbals
-            ?? (theme == ThemePreset.Default || theme == ThemePreset.FourteenNightFiesta);
+            ?? (theme == ThemePreset.Default || theme == ThemePreset.FourteenNightFiesta || theme == ThemePreset.Elite);
 
         private void UpdateOpenHatGlowAvailability()
         {
@@ -505,12 +505,15 @@ namespace YARG.Menu.ProfileList
                 ToggleRow(nameof(YargProfile.OneFretHiHatSustains), _profile.OneFretHiHatSustains, on => _profile.OneFretHiHatSustains = on);
                 ChoiceRow(nameof(YargProfile.MarkerFrequency), (EliteMarkerFrequency[])Enum.GetValues(typeof(EliteMarkerFrequency)),
                     _profile.MarkerFrequency, n => Localize.Key("Enum.EliteMarkerFrequency", n), n => _profile.MarkerFrequency = n);
-                ChoiceRow(nameof(YargProfile.EliteRows), (EliteRowArrangement[])Enum.GetValues(typeof(EliteRowArrangement)),
+                ChoiceRow(nameof(YargProfile.EliteRows), new[] { EliteRowArrangement.Single, EliteRowArrangement.ThinBands },
                     _profile.EliteRows, n => Localize.Key("Enum.EliteRowArrangement", n), n => _profile.EliteRows = n);
                 ToggleRow(nameof(YargProfile.AnchorFrets), _profile.AnchorFrets, on => _profile.AnchorFrets = on);
                 ToggleRow(nameof(YargProfile.CompactFlamGems), _profile.CompactFlamGems, on => _profile.CompactFlamGems = on);
+                ToggleRow(nameof(YargProfile.FullRowHiHat), _profile.FullRowHiHat, on => _profile.FullRowHiHat = on);
+                ToggleRow(nameof(YargProfile.CymbalsLeftOfDrums), _profile.CymbalsLeftOfDrums, on => _profile.CymbalsLeftOfDrums = on);
                 ToggleRow(nameof(YargProfile.MoveThinBands), _profile.MoveThinBands, on => _profile.MoveThinBands = on);
-                var recipes = (EliteFretStudyCase[])Enum.GetValues(typeof(EliteFretStudyCase));
+                var recipes = ((EliteFretStudyCase[])Enum.GetValues(typeof(EliteFretStudyCase)))
+                    .Where(recipe => recipe != EliteFretStudyCase.StaggeredRows).ToArray();
                 ChoiceRow("ApplyHighwayRecipe", recipes, EliteFretStudyCase.Profile,
                     recipe => recipe == EliteFretStudyCase.Profile ? Localize.Key("Menu.ProfileList.ChooseLayoutRecipe") :
                         Localize.Key("Settings.Setting.EliteFretStudy.Dropdown", recipe) +
@@ -689,6 +692,13 @@ namespace YARG.Menu.ProfileList
                 ? Localize.Key("Enum." + typeof(T).Name, option.Value) : Localize.Key("Menu.ProfileList.RuleInherit"), save);
         }
 
+        private void HatClatterWindowRow(string key, int? value, Action<int?> save)
+        {
+            var choices = Enumerable.Range(0, 21).Select(i => (int?)(5 * i)).Prepend(null).ToArray();
+            ChoiceRow(key, choices, value, ms => ms.HasValue
+                ? $"{ms.Value} ms" : Localize.Key("Menu.ProfileList.RuleInherit"), save);
+        }
+
         private void InheritedToggleRow(string key, bool? value, Action<bool?> save) =>
             ChoiceRow(key, new bool?[] { null, true, false }, value,
                 choice => Localize.Key("Menu.ProfileList." + (choice switch
@@ -706,7 +716,7 @@ namespace YARG.Menu.ProfileList
                     value => _profile.MissedGhostPreservesStreak = value);
             if (_profile.GameMode == GameMode.EliteDrums)
             {
-                bool fiesta = _profile.ThemePreset == ThemePreset.FourteenNightFiesta.Id;
+                bool fiesta = _profile.ThemePreset == ThemePreset.FourteenNightFiesta.Id || _profile.ThemePreset == ThemePreset.Elite.Id;
                 InheritedCueRow(nameof(YargProfile.KickEdgeCue), _profile.KickEdgeCue, value => _profile.KickEdgeCue = value);
                 InheritedCueRow(nameof(YargProfile.KickBeaterCue), _profile.KickBeaterCue, value => _profile.KickBeaterCue = value);
                 InheritedToggleRow(nameof(YargProfile.KickWarningThroughMeasures), _profile.KickWarningThroughMeasures,
@@ -718,6 +728,10 @@ namespace YARG.Menu.ProfileList
                     _profile.PedalMode, mode => mode.ToLocalizedName(), value => _profile.PedalMode = value);
                 InheritedToggleRow(nameof(YargProfile.HiHatClosureForgiveness), _profile.HiHatClosureForgiveness,
                     value => _profile.HiHatClosureForgiveness = value);
+                HatClatterWindowRow(nameof(YargProfile.HatClatterEarlyMs), _profile.HatClatterEarlyMs,
+                    value => _profile.HatClatterEarlyMs = value);
+                HatClatterWindowRow(nameof(YargProfile.HatClatterLateMs), _profile.HatClatterLateMs,
+                    value => _profile.HatClatterLateMs = value);
                 InheritedToggleRow(nameof(YargProfile.LenientHatArticulation), _profile.LenientHatArticulation,
                     value => _profile.LenientHatArticulation = value);
                 var styles = fiesta ? new[] { EliteFlatFlamStyle.CenterBandWide, EliteFlatFlamStyle.CenterBandRegular }
@@ -898,7 +912,14 @@ namespace YARG.Menu.ProfileList
                     return true;
                 }, SaveColorProfile, SaveLeftyFlip, profile.FlamLayout, profile.KeepOriginalCymbalColors,
                 profile.UseVolumeCymbals, profile.OpenHatGlow, profile.OpenHatPulseCadence, profile.AutomaticFretColors, profile.FretGradient, profile.FlatFlamStyle,
-                () => editor.ConnectMoreSettings(profile, _sidebarContent.transform, _saveProfilesAction),
+                () => editor.ConnectMoreSettings(profile, _sidebarContent.transform, _saveProfilesAction, theme =>
+                {
+                    if (!IsCurrentProfile()) return;
+                    profile.ThemePreset = theme.Id;
+                    _themeDropdown.SetValueWithoutNotify(_themesByIndex.IndexOf(theme.Id));
+                    EnableSettingsForGameMode();
+                    _saveProfilesAction();
+                }),
                 CustomContentManager.ThemePresets.GetPresetById(profile.ThemePreset));
         }
 

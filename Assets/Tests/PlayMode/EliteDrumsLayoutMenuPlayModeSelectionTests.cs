@@ -164,6 +164,10 @@ namespace YARG.Tests.PlayMode
             var themeType = Production("YARG.Themes.ThemePreset");
             var fiesta = themeType.GetField("FourteenNightFiesta").GetValue(null);
             InitializeBoundaryProfile(menu, EliteDrumsLayoutPreset.Compact, fiesta);
+            var profile = new YargProfile { ThemePreset = ((BasePreset)fiesta).Id };
+            Action<BasePreset> saveTheme = chosen => profile.ThemePreset = chosen.Id;
+            menu.GetType().GetMethod("ConnectMoreSettings", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(menu, new object[] { profile, menu.transform, (Action)(() => { }), saveTheme });
             var draft = Field(menu, "_draft");
             var listType = Production("YARG.Menu.Dialogs.ListDialog");
             _dialogManager.GetType().GetField("_listPrefab", BindingFlags.Instance | BindingFlags.NonPublic)
@@ -188,6 +192,12 @@ namespace YARG.Tests.PlayMode
             Assert.That(builder.GetType().GetProperty("ThemeOverride").GetValue(builder), Is.SameAs(original));
             Assert.That(Field(menu, "_draft"), Is.SameAs(draft));
             Assert.That(_boundaryPreferenceWrites, Is.Zero);
+            Assert.That(profile.ThemePreset, Is.EqualTo(((BasePreset)original).Id));
+            menu.gameObject.SetActive(false);
+            var themes = Production("YARG.Settings.Customization.CustomContentManager").GetField("ThemePresets").GetValue(null);
+            var saved = themes.GetType().GetMethod("GetPresetById").Invoke(themes, new object[] { profile.ThemePreset });
+            InitializeBoundaryProfile(menu, EliteDrumsLayoutPreset.Compact, saved);
+            Assert.That(Field(menu, "_previewTheme"), Is.SameAs(original));
 #else
             yield break;
 #endif

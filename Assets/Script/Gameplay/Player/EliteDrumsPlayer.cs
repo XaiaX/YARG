@@ -263,9 +263,13 @@ namespace YARG.Gameplay.Player
             EngineParams = Player.IsReplay ? (DrumsEngineParameters) Player.EngineParameterOverride :
                 Player.EnginePreset.Drums.Create(StarMultiplierThresholds, SoloBonusStarMultiplierThresholds,
                     DrumsEngineParameters.DrumMode.ProFourLane,
-                    Player.Profile.HiHatClosureForgiveness ?? SettingsManager.Settings?.EliteHiHatClosureForgiveness.Value ?? false,
+                    Player.Profile.HiHatClosureForgiveness ?? SettingsManager.Settings?.EliteHiHatClosureForgiveness.Value ?? true,
                     lenientHiHatArticulation: Player.Profile.LenientHatArticulation ?? SettingsManager.Settings?.LenientHiHatArticulation.Value ?? false,
-                    alternateGhostScoring: Player.Profile.MissedGhostPreservesStreak ?? SettingsManager.Settings?.AlternateGhostScoring.Value ?? false);
+                    alternateGhostScoring: Player.Profile.MissedGhostPreservesStreak ?? SettingsManager.Settings?.AlternateGhostScoring.Value ?? false,
+                    clatterEarlyMs: (byte)Math.Clamp(Player.Profile.HatClatterEarlyMs ?? SettingsManager.Settings?.EliteHatClatterEarlyMs.Value
+                        ?? DrumsEngineParameters.DEFAULT_CLATTER_EARLY_MS, 0, 100),
+                    clatterLateMs: (byte)Math.Clamp(Player.Profile.HatClatterLateMs ?? SettingsManager.Settings?.EliteHatClatterLateMs.Value
+                        ?? DrumsEngineParameters.DEFAULT_CLATTER_LATE_MS, 0, 100));
             if (EngineContainer != null)
             {
                 if (Engine != null)
@@ -350,8 +354,7 @@ namespace YARG.Gameplay.Player
             int activePlayers = GameManager.YargPlayers?.Count(p => !p.SittingOut) ?? GameManager.TotalPlayers;
             AppliesHighwayGrowth = Layout.GrowHighway && activePlayers <= 1;
             _highwayWidth = AppliesHighwayGrowth ? TRACK_WIDTH * Layout.TotalWeight / 5f : TRACK_WIDTH;
-            if (AppliesHighwayGrowth && (Player.Profile.EliteRows == EliteRowArrangement.Single ||
-                Player.Profile.EliteRows == EliteRowArrangement.Staggered && !UsesKickBars) && Player.Profile.FretActivityMode != EliteFretActivityMode.Off &&
+            if (AppliesHighwayGrowth && Player.Profile.EliteRows == EliteRowArrangement.Single && Player.Profile.FretActivityMode != EliteFretActivityMode.Off &&
                 Player.Profile.MaxDynamicFretScale > 0)
             {
                 // A highway wider than the sum of all caps could never be filled.
@@ -364,7 +367,7 @@ namespace YARG.Gameplay.Player
                     .SequenceEqual(compact.Lanes.Select(lane => string.Join(",", lane.EffectiveIds)));
             LaneCount = Layout.Lanes.Count;
             BuildFretOrdering(_ordering, Layout, Player.Profile.LeftyFlip);
-            StaggeredRows = EliteHighwayStudy.CreateRows(Player.Profile.EliteRows, _ordering, HighwayWidth, Player.Profile.LeftyFlip, UsesKickBars);
+            StaggeredRows = EliteHighwayStudy.CreateRows(Player.Profile, _ordering, HighwayWidth, Player.Profile.LeftyFlip, UsesKickBars);
             PrepareRollLayout(Engine);
             _fretArray.TrackWidth = HighwayWidth;
             _fretArray.UseKickFrets = UsesKickBars;
@@ -869,7 +872,7 @@ namespace YARG.Gameplay.Player
                 if (StaggeredRows != null && StaggeredRows.TryGetHand(handReceptor, segment.StartTime, out var hand))
                 {
                     (center, laneScale) = strip.IsPedal ? StaggeredRows.GetPedalFootprint(hand) : (hand.Center, hand.Width);
-                    lane.StrikeOffset = IsCymbal(strip.Receptor) ? StaggeredRows.CymbalStrikeOffset : 0f;
+                    lane.StrikeOffset = StaggeredRows.StrikeOffsetFor(strip.Receptor);
                     path = StaggeredRows.GetStripPath(handReceptor, segment.StartTime, segment.EndTime, strip.IsPedal);
                 }
                 lane.SetAppearance(Instrument.FiveLaneDrums, strip.Column, center,

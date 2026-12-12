@@ -15,6 +15,27 @@ namespace YARG.Tests.EditMode
     {
         private const BindingFlags FIELDS = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void SharedColumnDirectionAndExclusiveHatRespectSavedOrder(bool lefty, bool reverse)
+        {
+            var rows = Make(EliteDrumsLayoutPreset.Compact, lefty, true, true, reverse);
+            var tom = Slot(rows, Pad.Tom1);
+            var crash = Slot(rows, Pad.LeftCrash);
+            Assert.That(crash.X > tom.X, Is.EqualTo(!(lefty ^ reverse)));
+            var hat = Slot(rows, Pad.HiHat);
+            foreach (var pad in new[] { Pad.Snare, Pad.Tom1, Pad.LeftCrash, Pad.Tom2, Pad.Ride, Pad.Tom3, Pad.RightCrash })
+            {
+                var other = Slot(rows, pad);
+                Assert.That(Math.Abs(other.X - hat.X) + .00001f, Is.GreaterThanOrEqualTo((other.Width + hat.Width) * .5f));
+            }
+            var full = Make(EliteDrumsLayoutPreset.Full, lefty, true, false, reverse);
+            Assert.That(Slot(full, Pad.Ride).X > Slot(full, Pad.Tom3).X, Is.EqualTo(!lefty));
+            Assert.That(Slot(full, Pad.LeftCrash).X < Slot(full, Pad.Tom1).X, Is.EqualTo(!lefty));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void CompactAndFullPreserveRowOrderAndMirrorAcrossTheWholeRoad(bool full)
@@ -30,7 +51,7 @@ namespace YARG.Tests.EditMode
             {
                 Assert.That(front[i].Z, Is.Zero);
                 Assert.That(back[i].Z, Is.GreaterThan(0f));
-                Assert.That(back[i].X - front[i].X, Is.EqualTo(.5f * pitch).Within(.00001f));
+                if (!full) Assert.That(back[i].X - front[i].X, Is.EqualTo(.5f * pitch).Within(.00001f));
             }
             Assert.That(front[0].X - front[0].Width * .5f, Is.GreaterThanOrEqualTo(-1f));
             Assert.That(back[^1].X + back[^1].Width * .5f, Is.LessThanOrEqualTo(1f));
@@ -52,21 +73,17 @@ namespace YARG.Tests.EditMode
 
         [TestCase(false)]
         [TestCase(true)]
-        public void MergedCrashesSitInTheThreeGapsBetweenFourDrums(bool lefty)
+        public void MergedCrashesShareOneReceptorInTheirSavedColumn(bool lefty)
         {
             var preset = EliteDrumsLayoutEditor.Place(EliteDrumsLayoutPreset.Compact, 4, "right-crash>left-crash");
             var rows = Make(preset, lefty, true);
             var drums = new[] { Pad.Snare, Pad.Tom1, Pad.Tom2, Pad.Tom3 }.Select(pad => Slot(rows, pad)).ToArray();
             var cymbals = new[] { Pad.HiHat, Pad.Ride, Pad.RightCrash }.Select(pad => Slot(rows, pad)).ToArray();
-            float pitch = 1.89f / drums.Length; // The kick beaters occupy .055 at each outer edge.
-            for (int i = 0; i < drums.Length; i++)
-            {
-                float expected = -.945f + (i + .5f) * pitch;
-                Assert.That(drums[i].X, Is.EqualTo(lefty ? -expected : expected).Within(.00001f));
-                Assert.That(drums[i].Width, Is.EqualTo(pitch).Within(.00001f));
-            }
-            for (int i = 0; i < cymbals.Length; i++)
-                Assert.That(cymbals[i].X, Is.EqualTo((drums[i].X + drums[i + 1].X) / 2).Within(.00001f));
+            float direction = lefty ? -1f : 1f;
+            // The last column pairs the merged crashes with tom 3.
+            Assert.That(direction * cymbals[2].X, Is.GreaterThan(direction * drums[3].X));
+            for (int i = 1; i < drums.Length; i++)
+                Assert.That(direction * drums[i].X, Is.GreaterThan(direction * drums[i - 1].X));
             Assert.That(Slot(rows, Pad.LeftCrash), Is.EqualTo(Slot(rows, Pad.RightCrash)));
         }
 
@@ -208,7 +225,7 @@ namespace YARG.Tests.EditMode
             Assert.That(Math.Abs(wide.X - hat.X) + .00001f, Is.GreaterThanOrEqualTo((wide.Width + hat.Width) / 2));
         }
 
-        private static object Make(EliteDrumsLayoutPreset preset, bool lefty, bool thin = false)
+        private static object Make(EliteDrumsLayoutPreset preset, bool lefty, bool thin = false, bool both = false, bool cymbalsLeft = false)
         {
             var assembly = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetType("YARG.Gameplay.Visuals.FretArray") != null);
             var info = assembly.GetType("YARG.Gameplay.Visuals.HighwayOrderingInfo", true);
@@ -222,7 +239,7 @@ namespace YARG.Tests.EditMode
                 ordering[i] = Activator.CreateInstance(info, position, logical + 1);
             }
             return Activator.CreateInstance(assembly.GetType("YARG.Gameplay.Visuals.EliteStaggeredRows", true),
-                FIELDS, null, new object[] { ordering, 2f, lefty, thin, false }, null);
+                FIELDS, null, new object[] { ordering, 2f, lefty, thin, false, both, cymbalsLeft }, null);
         }
 
         private static (float X, float Z, float Width) Slot(object rows, Pad pad, double? time = null)

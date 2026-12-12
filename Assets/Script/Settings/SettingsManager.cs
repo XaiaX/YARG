@@ -329,9 +329,18 @@ namespace YARG.Settings
             },
             new ExperimentalTab()
             {
+                new HeaderMetadata("EliteThemeAppearance"),
+                nameof(Settings.EliteDrumHeadFinish),
+                nameof(Settings.EliteDrumColoredHeadFinish),
+                nameof(Settings.EliteGemColorInCenter),
+                nameof(Settings.EliteDrumShellFinish),
+                new HeaderMetadata("FiestaAppearance"),
+                nameof(Settings.FiestaGemSurface),
                 new HeaderMetadata("EliteInputAndCharting"),
                 nameof(Settings.EnableEliteDrumsDowncharts),
                 nameof(Settings.EliteHiHatClosureForgiveness),
+                nameof(Settings.EliteHatClatterEarlyMs),
+                nameof(Settings.EliteHatClatterLateMs),
                 nameof(Settings.LenientHiHatArticulation),
                 new HeaderMetadata("EliteDoubleKickWarnings"),
                 nameof(Settings.EliteKickEdges),

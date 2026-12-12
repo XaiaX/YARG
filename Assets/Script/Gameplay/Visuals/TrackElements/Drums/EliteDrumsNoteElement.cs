@@ -428,7 +428,7 @@ namespace YARG.Gameplay.Visuals
             left.SetActive(true);
             right.SetActive(true);
             left.Initialize();
-            right.Initialize();
+            right.InitializeFlamCompanion();
             NoteGroup = left;
         }
 
@@ -686,8 +686,8 @@ namespace YARG.Gameplay.Visuals
         protected override void InitializeElement()
         {
             base.InitializeElement();
-            StrikeLineOffset = Player.UsesStaggeredRows && EliteDrumsPlayer.IsCymbal(NoteRef.Pad)
-                ? Player.StaggeredRows.CymbalStrikeOffset : 0f;
+            StrikeLineOffset = Player.UsesStaggeredRows
+                ? Player.StaggeredRows.StrikeOffsetFor(NoteRef.Pad) : 0f;
             ResetGemGroups();
             ResetStompGroups();
             _hasRollSlot = GetFittingRegion(Player, NoteRef, out float center, out float width,
@@ -993,7 +993,7 @@ namespace YARG.Gameplay.Visuals
                 if (!NoteRef.WasHit)
                 {
                     selected[baseIndex + SPLIT_LEFT].Initialize();
-                    selected[baseIndex + SPLIT_RIGHT].Initialize();
+                    selected[baseIndex + SPLIT_RIGHT].InitializeFlamCompanion();
                 }
                 NoteGroup = selected[baseIndex + SPLIT_LEFT];
             }
@@ -1104,6 +1104,7 @@ namespace YARG.Gameplay.Visuals
                 NoteGroup.SetEliteAccentGlow(Player.Player.ColorProfile.EliteDrums.AccentGlowPercent);
             NoteGroup.SetColorWithEmission(color.ToUnityColor(), original.ToUnityColor());
             RefreshOpenHatGlow();
+            NoteGroup.SetDrumHeadColor(Player.Player.ColorProfile.EliteDrums);
             NoteGroup.SetMetalColor(metal.ToUnityColor());
             if (EliteDrumsPlayer.IsFootPad(NoteRef.Pad) && (NoteRef.IsFlam || NoteRef.IsFlatFlam)
                 && NoteGroup.HasKickFlamColors)
@@ -1125,6 +1126,7 @@ namespace YARG.Gameplay.Visuals
                     if (NoteRef.IsAccent)
                         groups[baseIndex + side].SetEliteAccentGlow(Player.Player.ColorProfile.EliteDrums.AccentGlowPercent);
                     groups[baseIndex + side].SetColorWithEmission(color.ToUnityColor(), original.ToUnityColor());
+                    groups[baseIndex + side].SetDrumHeadColor(Player.Player.ColorProfile.EliteDrums);
                     groups[baseIndex + side].SetMetalColor(metal.ToUnityColor());
                 }
             }

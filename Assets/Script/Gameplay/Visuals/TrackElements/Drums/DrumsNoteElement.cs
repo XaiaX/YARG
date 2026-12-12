@@ -110,11 +110,13 @@ namespace YARG.Gameplay.Visuals
         protected void SetNoteColors(Color color, Color regular, Color metal, Color? secondaryKickColor = null)
         {
             NoteGroup.SetColorWithEmission(color, regular);
+            NoteGroup.SetDrumHeadColor(Player.Player.ColorProfile.EliteDrums);
             NoteGroup.SetMetalColor(metal);
             if (NoteRef.IsKickFlam && NoteGroup.HasKickFlamColors)
                 NoteGroup.SetKickFlamColors(color, secondaryKickColor ?? color, LeftyFlip);
             if (_flamCompanion == null) return;
             _flamCompanion.SetColorWithEmission(color, regular);
+            _flamCompanion.SetDrumHeadColor(Player.Player.ColorProfile.EliteDrums);
             _flamCompanion.SetMetalColor(metal);
         }
 
@@ -154,7 +156,7 @@ namespace YARG.Gameplay.Visuals
                 Player.Player.Profile.FlamLayout, _selectedCymbal, LeftyFlip,
                 TrackPlayer.TRACK_WIDTH / (Player.Player.Profile.CurrentInstrument == Instrument.FiveLaneDrums ? 5f : 4f));
             _flamCompanion.SetActive(true);
-            _flamCompanion.Initialize();
+            _flamCompanion.InitializeFlamCompanion();
         }
 
         private void ConfigureKickFlam()

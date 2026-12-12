@@ -79,6 +79,17 @@ namespace YARG.Settings
             {
                 settings[shadowMinimum] = oldMinimum.DeepClone();
             }
+            if (settings.TryGetValue("EliteDrumSurface", out var oldFinish))
+            {
+                string value = oldFinish.ToString();
+                bool swapped = value == "1" || value == "Swapped";
+                bool matte = value == "2" || value == "MatteHead";
+                settings[nameof(SettingsManager.SettingContainer.EliteDrumHeadFinish)] ??=
+                    (int)(matte ? EliteHeadFinish.Matte : swapped ? EliteHeadFinish.Glass : EliteHeadFinish.InnerPulse);
+                settings[nameof(SettingsManager.SettingContainer.EliteDrumShellFinish)] ??=
+                    (int)(swapped || matte ? EliteShellFinish.InnerPulse : EliteShellFinish.Glass);
+                settings.Remove("EliteDrumSurface");
+            }
             MigrateDoubleKickWarning(settings);
             SetCurrentSchemaVersion(settings);
             return settings;

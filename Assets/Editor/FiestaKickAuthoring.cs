@@ -14,10 +14,14 @@ namespace YARG.Editor
         private const float FRONT_Z = 0f;
 
         [MenuItem("YARG/Elite Drums/Bake Fiesta kick bars")]
-        public static void Bake()
+        public static void Bake() => Bake(false);
+        public static void BakeEliteAccents() => Bake(true);
+
+        private static void Bake(bool whiteTop)
         {
-            if (!AssetDatabase.IsValidFolder(DIRECTORY))
-                AssetDatabase.CreateFolder("Assets/Resources", "FiestaKicks");
+            string directory = whiteTop ? "Assets/Resources/EliteAccentKicks" : DIRECTORY;
+            if (!AssetDatabase.IsValidFolder(directory))
+                AssetDatabase.CreateFolder("Assets/Resources", whiteTop ? "EliteAccentKicks" : "FiestaKicks");
             var candy = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/FiestaCandy.mat");
             var palette = AssetDatabase.LoadAllAssetsAtPath("Assets/Resources/Fourteen Night Fiesta.asset").OfType<Material>();
             var ink = palette.Single(m => m.name == "Fiesta ink");
@@ -27,19 +31,22 @@ namespace YARG.Editor
             foreach (var dynamic in new[] { "Normal", "Ghost", "Accent" })
             {
                 bool ghost = dynamic == "Ghost", accent = dynamic == "Accent";
+                if (whiteTop && !accent) continue;
                 var type = EliteKickAppearance.Select(accent, ghost, flam, dedicated);
                 string stem = (dedicated ? "Lane" : "Highway") + (flam ? "Flam" : "") + dynamic;
                 var material = GetBeamMaterial(ghost ? "Ghost" : "Normal", candy);
-                var materials = accent ? new[] { material, ink, rail } : ghost ? new[] { material, ink } : new[] { material };
+                var glow = whiteTop ? AssetDatabase.LoadAssetAtPath<Material>(
+                    "Assets/Art/Materials/Gameplay/Notes/Rectangular/EliteAccentHOPOGlow.mat") : null;
+                var materials = whiteTop ? new[] { glow, ink, material } : accent ? new[] { material, ink, rail } : ghost ? new[] { material, ink } : new[] { material };
                 float width = dedicated ? .4f : flam ? .56f : 2f;
                 float depth = ghost ? .094f : .128f;
                 float height = ghost ? .014f : accent ? .036f : .021f;
                 var geometry = new FiestaKickMesh();
                 geometry.AddBeam(-width * .5f, width * .5f, depth, height, ghost, accent,
-                    FiestaKickMesh.CORNER, FiestaKickMesh.CORNER, 1f, -width * .5f, width);
+                    FiestaKickMesh.CORNER, FiestaKickMesh.CORNER, 1f, -width * .5f, width, whiteTop);
                 var mesh = new Mesh();
                 geometry.Write(mesh, ghost, accent);
-                mesh = SaveMesh(stem, mesh);
+                mesh = SaveMesh(directory, stem, mesh);
                 var root = new GameObject(stem);
                 try
                 {
@@ -57,7 +64,7 @@ namespace YARG.Editor
                         renderer.sharedMaterials = materials;
                         renderer.shadowCastingMode = ShadowCastingMode.Off;
                         VolumeHiHatAuthoring.SetSlots(fields, property,
-                            new List<MeshEmissionMaterialIndex> { new() { Mesh = renderer, EmissionMultiplier = 1 } });
+                            new List<MeshEmissionMaterialIndex> { new() { Mesh = renderer, MaterialIndex = whiteTop ? 2 : 0, EmissionMultiplier = 1 } });
                         return filter;
                     }
                     if (flam)
@@ -70,26 +77,26 @@ namespace YARG.Editor
                         if (!dedicated)
                         {
                             root.AddComponent<ClassicKickFlamVisual>().SetAuthoredParts(new[] { secondary, primary });
-                            root.AddComponent<FiestaKickSlices>().SetBeams(secondary, primary);
+                            root.AddComponent<FiestaKickSlices>().SetBeams(secondary, primary, whiteTop);
                         }
                     }
                     else
                     {
                         var beam = MakeBar("Bevelled beam", Vector3.zero, "_coloredMaterials");
-                        if (!dedicated) root.AddComponent<FiestaKickSlices>().SetBeams(beam, null);
+                        if (!dedicated) root.AddComponent<FiestaKickSlices>().SetBeams(beam, null, whiteTop);
                     }
                     fields.ApplyModifiedPropertiesWithoutUndo();
-                    PrefabUtility.SaveAsPrefabAsset(root, $"{DIRECTORY}/{stem}.prefab");
+                    PrefabUtility.SaveAsPrefabAsset(root, $"{directory}/{stem}.prefab");
                 }
                 finally { Object.DestroyImmediate(root); }
             }
             AssetDatabase.SaveAssets();
         }
 
-        private static Mesh SaveMesh(string stem, Mesh mesh)
+        private static Mesh SaveMesh(string directory, string stem, Mesh mesh)
         {
             mesh.name = stem;
-            string path = $"{DIRECTORY}/{stem}.asset";
+            string path = $"{directory}/{stem}.asset";
             var saved = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (!saved)
             {

@@ -93,9 +93,10 @@ namespace YARG.Themes
             // Distinct typed native Elite notes must never share the legacy DrumNote pool prefab.
             var themeComp = container.GetThemeComponent();
             bool fiesta = preset == ThemePreset.FourteenNightFiesta && preset.SupportedStyles.Contains(style);
+            bool realistic = preset == ThemePreset.Elite && preset.SupportedStyles.Contains(style);
             bool fiestaElite = fiesta && style == VisualStyle.EliteDrums;
             bool volumeCymbals = (preset.ForceVolumeCymbals || useVolumeCymbals) && themeComp.HasEliteVolumeCymbals;
-            if (fiestaElite) flatFlamStyle = FiestaFlatFlamStyle(flatFlamStyle);
+            if (fiestaElite || (realistic && style == VisualStyle.EliteDrums)) flatFlamStyle = FiestaFlatFlamStyle(flatFlamStyle);
             else if (container != _defaultTheme) flatFlamStyle = EliteFlatFlamStyle.Classic;
             string flatVariant = flatFlamStyle == EliteFlatFlamStyle.Classic ? "" : flatFlamStyle.ToString();
             var prefabKey = (style, NOTE_PREFAB_NAME + cacheVariant + (volumeCymbals ? "VolumeCymbals" : "") + flatVariant);
@@ -153,8 +154,10 @@ namespace YARG.Themes
             }
 
             // Set the models
-            if (volumeCymbals) themeComp.ApplyEliteVolumeCymbals(regular, starPower);
-            if (fiesta && style is (VisualStyle.FiveFretGuitar or VisualStyle.FiveLaneKeys))
+            if (volumeCymbals && (!realistic || style is VisualStyle.EliteDrums or VisualStyle.FourLaneDrums or VisualStyle.FiveLaneDrums))
+                themeComp.ApplyEliteVolumeCymbals(regular, starPower);
+            if (realistic) EliteThemeModels.Apply(style, flatFlamStyle, regular, starPower);
+            else if (fiesta && style is (VisualStyle.FiveFretGuitar or VisualStyle.FiveLaneKeys))
                 FiestaStringModels.Apply(regular, starPower);
             else if (fiesta)
             {
@@ -166,10 +169,12 @@ namespace YARG.Themes
             if (prefabCreator is EliteDrumsNoteElement elite)
             {
                 elite.UsesCurrentCymbalFamily = volumeCymbals;
-                elite.HasCenterBandFlatFlams = fiestaElite || ApplyCenterBandFlatFlams(container, flatFlamStyle, regular, starPower);
+                elite.HasCenterBandFlatFlams = realistic || fiestaElite || ApplyCenterBandFlatFlams(container, flatFlamStyle, regular, starPower);
             }
             prefabCreator.SetThemeModels(regular, starPower);
-            if (fiesta) FiestaNoteAppearance.Apply(gameObject);
+            if (realistic && volumeCymbals && style is (VisualStyle.EliteDrums or VisualStyle.FourLaneDrums or VisualStyle.FiveLaneDrums))
+                EliteThemeModels.FitCymbalWidths(gameObject);
+            if (fiesta || realistic) FiestaNoteAppearance.Apply(gameObject, realistic && style is not (VisualStyle.FiveFretGuitar or VisualStyle.FiveLaneKeys));
 
             // Disable and return
             gameObject.SetActive(false);

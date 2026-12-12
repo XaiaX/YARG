@@ -134,7 +134,7 @@ namespace YARG.Gameplay.Visuals
             _rollOffsets = null;
             var range = _material.GetVector("_HeadRange");
             _headUV = (range.x + range.y) * .5f;
-            _hatStrikeOffset = player.StaggeredRows?.CymbalStrikeOffset ?? 0f;
+            _hatStrikeOffset = player.StaggeredRows?.StrikeOffsetFor((int)EliteDrumNote.EliteDrumPad.HiHat) ?? 0f;
             if (player.UsesStaggeredRows && !player.StaggeredRows.ThinBands) return;
             float localAxis = (_headUV - .5f) * _width;
             float baseCenter = transform.localPosition.x;

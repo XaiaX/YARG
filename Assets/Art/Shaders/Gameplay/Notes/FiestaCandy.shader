@@ -6,6 +6,7 @@ Shader "YARG/Fourteen Night Fiesta/Candy Pad"
         [HDR] _EmissionColor ("Lane emission", Color) = (0,0,0,1)
         [HideInInspector] _KickBeamLiftScale ("Beam color lift", Float) = 0.12
         _KickBeam ("Broad kick beam", Float) = 0
+        [HideInInspector] _FiestaPulseAxes ("Inner pulse axes", Vector) = (1,1,0,0)
         _FlamVertexTint ("Flam shading", Float) = 0
     }
     SubShader
@@ -21,9 +22,11 @@ Shader "YARG/Fourteen Night Fiesta/Candy Pad"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Art/Shaders/highways.hlsl"
             #include "Assets/Art/Shaders/Gameplay/Notes/EliteFlamGlowRipple.hlsl"
+            #include "FiestaSurface.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color, _EmissionColor;
+                float4 _FiestaPulseAxes;
                 float _FlamVertexTint, _KickBeam, _KickBeamLiftScale;
             CBUFFER_END
 
@@ -40,7 +43,7 @@ Shader "YARG/Fourteen Night Fiesta/Candy Pad"
             {
                 float4 position : SV_POSITION;
                 half3 normal : TEXCOORD0;
-                half3 local : TEXCOORD1;
+                half4 local : TEXCOORD1;
                 half3 tint : TEXCOORD2;
                 half3 view : TEXCOORD3;
             };
@@ -52,7 +55,9 @@ Shader "YARG/Fourteen Night Fiesta/Candy Pad"
                 o.position = YargTransformWorldToHClip(world);
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 o.view = normalize(YargWorldSpaceCameraPos(world) - world);
-                o.local = half3(v.uv.x, v.height.x, v.uv.y);
+                // The fused pad halves are authored in the same divider-centered space.
+                half direction = _FlamVertexTint > 0.5h && v.position.x > 0 ? -1.0h : _FiestaPulseAxes.x;
+                o.local = half4(v.uv.x, v.height.x, v.uv.y, direction);
                 float4 tint;
                 YargFlamGlowRipple_float(v.position, v.tint, _FlamVertexTint, tint);
                 o.tint = tint.rgb;
@@ -91,9 +96,9 @@ Shader "YARG/Fourteen Night Fiesta/Candy Pad"
                     half rim = saturate(bevel + 0.70h * ends + bottomLip);
                     // Broad, dyed face with a highlight tinted by the beam itself.
                     half3 beam = dye * (0.56h + 0.17h * ends + 0.48h * rim);
-                    return half4(beam, 1);
+                    return half4(FiestaSurface(beam, dye, i.local.xz, n, view, half2(i.local.w, _FiestaPulseAxes.y)), 1);
                 }
-                return half4(i.tint * (body + light), 1);
+                return half4(i.tint * FiestaSurface(body + light, dye, i.local.xz, n, view, half2(i.local.w, _FiestaPulseAxes.y)), 1);
             }
             ENDHLSL
         }

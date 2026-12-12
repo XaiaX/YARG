@@ -649,6 +649,43 @@ namespace YARG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator OpeningEliteLayoutPreservesSavedFiestaWithoutUsingThemeChooser()
+        {
+#if UNITY_EDITOR
+            var profile = _addedProfiles.Single(p => p.GameMode == GameMode.EliteDrums);
+            var fiesta = (BasePreset)Production("YARG.Themes.ThemePreset").GetField("FourteenNightFiesta").GetValue(null);
+            profile.ThemePreset = fiesta.Id;
+            Select(ProfileRow(GetProfileMenu(), profile));
+            yield return null;
+            for (int visit = 0; visit < 2; visit++)
+            {
+                OpenProfileEditor(profile);
+                yield return null;
+                var editor = GetActiveEditor();
+                var world = (Transform)PrivateField(editor.GetType(), "_previewWorld").GetValue(editor);
+                var track = world.GetComponentInChildren(Production("YARG.Settings.Preview.FakeTrackPlayer"));
+                Assert.That(PrivateField(track.GetType(), "_previewTheme").GetValue(track), Is.SameAs(fiesta));
+                var notes = (GameObject)PrivateField(track.GetType(), "_notePrefab").GetValue(track);
+                Assert.That(notes.GetComponentsInChildren<MeshRenderer>(true).SelectMany(r => r.sharedMaterials)
+                    .Any(m => m != null && m.shader.name == "YARG/Fourteen Night Fiesta/Candy Pad"), Is.True,
+                    "The live highway preview must build Fiesta drum gems.");
+                Assert.That(profile.ThemePreset, Is.EqualTo(fiesta.Id));
+                PopEditorBackToProfileMenu();
+                yield return null;
+                Assert.That(profile.ThemePreset, Is.EqualTo(fiesta.Id));
+                var sidebar = GetSidebar();
+                var dropdown = (Component)PrivateField(sidebar.GetType(), "_themeDropdown").GetValue(sidebar);
+                int index = (int)dropdown.GetType().GetProperty("value").GetValue(dropdown);
+                var ids = (IList)PrivateField(sidebar.GetType(), "_themesByIndex").GetValue(sidebar);
+                Assert.That(ids[index], Is.EqualTo(fiesta.Id));
+            }
+            Assert.That(_preferenceSaveCount, Is.Zero);
+#else
+            yield break;
+#endif
+        }
+
+        [UnityTest]
         public IEnumerator ProfileEditorInitializesWithoutWrites()
         {
 #if UNITY_EDITOR

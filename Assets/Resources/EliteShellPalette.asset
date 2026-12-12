@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 113d06d8b1f641699bd81563d6189a6e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Themes.EliteShellPalette
+  Cylinder: {fileID: 2100000, guid: 95d7b420577254b5b901973435fce83f, type: 2}
+  Choices:
+  - Finish: 5
+    Material: {fileID: 2100000, guid: 1238cb94c590048a091fcd179ed7a192, type: 2}
+  - Finish: 6
+    Material: {fileID: -6432110306412696441, guid: d6790a2905f77429fb37b2392c6d0a75, type: 2}
+  - Finish: 7
+    Material: {fileID: 2100000, guid: cf6aa9e372eb77e4c812e426443a9f34, type: 2}
+  - Finish: 8
+    Material: {fileID: 2100000, guid: e0f58ef12b0548fde80e8d48afe3becf, type: 2}
+  - Finish: 9
+    Material: {fileID: 2100000, guid: eca5dcd0fd140534c95e98f92077a5b4, type: 2}
+  - Finish: 10
+    Material: {fileID: 2100000, guid: 2a50dda45f4a89342ac2e58b1ea0f0c3, type: 2}
+  - Finish: 11
+    Material: {fileID: 2100000, guid: cfeedc6265bd443cd851ea910038ddcb, type: 2}
+  - Finish: 12
+    Material: {fileID: 2100000, guid: 2b8426d1ef65c402a91e38a9cd45d5a9, type: 2}
+  - Finish: 13
+    Material: {fileID: 2100000, guid: f8133da62ac2345d3ab3bcb30615aab0, type: 2}
+  - Finish: 14
+    Material: {fileID: 2100000, guid: 7aa8bd48206d74d2c90c80fcc19075b3, type: 2}
+  - Finish: 15
+    Material: {fileID: 2100000, guid: db83ac990d5a1407c81ab573d55bbd4d, type: 2}
+  - Finish: 16
+    Material: {fileID: 2100000, guid: e8e75353115ac4503a6db3cf113ebe10, type: 2}
+  - Finish: 17
+    Material: {fileID: 2100000, guid: 175a9e15219ce5c4da07e8596de2b994, type: 2}

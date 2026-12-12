@@ -6,13 +6,15 @@ namespace YARG.Gameplay.Visuals
     {
         [SerializeField] private MeshFilter _leftOrSingle;
         [SerializeField] private MeshFilter _right;
+        [SerializeField] private bool _whiteTop;
         private Beam _leftBeam;
         private Beam _rightBeam;
 
-        public void SetBeams(MeshFilter leftOrSingle, MeshFilter right)
+        public void SetBeams(MeshFilter leftOrSingle, MeshFilter right, bool whiteTop = false)
         {
             _leftOrSingle = leftOrSingle;
             _right = right;
+            _whiteTop = whiteTop;
         }
 
         internal static bool TryConfigureClassicFlam(NoteGroup group, Transform highway, float width, int laneCount,
@@ -38,14 +40,14 @@ namespace YARG.Gameplay.Visuals
             // both color halves when there is no lane available for a visible gap.
             if (split && !hasFlamGap)
                 gapLeft = gapRight = 0f;
-            _leftBeam ??= new Beam(_leftOrSingle);
+            _leftBeam ??= new Beam(_leftOrSingle, _whiteTop);
             // A half-round tip has a radius of half the beam's front-to-back depth.
             float cap = !split ? FiestaKickMesh.CORNER : hasFlamGap ? _leftBeam.HalfDepth : 0f;
             _leftBeam.Fit(highwaySpace, -edge, split ? gapLeft : edge, FiestaKickMesh.CORNER,
                 cap, hasPedal, pedalLeft, pedalRight);
             if (split)
             {
-                _rightBeam ??= new Beam(_right);
+                _rightBeam ??= new Beam(_right, _whiteTop);
                 _rightBeam.Fit(highwaySpace, gapRight, edge, cap, FiestaKickMesh.CORNER,
                     hasPedal, pedalLeft, pedalRight);
             }
@@ -66,9 +68,12 @@ namespace YARG.Gameplay.Visuals
             private Vector4 _lastSpans;
             private Vector3 _lastRadii;
 
-            public Beam(MeshFilter filter)
+            private readonly bool _whiteTop;
+
+            public Beam(MeshFilter filter, bool whiteTop)
             {
                 _filter = filter;
+                _whiteTop = whiteTop;
                 _authored = filter.sharedMesh;
             }
 
@@ -114,10 +119,10 @@ namespace YARG.Gameplay.Visuals
                     bool ghost = _authored.subMeshCount == 2;
                     bool accent = _authored.subMeshCount == 3;
                     _geometry.AddBeam(min, cutStart, bounds.size.z, bounds.size.y, ghost, accent,
-                        leftRadius, cut ? 0f : rightRadius, scale, min, max - min);
+                        leftRadius, cut ? 0f : rightRadius, scale, min, max - min, _whiteTop);
                     if (cut)
                         _geometry.AddBeam(cutEnd, max, bounds.size.z, bounds.size.y, ghost, accent,
-                            0f, rightRadius, scale, min, max - min);
+                            0f, rightRadius, scale, min, max - min, _whiteTop);
                     _sliced ??= new Mesh { name = _authored.name + " sections", hideFlags = HideFlags.DontSave };
                     _geometry.Write(_sliced, ghost, accent);
                     _lastSpans = spans;

@@ -390,11 +390,6 @@
 			"Accessibility": "Accessibility",
 			"KeepOriginalCymbalColors": "Unmerge Cymbal Colors",
 			"LeftyFlip": "Lefty Flip",
-			"DrumChartSource": {
-				"FourLane": "4-lane chart",
-				"FiveLane": "5-lane chart",
-				"Elite": "Elite chart"
-			},
 			"PedalMode": "Hi-Hat Pedal Notes",
 			"AutoHiHatPedal": "Auto Hi-Hat Pedal",
 			"NoHiHatPedal": "No Hi-Hat Pedal",
@@ -709,6 +704,8 @@
 			"StaggerKickWarningSparks": "STAGGER SPARK ANIMATION",
 			"PedalMode": "ELITE HI-HAT PEDAL NOTES",
 			"HiHatClosureForgiveness": "ELITE HI-HAT CLOSURE FORGIVENESS",
+			"HatClatterEarlyMs": "HI-HAT CLATTER BEFORE PEDAL",
+			"HatClatterLateMs": "HI-HAT CLATTER AFTER PEDAL",
 			"LenientHatArticulation": "ELITE HI-HAT ARTICULATION LENIENCY",
 			"MissedGhostPreservesStreak": "MISSED GHOST PRESERVES STREAK",
 			"RuleInherit": "Use shared setting",
@@ -742,6 +739,8 @@
             "EliteRows": "FRET ROWS",
             "CompactFlamGems": "SINGLE-WIDTH HAND FLAMS",
             "AnchorFrets": "ANCHOR CENTER DURING MOVEMENT",
+            "FullRowHiHat": "RESERVE BOTH ROWS FOR HI-HAT",
+            "CymbalsLeftOfDrums": "CYMBAL LEADS IN SHARED FRETS",
             "MoveThinBands": "MOVE THIN BANDS AT COLLISIONS",
             "MarkerFrequency": "SHOW FRET MARKERS",
             "DynamicFretWidths": "WIDEN FOR SHARED-FRET COLLISIONS",
@@ -802,6 +801,8 @@
 		},
 		"Settings": {
 			"PreviewTheme": "Preview Theme",
+			"PausePreview": "Pause preview",
+			"ResumePreview": "Resume preview",
 			"ShowAdvanced": "Show Advanced",
 			"HideAdvanced": "Hide Advanced",
 			"NoFolder": "<i>No Folder</i>",
@@ -929,6 +930,7 @@
             "KickGuideOffHint": "Choose a track edge or beater cue to show double-kick warnings.",
 			"FretSizingSettings": "Fret Sizing",
 			"FretColorSettings": "Fret Colors",
+			"PedalJudgingSettings": "Pedal Judging",
 			"KickGuideSettings": "Kick Guides",
 			"MarkerSettings": "Markers",
 			"ResetWidths": "Reset Widths",
@@ -1522,6 +1524,8 @@
 			"CrowdFX": "Crowd FX",
 			"OutputConfiguration": "Output Configuration",
 			"Accessibility": "Accessibility",
+			"EliteThemeAppearance": "Elite Note Theme",
+			"FiestaAppearance": "Fourteen Night Fiesta",
 			"EliteInputAndCharting": "Chart Conversion and Hi-Hat Judging",
 			"EliteHighwayExperiments": "Highway Layout",
 			"EliteDoubleKickWarnings": "2× Kick Warning",
@@ -2551,6 +2555,64 @@
 				"Name": "Splash Flames",
 				"Description": "Replace the spiked splash beam with a translucent flame in the splash color."
 			},
+			"EliteDrumColoredHeadFinish": {
+				"Name": "Colored Drum Head Finish",
+				"Description": "Choose the finish on the lane-colored ring or center of neutral drums and flams.",
+				"Dropdown": {
+					"Rectangular": "Rectangular Gem",
+					"Flat": "Flat Shading",
+					"Glass": "Glassy",
+					"InnerPulse": "Inner Pulse"
+				}
+			},
+			"EliteGemColorInCenter": {
+				"Name": "Gem Color in Drum Head Center",
+				"Description": "Put the lane-colored finish in the center of neutral drum heads. With this off it runs around the edge."
+			},
+			"EliteDrumHeadFinish": {
+				"Name": "Drum Head Finish",
+				"Description": "Choose the neutral playing surface. Matte finishes use the Drum Head color from your MIDI drum color profile.",
+				"Dropdown": {
+					"InnerPulse": "Inner Pulse",
+					"Glass": "Glassy",
+					"Matte": "Matte",
+					"MattePulse": "Matte with Faint Pulse",
+					"Flat": "Flat Shading"
+				}
+			},
+			"EliteDrumShellFinish": {
+				"Name": "Drum Shell Finish",
+				"Description": "Choose the side surface on Elite drums and drum flams at every dynamic.",
+				"Dropdown": {
+					"Glass": "Glassy",
+					"InnerPulse": "Inner Pulse",
+					"Flat": "Flat Shading",
+					"Matte": "Matte",
+					"MattePulse": "Matte with Faint Pulse",
+					"Candy": "Fiesta Candy",
+					"FiestaBell": "Fiesta Cymbal",
+					"Rectangular": "Rectangular Gem",
+					"SixFret": "Six-Fret Gem",
+					"Circular": "Circular Gem",
+					"CircularTap": "Circular Tap",
+					"Cymbal": "Metallic Cymbal",
+					"KickBeam": "Kick Beam",
+					"PedalBeam": "Pedal Beam",
+					"WellGlass": "Glass Basin",
+					"OpenGlow": "Open Hat Glow",
+					"HopoGlow": "HOPO Glow",
+					"Wildcard": "Wildcard"
+				}
+			},
+			"FiestaGemSurface": {
+				"Name": "Gem Surface",
+				"Description": "Choose the finish on the colored faces of Fourteen Night Fiesta notes.",
+				"Dropdown": {
+					"Original": "Original",
+					"Glassy": "Glassy",
+					"InnerPulse": "Inner Pulse"
+				}
+			},
 			"ElitePedalBeamEffect": {
 				"Name": "Hi-Hat Pedal Beam Effect",
 				"Description": "Changes the glow animation on Rectangular Elite Drums stomp and splash notes.",
@@ -2621,7 +2683,15 @@
 			},
 			"EliteHiHatClosureForgiveness": {
 				"Name": "Hi-Hat Closure Forgiveness",
-				"Description": "Pairs Closed Hi-Hat hits with Stomp or a bound Hi-Hat Position CC crossing within 30 ms. Adds 30 ms of judging feedback delay in new native Elite sessions."
+				"Description": "Forgive extra hi-hat strikes around charted pedal hits. Judging feedback waits for the early clatter window or 30 ms, whichever is longer."
+			},
+			"EliteHatClatterEarlyMs": {
+				"Name": "Hi-Hat Clatter Before Pedal (ms)",
+				"Description": "How far before a pedal hit an extra open or closed hi-hat strike can be forgiven. Applies with Hi-Hat Closure Forgiveness."
+			},
+			"EliteHatClatterLateMs": {
+				"Name": "Hi-Hat Clatter After Pedal (ms)",
+				"Description": "How far after a pedal hit an extra open or closed hi-hat strike can be forgiven. Charted hand strikes still count."
 			},
 			"LenientHiHatArticulation": {
 				"Name": "Lenient Hi-Hat Articulation",
@@ -2948,6 +3018,11 @@
 					"DoubleKickParticles": { "Name": "Double Kick Particles" },
 					"Metal": { "Name": "Metal" },
 					"MetalStarPower": { "Name": "Metal Star Power" },
+					"DrumHeadMatteBlend": { "Name": "Drum Head Matte Blend", "Description": "Mix the shell color (0) and the Drum Head color (1) on the matte playing surface." },
+					"DrumHead": {
+						"Name": "Drum Head",
+						"Description": "Color of neutral drum and flam heads in the Elite theme with a matte head finish selected."
+					},
 					"Miss": { "Name": "Miss" }
 				},
 				"SubSection": {

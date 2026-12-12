@@ -196,7 +196,7 @@ namespace YARG.Settings.Metadata
                 _currentTrackPreview.SpotlightEliteColor(role, starPower);
         }
 
-        public void SpotlightEliteRole(YARG.Core.Game.EliteDrumsColorRole role, bool starPower,
+        public void SpotlightEliteRole(YARG.Core.Game.EliteDrumsColorRole role, bool? starPower,
             ElitePreviewDescriptor? descriptor = null)
         {
             if (_currentTrackPreview != null)
@@ -287,7 +287,16 @@ namespace YARG.Settings.Metadata
             Canvas.ForceUpdateCanvases();
 
             // Show and frame the raw image using the same path used by other track previews.
-            ConfigurePreviewImage(go.GetComponentInChildren<RawImage>(), CameraPreviewTexture.PreviewTexture);
+            var image = go.GetComponentInChildren<RawImage>();
+            ConfigurePreviewImage(image, CameraPreviewTexture.PreviewTexture);
+            AttachPreviewControls(image, _loadAsset("Buttons/SmallRoundButton"));
+        }
+
+        internal void AttachPreviewControls(RawImage image, GameObject pauseButton = null)
+        {
+            var controls = image.GetComponent<TrackPreviewInteraction>();
+            if (controls == null) controls = image.gameObject.AddComponent<TrackPreviewInteraction>();
+            controls.Bind(_currentTrackPreview, image, pauseButton);
         }
 
         /// <summary>

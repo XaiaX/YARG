@@ -16,16 +16,16 @@ namespace YARG.Themes
         [SerializeField] private Finish[] _finishes;
         private Dictionary<string, Material> _replacements;
 
-        internal static void Apply(GameObject assembledTemplate)
+        internal static void Apply(GameObject assembledTemplate, bool feetOnly = false)
         {
             var palette = Resources.Load<FiestaNoteAppearance>("Fourteen Night Fiesta");
             if (palette == null)
                 throw new InvalidOperationException("Missing Fourteen Night Fiesta note palette.");
 
-            palette.ApplyFinishes(assembledTemplate);
+            palette.ApplyFinishes(assembledTemplate, feetOnly);
         }
 
-        private void ApplyFinishes(GameObject assembledTemplate)
+        private void ApplyFinishes(GameObject assembledTemplate, bool feetOnly)
         {
             // Theme bundles can contain independent instances of the same authored material.
             if (_replacements == null)
@@ -38,6 +38,11 @@ namespace YARG.Themes
 
             foreach (var renderer in assembledTemplate.GetComponentsInChildren<MeshRenderer>(true))
             {
+                if (feetOnly)
+                {
+                    var note = renderer.GetComponentInParent<ThemeNote>(true);
+                    if (!note || !EliteThemeModels.UsesFiestaFoot(note.NoteType)) continue;
+                }
                 var materials = renderer.sharedMaterials;
                 bool changed = false;
                 for (int i = 0; i < materials.Length; i++)

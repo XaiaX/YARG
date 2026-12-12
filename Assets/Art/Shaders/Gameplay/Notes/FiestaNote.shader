@@ -10,6 +10,7 @@ Shader "YARG/Fourteen Night Fiesta/Note"
         _Edge ("Bevel highlight", Float) = 0.24
         _Annulus ("Cymbal annulus", Float) = 0
         _BellContrast ("Cymbal reflection contrast", Range(0,1)) = 1
+        [HideInInspector] _FiestaPulseAxes ("Inner pulse axes", Vector) = (1,1,0,0)
         _FlamVertexTint ("Pad flam shading", Float) = 0
         _CymbalFlamPulse ("Bell pulse", Vector) = (0,0,0,0)
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Source blend", Float) = 1
@@ -31,9 +32,11 @@ Shader "YARG/Fourteen Night Fiesta/Note"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Art/Shaders/highways.hlsl"
             #include "Assets/Art/Shaders/Gameplay/Notes/EliteFlamGlowRipple.hlsl"
+            #include "FiestaSurface.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color, _EmissionColor, _CymbalFlamPulse;
+                float4 _FiestaPulseAxes;
                 float _Gain, _Edge, _Annulus, _BellContrast, _FlamVertexTint, _KickBeamLiftScale;
             CBUFFER_END
 
@@ -52,6 +55,7 @@ Shader "YARG/Fourteen Night Fiesta/Note"
                 half3 normalWS : TEXCOORD1;
                 half3 tint : TEXCOORD2;
                 float xOS : TEXCOORD3;
+                half3 view : TEXCOORD4;
             };
 
             Varyings vert(Attributes input)
@@ -61,6 +65,8 @@ Shader "YARG/Fourteen Night Fiesta/Note"
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.uv = input.uv;
                 output.xOS = input.positionOS.x;
+                float3 world = TransformObjectToWorld(input.positionOS);
+                output.view = normalize(YargWorldSpaceCameraPos(world) - world);
                 float4 tint;
                 YargFlamGlowRipple_float(input.positionOS, input.tint, _FlamVertexTint, tint);
                 output.tint = tint.rgb;
@@ -95,7 +101,9 @@ Shader "YARG/Fourteen Night Fiesta/Note"
                     bellGain = lerp(0.60h, 0.072h + 0.95h * reflection, _BellContrast);
                     half3 lacquer = lane * bellGain + (lane * 0.38h + 0.20h) * glint * _BellContrast;
                     half3 edge = lerp(lane, 1.0h, 0.38h) * 1.32h;
-                    surface = _Gain * input.tint * lerp(lacquer, edge, lip);
+                    half direction = _CymbalFlamPulse.x > 0 && input.xOS > 0 ? -1.0h : _FiestaPulseAxes.x;
+                    surface = _Gain * input.tint * FiestaSurface(lerp(lacquer, edge, lip), lane,
+                        input.uv, normal, normalize(input.view), half2(direction, _FiestaPulseAxes.y));
                     bellGain = lerp(bellGain, 1.05h, lip);
                 }
                 // Compress HDR emission so neighboring ghost markings survive the highway bloom pass.

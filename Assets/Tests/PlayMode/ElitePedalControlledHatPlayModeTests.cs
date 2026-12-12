@@ -44,7 +44,7 @@ namespace YARG.Tests.PlayMode
             first.AddChildNote(Hat(1, EliteDrumsHatState.Closed));
             var second = Pedal(2, splash);
             second.AddChildNote(Hat(2, EliteDrumsHatState.Closed));
-            var profile = Profile();
+            var profile = ImmediatePedalProfile();
             profile.AutoHiHatPedal = false;
             Fixture = new InitializedElitePlayerFixture();
             yield return Fixture.Initialize(PreparedElitePlayerFixture.CreateChart(first, second), profile,
@@ -93,7 +93,7 @@ namespace YARG.Tests.PlayMode
 
         private IEnumerator VerifyInitialState(bool beforeStart)
         {
-            var profile = Profile();
+            var profile = ImmediatePedalProfile();
             profile.AutoHiHatPedal = false;
             Fixture = new InitializedElitePlayerFixture();
             var hat = Hat(1, EliteDrumsHatState.Closed);
@@ -119,7 +119,7 @@ namespace YARG.Tests.PlayMode
             var closed = Hat(1, EliteDrumsHatState.Closed);
             closed.AddChildNote(Pedal(1, false));
             var open = Hat(2, EliteDrumsHatState.Open);
-            var profile = Profile();
+            var profile = ImmediatePedalProfile();
             profile.AutoHiHatPedal = false;
             Fixture = new InitializedElitePlayerFixture();
             yield return Fixture.Initialize(PreparedElitePlayerFixture.CreateChart(closed, open), profile,
@@ -150,7 +150,7 @@ namespace YARG.Tests.PlayMode
         [UnityTest, Timeout(90000)]
         public IEnumerator TurboCcBeforeNote46SelectsArticulationWithoutAddingPedalHits()
         {
-            var profile = Profile();
+            var profile = ImmediatePedalProfile();
             profile.AutoHiHatPedal = false;
             profile.HiHatInputMapping = EliteHiHatMapping.StrikeAndPedalReport;
             Fixture = new InitializedElitePlayerFixture();
@@ -200,6 +200,14 @@ namespace YARG.Tests.PlayMode
             Bind(collection, legacyCc ? "EliteDrums.HiHatPosition" : "EliteDrums.HiHatPedalState",
                 useCc ? _ccControl : _device.rightTrigger);
             collection.GetType().GetMethod("EnableInputs").Invoke(collection, null);
+        }
+
+        // These checks assert immediately after each virtual device packet.
+        private static YargProfile ImmediatePedalProfile()
+        {
+            var profile = Profile();
+            profile.HiHatClosureForgiveness = false;
+            return profile;
         }
 
         private void SetStarted(bool started) => Fixture.Manager.GetType().GetProperty("IsSongStarted")

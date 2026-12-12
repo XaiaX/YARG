@@ -1267,8 +1267,10 @@ namespace YARG.Menu.HighwayConfiguration
             if (!_initialized || !BackgroundInputAllowed) return;
             YARG.Menu.Settings.SettingsMenu.ShowPreviewThemes(_previewTheme ?? PresetSubTab.PreviewTheme, theme =>
             {
+                if (!_initialized || _profileContextIsCurrent?.Invoke() == false) return;
                 _previewTheme = theme;
                 if (_profileContextIsCurrent == null) PresetSubTab.PreviewTheme = theme;
+                else _saveProfileTheme?.Invoke(theme);
                 RebuildPreview();
             });
         }
@@ -1524,6 +1526,7 @@ namespace YARG.Menu.HighwayConfiguration
             _previewImage.gameObject.SetActive(true);
             Canvas.ForceUpdateCanvases();
             TrackPreviewBuilder.ConfigurePreviewImage(_previewImage, texture);
+            _previewBuilder.AttachPreviewControls(_previewImage);
         }
 
         private void LateUpdate()
@@ -1547,6 +1550,7 @@ namespace YARG.Menu.HighwayConfiguration
             }
 
             TrackPreviewBuilder.ConfigurePreviewImage(_previewImage, texture);
+            _previewBuilder.AttachPreviewControls(_previewImage);
         }
 
         private RenderTexture EnsurePreviewTexture()

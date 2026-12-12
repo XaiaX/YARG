@@ -60,8 +60,8 @@ namespace YARG.Gameplay.Visuals
             if (shape == ThinBandShape.Cymbal) surface.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             _singleRowBand = shape == ThinBandShape.SingleRow;
             float depth = _singleRowBand ? .20f : .105f;
-            float widthFraction = _singleRowBand ? .94f : .985f;
-            surface.transform.localScale = new Vector3(EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH * widthFraction, .022f, depth);
+            // Leave the same six-percent reveal on moving split seats as on single-row seats.
+            surface.transform.localScale = new Vector3(EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH * .94f, .022f, depth);
             surface.transform.localPosition = new Vector3(0f, .018f, 0f);
             surface.GetComponent<MeshFilter>().sharedMesh = ThinBandMesh.For(shape);
             _band = surface.GetComponent<MeshRenderer>();

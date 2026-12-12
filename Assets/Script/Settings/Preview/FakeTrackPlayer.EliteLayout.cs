@@ -27,7 +27,7 @@ namespace YARG.Settings.Preview
         {
             if (EliteHighwayProfile == null) return;
             EliteDrumsPlayer.BuildFretOrdering(_previewOrdering, layout, LeftyFlip);
-            PreviewRows = EliteHighwayStudy.CreateRows(EliteHighwayProfile.EliteRows, _previewOrdering,
+            PreviewRows = EliteHighwayStudy.CreateRows(EliteHighwayProfile, _previewOrdering,
                 CurrentGameModeInfo.HighwayWidth, LeftyFlip, layout.KickMode == EliteDrumsLayoutKickMode.Bars);
             if (PreviewRows?.Count > 0)
             {

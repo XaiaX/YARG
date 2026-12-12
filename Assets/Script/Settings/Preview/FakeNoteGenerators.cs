@@ -11,7 +11,7 @@ using EliteRole = YARG.Core.Game.EliteDrumsColorRole;
 
 namespace YARG.Settings.Preview
 {
-    internal enum EliteGlowPreview { None, OpenHats, CymbalFlams, Pedals }
+    internal enum EliteGlowPreview { None, OpenHats, CymbalFlams, Pedals, DrumFinishes }
 
     public interface IFakeNoteRandom
     {
@@ -299,6 +299,18 @@ namespace YARG.Settings.Preview
 
         private FakeNoteData CreateGlowPreviewNote(double time)
         {
+            if (GlowPreview == EliteGlowPreview.DrumFinishes)
+            {
+                int sample = _index;
+                _index = (_index + 1) % (DrumRoles.Length * 3 * GlowDynamics.Length);
+                var drum = DrumRoles[sample / (3 * GlowDynamics.Length)];
+                var hit = CreateRoleNote(time, Describe(drum, GlowDynamics[sample % GlowDynamics.Length]));
+                int drumForm = (sample / GlowDynamics.Length) % 3;
+                hit.EliteHandFlam = drumForm != 0;
+                hit.EliteFlatFlam = drumForm == 2;
+                return hit;
+            }
+
             if (GlowPreview == EliteGlowPreview.Pedals)
             {
                 var pedal = _index == 0 ? EliteDrumsColorRole.Stomp : EliteDrumsColorRole.Splash;

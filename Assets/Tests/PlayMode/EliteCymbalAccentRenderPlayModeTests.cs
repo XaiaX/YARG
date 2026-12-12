@@ -158,7 +158,7 @@ namespace YARG.Tests.PlayMode
         }
 
         private IEnumerator BuildElitePreview(bool? experimentalCymbals, int laneCount, EliteDrumsLayoutPreset layout = null,
-            string flatFlamStyle = null, GameMode gameMode = GameMode.EliteDrums, YargProfile highwayProfile = null)
+            string flatFlamStyle = null, GameMode gameMode = GameMode.EliteDrums, YargProfile highwayProfile = null, bool fiesta = false, string themeName = null)
         {
             _world = new GameObject("Elite highway preview");
             var previewBuilderType = Production("YARG.Settings.Metadata.TrackPreviewBuilder");
@@ -169,6 +169,8 @@ namespace YARG.Tests.PlayMode
             };
             _builder = Activator.CreateInstance(previewBuilderType, new object[] { false, false, false, loadAsset });
             Set(_builder, "StartingGameMode", gameMode);
+            if (fiesta || themeName != null)
+                Set(_builder, "ThemeOverride", Production("YARG.Themes.ThemePreset").GetField(themeName ?? "FourteenNightFiesta", STATIC).GetValue(null));
             Set(_builder, "EliteHighwayProfile", highwayProfile);
             if (experimentalCymbals.HasValue)
                 Set(_builder, "UseVolumeCymbals", experimentalCymbals.Value);
@@ -237,10 +239,229 @@ namespace YARG.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator SplitHatOccupiesBothRowsAtGameplayScale([ValueSource(nameof(HatPreviewLanes))] int lanes)
+        {
+            var profile = new YargProfile { EliteRows = EliteRowArrangement.ThinBands, FullRowHiHat = true,
+                CymbalsLeftOfDrums = true };
+            yield return BuildElitePreview(true, lanes, highwayProfile: profile, fiesta: true);
+            Call(_builder, "SpotlightEliteRole", EliteDrumsColorRole.HatClosed, false, null);
+            Call(_player, "Advance", .21d);
+            var pool = Field(_player, "_notePool");
+            var notes = ((IEnumerable)Get(pool, "AllSpawned")).Cast<Component>().ToArray();
+            Assert.That(notes.Length, Is.Positive);
+            yield return AssertChordVisible(notes, Path.Combine(Path.GetTempPath(), $"elite-split-hat-{lanes}.png"));
+            var frets = (IDictionary)Field(Field(_player, "_splitFrets"), "_frets");
+            var hat = (Component)frets[(int)YARG.Core.Chart.EliteDrumNote.EliteDrumPad.HiHat];
+            Assert.That(hat.transform.localPosition.z, Is.EqualTo(0f).Within(.00001f));
+        }
+
+        [UnityTest]
+        public IEnumerator ClickingRenderedEliteFretPreviewsItsNotesAndPauseHoldsFrame(
+            [ValueSource(nameof(PreviewArrangements))] EliteRowArrangement arrangement)
+        {
+            var profile = new YargProfile { EliteRows = arrangement };
+            yield return BuildElitePreview(true, 5, highwayProfile: profile, fiesta: true);
+            var targets = Production("YARG.Helpers.CameraPreviewTexture");
+            _captureTarget = (RenderTexture)CallStatic(targets, "CreateOwnedPreviewTexture", 1280, 720, "Pick a fret");
+            CallStatic(targets, "SetOwnedPreviewTargets", _world.transform, _captureTarget);
+            var camera = _world.GetComponentInChildren(Production("YARG.Gameplay.Visuals.HighwayCameraRendering")).GetComponent<Camera>();
+            yield return WaitForRenderedFrame();
+            var frets = Field(_player, arrangement == EliteRowArrangement.Single ? "_fretArray" : "_splitFrets");
+            Transform fret = arrangement == EliteRowArrangement.Single ? ((Transform[])Get(frets, "PreviewColumns"))[2]
+                : ((Component)((IDictionary)Field(frets, "_frets"))[(int)YARG.Core.Chart.EliteDrumNote.EliteDrumPad.LeftCrash]).transform;
+            camera.Render();
+            var frame = ReadFrame(_captureTarget);
+            fret.gameObject.SetActive(false);
+            camera.Render();
+            var withoutFret = ReadFrame(_captureTarget);
+            fret.gameObject.SetActive(true);
+            var pixels = Enumerable.Range(0, frame.Length).Where(i =>
+                Math.Abs(frame[i].b - withoutFret[i].b) + Math.Abs(frame[i].r - withoutFret[i].r) > 40).ToArray();
+            Assert.That(pixels.Length, Is.GreaterThan(10));
+            var point = new Vector2((float)pixels.Average(i => i % 1280 + .5) / 1280,
+                (float)pixels.Average(i => i / 1280 + .5) / 720);
+            var image = new GameObject("Preview control", typeof(UnityEngine.UI.RawImage)).GetComponent<UnityEngine.UI.RawImage>();
+            var canvas = new GameObject("Inspection canvas", typeof(Canvas)).GetComponent<Canvas>();
+            canvas.transform.SetParent(_world.transform, false);
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            image.transform.SetParent(canvas.transform, false);
+            image.rectTransform.sizeDelta = new Vector2(480f, 320f);
+            image.uvRect = new Rect(.1f, 0f, .8f, .8f);
+            Canvas.ForceUpdateCanvases();
+            image.texture = _captureTarget;
+            Call(_builder, "AttachPreviewControls", image, AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Prefabs/Menu/Common/Buttons/SmallRoundButton.prefab"));
+            var local = Rect.NormalizedToPoint(image.rectTransform.rect, Rect.PointToNormalized(image.uvRect, point));
+            var screen = RectTransformUtility.WorldToScreenPoint(null, image.rectTransform.TransformPoint(local));
+            var click = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)
+                { position = screen, button = UnityEngine.EventSystems.PointerEventData.InputButton.Left };
+            UnityEngine.EventSystems.ExecuteEvents.Execute(image.gameObject, click, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+            var samples = ((IEnumerable)Field(_player, "_fretSamples")).Cast<object>().ToArray();
+            var roles = samples.Select(n => (EliteDrumsColorRole)Get(Get(n, "EliteDescriptor"), "Role")).Distinct();
+            Assert.That(roles, Is.EquivalentTo(arrangement == EliteRowArrangement.Single
+                ? new[] { EliteDrumsColorRole.Tom1, EliteDrumsColorRole.LeftCrash } : new[] { EliteDrumsColorRole.LeftCrash }));
+            Assert.That(samples.Count(n => (bool)Get(n, "EliteFlatFlam")), Is.EqualTo(samples.Length / 3));
+
+            var pause = image.GetComponentInChildren<UnityEngine.UI.Button>();
+            pause.onClick.Invoke();
+            Assert.That(image.texture, Is.Not.SameAs(_captureTarget));
+            double frozen = (double)Get(_player, "PreviewTime");
+            Call(_player, "Advance", .3d);
+            Assert.That(Get(_player, "PreviewTime"), Is.EqualTo(frozen));
+            pause.onClick.Invoke();
+            Assert.That(image.texture, Is.SameAs(_captureTarget));
+            Call(_player, "Advance", .3d);
+            Assert.That((double)Get(_player, "PreviewTime"), Is.GreaterThan(frozen));
+        }
+
         private static readonly EliteRowArrangement[] PreviewArrangements =
             { EliteRowArrangement.Single, EliteRowArrangement.ThinBands };
 
         private static readonly int[] HatPreviewLanes = { 5, 8 };
+
+        [UnityTest]
+        public IEnumerator EliteDrumsAboveKick([ValueSource(nameof(HatPreviewLanes))] int lanes)
+        {
+            yield return BuildElitePreview(false, lanes, themeName: "Elite");
+            Call(_player, "RefreshColors", ColorProfile.Elite);
+            var generator = Production("YARG.Settings.Preview.EliteDrumsFakeNoteGenerator");
+            var pool = Field(_player, "_notePool");
+            Call(pool, "ReturnAllObjects");
+            foreach (var role in new[] { EliteDrumsColorRole.Kick, EliteDrumsColorRole.Snare,
+                         EliteDrumsColorRole.Tom1, EliteDrumsColorRole.RightCrash })
+            {
+                var descriptor = CallStatic(generator, "Describe", role, Enum.Parse(Production("YARG.Themes.ThemeNoteType"), "Normal"));
+                Call(_player, "SpawnNote", CallStatic(generator, "CreateRoleNote", (double)Get(_player, "PreviewTime")+.12d, descriptor));
+            }
+            var notes = ((IEnumerable)Get(pool, "AllSpawned")).Cast<Component>().ToArray();
+            var output = Environment.GetEnvironmentVariable("YARG_ELITE_CYLINDER_CAPTURES");
+            yield return AssertChordVisible(notes, string.IsNullOrEmpty(output) ? null : Path.Combine(output, lanes+"-kick-clear.png"));
+            foreach (var note in notes)
+            foreach (var filter in note.GetComponentsInChildren<MeshFilter>().Where(f => f.name == "Drum"))
+            {
+                var toHighway = note.transform.parent.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                Assert.That(filter.sharedMesh.vertices.Min(v => toHighway.MultiplyPoint3x4(v).y),
+                    Is.GreaterThan(.039f), "Drum base clears the highest accent kick surface");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator EliteCylinderHighway([ValueSource(nameof(HatPreviewLanes))] int lanes)
+        {
+            yield return BuildElitePreview(false, lanes, themeName: "Elite");
+            var pool = Field(_player, "_notePool");
+            var noteType = Production("YARG.Themes.ThemeNoteType");
+            string output = Environment.GetEnvironmentVariable("YARG_ELITE_CYLINDER_CAPTURES");
+            foreach (string strength in new[] { "Normal", "Ghost", "Accent" })
+            foreach (string form in new[] { "Single", "Nonflat", "Flat" })
+            {
+                Call(pool, "ReturnAllObjects");
+                var descriptor = CallStatic(Production("YARG.Settings.Preview.EliteDrumsFakeNoteGenerator"),
+                    "Describe", EliteDrumsColorRole.Snare, Enum.Parse(noteType, strength));
+                Call(_builder, "SpotlightEliteRole", EliteDrumsColorRole.Snare, lanes == 8, descriptor);
+                Call(_player, "Advance", .21d);
+                var gem = ((IEnumerable)Get(pool, "AllSpawned")).Cast<Component>().Single();
+                var data = Get(gem, "NoteRef");
+                data.GetType().GetField("EliteHandFlam").SetValue(data, form != "Single");
+                data.GetType().GetField("EliteFlatFlam").SetValue(data, form == "Flat");
+                Call(gem, "OnSettingChanged");
+                var mesh = gem.GetComponentsInChildren<MeshFilter>().Single(f => f.name == "Drum").sharedMesh;
+                Assert.That(mesh.name, Is.EqualTo(form + (strength == "Normal" ? "Neutral" : strength)));
+                int tris = Enumerable.Range(0,mesh.subMeshCount).Sum(i => (int)mesh.GetIndexCount(i) / 3);
+                int expected = form switch
+                {
+                    "Single" => strength == "Accent" ? 752 : strength == "Normal" ? 692 : 652,
+                    "Flat" => strength == "Accent" ? 1322 : strength == "Normal" ? 1222 : 1142,
+                    _ => strength == "Accent" ? 1370 : strength == "Normal" ? 1282 : 1198
+                };
+                Assert.That(tris, Is.EqualTo(expected));
+                if (form == "Single" && strength == "Normal")
+                {
+                    Assert.That(mesh.bounds.max.y, Is.EqualTo(.219f).Within(.008f), "Neutral cymbal height");
+                    Assert.That(mesh.bounds.size.x, Is.LessThan(.36f), "Compact lane clearance");
+                }
+                var path = string.IsNullOrEmpty(output) ? null : Path.Combine(output, $"{lanes}-{form}-{strength}.png");
+                yield return AssertChordVisible(new[] { gem }, path);
+                if (form == "Single" && strength == "Normal")
+                {
+                    var camera = _world.GetComponentInChildren(Production("YARG.Gameplay.Visuals.HighwayCameraRendering")).GetComponent<Camera>();
+                    camera.Render();
+                    var before = ReadFrame(_captureTarget);
+                    yield return new WaitForSecondsRealtime(.35f);
+                    camera.Render();
+                    var after = ReadFrame(_captureTarget);
+                    gem.gameObject.SetActive(false);
+                    camera.Render();
+                    var empty = ReadFrame(_captureTarget);
+                    gem.gameObject.SetActive(true);
+                    int Delta(Color32 a, Color32 b) => Math.Max(Math.Abs(a.r-b.r), Math.Max(Math.Abs(a.g-b.g), Math.Abs(a.b-b.b)));
+                    int changes = Enumerable.Range(0,before.Length).Count(i =>
+                        Delta(before[i],empty[i]) > 12 && Delta(before[i],after[i]) > 4);
+                    Assert.That(changes, Is.GreaterThan(8), "Animated neutral playing surface");
+                }
+            }
+        }
+
+        [Test]
+        public void EliteThemeComposesIndependentModelsAndColors()
+        {
+            var presets = Production("YARG.Themes.ThemePreset");
+            var preset = presets.GetField("Elite", STATIC).GetValue(null);
+            var fiesta = presets.GetField("FourteenNightFiesta", STATIC).GetValue(null);
+            var style = Production("YARG.Themes.VisualStyle");
+            var element = Production("YARG.Gameplay.Visuals.EliteDrumsNoteElement");
+            Assert.That(ColorProfile.Elite.Id, Is.Not.EqualTo(ColorProfile.Fiesta.Id));
+            Assert.That(ColorProfile.Elite.EliteDrums, Is.Not.SameAs(ColorProfile.Fiesta.EliteDrums));
+            Assert.That(ColorProfile.Elite.EliteDrums.Tom1Note, Is.EqualTo(ColorProfile.Fiesta.EliteDrums.Tom1Note));
+            Assert.That(Field(preset, "PreferredColorProfile"), Is.EqualTo(ColorProfile.Elite.Id));
+            _world = new GameObject("Elite theme routing");
+            _world.SetActive(false);
+            _world.AddComponent(element);
+            var template = (GameObject)Call(_themeManager, "CreateEliteNotePrefab", preset, _world, false, EliteFlatFlamStyle.Classic);
+            var models = template.GetComponentsInChildren(Production("YARG.Themes.ThemeNote"), true);
+            Component Model(string type) => models.First(m => Get(m, "NoteType").ToString() == type);
+            Assert.That(Model("Normal").GetComponentInChildren<MeshFilter>(true).sharedMesh.name, Is.EqualTo("SingleNeutral"));
+            Assert.That(Model("KickFlamAccent").GetComponentInChildren(Production("YARG.Gameplay.Visuals.FiestaKickSlices"),true), Is.Not.Null);
+            foreach (string type in new[] { "ClosedHiHat", "OpenHiHatGhost", "CymbalFlamAccent" })
+                StringAssert.StartsWith("Volume", Model(type).name);
+            StringAssert.StartsWith("HatSplash", Model("HatSplash").name);
+            var hat = Model("ClosedHiHat");
+            var foot = hat.GetComponentsInChildren<MeshFilter>(true).Single(filter => filter.name == "Base");
+            var toModel = hat.transform.worldToLocalMatrix * foot.transform.localToWorldMatrix;
+            var baseX = foot.sharedMesh.vertices.Select(v => toModel.MultiplyPoint3x4(v).x).ToArray();
+            var drum = Model("Normal").GetComponentInChildren<MeshFilter>(true).sharedMesh;
+            Assert.That(baseX.Max() - baseX.Min(), Is.EqualTo(drum.bounds.size.x).Within(.001f),
+                "Elite drum and hat bases share the compact-lane footprint");
+            foreach (string instrument in new[] { "FiveFretGuitar", "FiveLaneKeys", "FourLaneDrums", "FiveLaneDrums" })
+            {
+                var instrumentStyle = Enum.Parse(style, instrument);
+                var fake = (GameObject)CallStatic(Production("YARG.Settings.Preview.FakeNote"), "CreateFakeNoteFromTheme", preset, instrumentStyle);
+                try
+                {
+                    var groups = fake.GetComponentsInChildren(Production("YARG.Themes.ThemeNote"), true);
+                    var normal = groups.First(g => Get(g, "NoteType").ToString() == "Normal");
+                    if (instrument.EndsWith("Drums"))
+                        Assert.That(normal.GetComponentInChildren<MeshFilter>(true).sharedMesh.name, Is.EqualTo("SingleNeutral"));
+                    else
+                    {
+                        var fiestaFake = (GameObject)CallStatic(Production("YARG.Settings.Preview.FakeNote"), "CreateFakeNoteFromTheme", fiesta, instrumentStyle);
+                        try
+                        {
+                            var expected = fiestaFake.GetComponentsInChildren(Production("YARG.Themes.ThemeNote"),true);
+                            foreach (string key in new[] { "Normal", "HOPO", "Tap", "Open", "OpenHOPO" })
+                            {
+                                Mesh[] Meshes(Component[] notes) => notes.First(g => Get(g,"NoteType").ToString()==key)
+                                    .GetComponentsInChildren<MeshFilter>(true).Select(f=>f.sharedMesh).ToArray();
+                                CollectionAssert.AreEqual(Meshes(expected), Meshes(groups), instrument+" "+key);
+                            }
+                        }
+                        finally { UnityEngine.Object.Destroy(fiestaFake); }
+                    }
+                }
+                finally { UnityEngine.Object.Destroy(fake); }
+            }
+        }
 
         [Test]
         public void FiestaAndRectangularKeepIndependentDrumTemplates()
@@ -418,7 +639,7 @@ namespace YARG.Tests.PlayMode
                     var baseRenderer = foot.GetComponent<MeshRenderer>();
                     var expected = strength == "Ghost" ? "Fiesta shadow basin" : "Fiesta cymbal basin";
                     Assert.That(baseRenderer.sharedMaterial.name, Does.StartWith(expected), type);
-                    Assert.That(foot.localScale.y, Is.EqualTo(.017f).Within(.0001f));
+                    Assert.That(foot.localScale.y, Is.EqualTo(.034f).Within(.0001f));
                     var metal = ((IEnumerable)Get(variant, "ColoredMetalMaterials")).Cast<object>();
                     Assert.That(metal.Any(binding => (MeshRenderer)Get(binding, "Mesh") == baseRenderer), Is.True, type);
                     var surfaces = variant.GetComponentsInChildren<MeshFilter>(true)
@@ -582,6 +803,270 @@ namespace YARG.Tests.PlayMode
                 Assert.That(Enumerable.Range(0, visible.Length).Count(i => Math.Abs(visible[i].r - hidden[i].r) > 8
                     || Math.Abs(visible[i].g - hidden[i].g) > 8 || Math.Abs(visible[i].b - hidden[i].b) > 8), Is.GreaterThan(20));
             }
+        }
+
+        [UnityTest]
+        public IEnumerator EliteAccentedKicksHaveOutlinedWhiteTops([ValueSource(nameof(HatPreviewLanes))] int lanes)
+        {
+            yield return BuildElitePreview(false, lanes, themeName: "Elite");
+            var pool = Field(_player, "_notePool");
+            string output = Environment.GetEnvironmentVariable("YARG_ELITE_CYLINDER_CAPTURES");
+            foreach (var role in new[] { EliteDrumsColorRole.Kick, EliteDrumsColorRole.KickFlam })
+            {
+                Call(pool, "ReturnAllObjects");
+                var descriptor = CallStatic(Production("YARG.Settings.Preview.EliteDrumsFakeNoteGenerator"), "Describe",
+                    role, Enum.Parse(Production("YARG.Themes.ThemeNoteType"), "Accent"));
+                Call(_builder, "SpotlightEliteRole", role, lanes == 8, descriptor);
+                Call(_player, "Advance", .21d);
+                var gem = ((IEnumerable)Get(pool, "AllSpawned")).Cast<Component>().Single();
+                var renderer = gem.GetComponentsInChildren<MeshRenderer>().First(r => r.sharedMaterials.Length == 3);
+                Assert.That(renderer.sharedMaterials[0].GetTag("EliteAccentTrim", false), Is.EqualTo("WhiteTrim"));
+                yield return AssertChordVisible(new[] { gem }, string.IsNullOrEmpty(output) ? null :
+                    Path.Combine(output, $"{lanes}-{role}-top.png"));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator EliteDrumFinishChangesOnTheHighway([ValueSource(nameof(HatPreviewLanes))] int lanes)
+        {
+            yield return BuildElitePreview(false, lanes, themeName: "Elite");
+            var settings = Production("YARG.Settings.SettingsManager").GetProperty("Settings").GetValue(null);
+            var finish = Get(settings, "EliteDrumHeadFinish");
+            var shell = Get(settings, "EliteDrumShellFinish");
+            var placement = Get(settings, "EliteGemColorInCenter");
+            var savedPlacement = Get(placement, "Value");
+            var colored = Get(settings, "EliteDrumColoredHeadFinish");
+            var savedColored = Get(colored, "Value");
+            var originalProfile = (ColorProfile)Get(_player, "ColorProfile");
+            var profile = (ColorProfile)originalProfile.CopyWithNewName("Head zones");
+            void SetBlend(float value)
+            {
+                profile.EliteDrums.DrumHeadMatteBlend = value;
+                Call(_player, "RefreshColors", profile);
+            }
+            var savedShell = Get(shell, "Value");
+            var saved = Get(finish, "Value");
+            var pool = Field(_player, "_notePool");
+            var camera = _world.GetComponentInChildren(Production("YARG.Gameplay.Visuals.HighwayCameraRendering")).GetComponent<Camera>();
+            var output = Environment.GetEnvironmentVariable("YARG_ELITE_CYLINDER_CAPTURES");
+            var descriptor = CallStatic(Production("YARG.Settings.Preview.EliteDrumsFakeNoteGenerator"),
+                "Describe", EliteDrumsColorRole.Snare, Enum.Parse(Production("YARG.Themes.ThemeNoteType"), "Normal"));
+            Call(pool, "ReturnAllObjects");
+            Call(_builder, "SpotlightEliteRole", EliteDrumsColorRole.Snare, lanes == 8, descriptor);
+            Call(_player, "Advance", .21d);
+            var gem = ((IEnumerable)Get(pool, "AllSpawned")).Cast<Component>().Single();
+            yield return AssertChordVisible(new[] { gem });
+            Color32[] Capture(string mode)
+            {
+                camera.Render();
+                var pixels = ReadFrame(_captureTarget);
+                if (!string.IsNullOrEmpty(output))
+                    WriteFramePng(pixels, _captureTarget.width, _captureTarget.height, Path.Combine(output, $"{lanes}-{mode}.png"));
+                return pixels;
+            }
+            try
+            {
+                Color32[] previous = null;
+                foreach (var mode in new[] { "InnerPulse", "Glass", "MattePulse", "Matte" })
+                {
+                    Set(finish, "Value", Enum.Parse(saved.GetType(), mode));
+                    Set(shell, "Value", Enum.Parse(savedShell.GetType(), mode == "Matte" ? "InnerPulse" : "Glass"));
+                    var current = Capture(mode);
+                    if (previous != null)
+                        Assert.That(current.Where((p, i) => Math.Abs(p.r - previous[i].r) > 12 ||
+                            Math.Abs(p.b - previous[i].b) > 12).Count(), Is.GreaterThan(12), mode);
+                    previous = current;
+                }
+                Set(shell, "Value", Enum.Parse(savedShell.GetType(), "Glass"));
+                Set(finish, "Value", Enum.Parse(saved.GetType(), "MattePulse"));
+                SetBlend(.65f);
+                var pulseA = Capture("matte-a");
+                yield return new WaitForSecondsRealtime(.75f);
+                var pulseB = Capture("matte-b");
+                yield return new WaitForSecondsRealtime(.75f);
+                var pulseC = Capture("matte-c");
+                Assert.That(pulseA.Where((p, i) => Math.Max(Math.Abs(p.r - pulseB[i].r),
+                    Math.Abs(p.r - pulseC[i].r)) > 15).Count(), Is.GreaterThan(30), "Visible matte head pulse");
+                Set(finish, "Value", Enum.Parse(saved.GetType(), "Matte"));
+                Set(shell, "Value", Enum.Parse(savedShell.GetType(), "InnerPulse"));
+                previous = Capture("Matte");
+                // The matte head is fixed, so any animation on the note must be on its shell.
+                gem.gameObject.SetActive(false);
+                var empty = Capture("empty");
+                gem.gameObject.SetActive(true);
+                yield return new WaitForSecondsRealtime(.36f);
+                var later = Capture("later");
+                Assert.That(later.Where((p, i) => Math.Abs(p.r - empty[i].r) > 12 &&
+                    Math.Abs(p.r - previous[i].r) > 5).Count(), Is.GreaterThan(8));
+                SetBlend(0f);
+                Set(placement, "Value", false);
+                var laneTint = Capture("blend-0");
+                SetBlend(.65f);
+                Capture("blend-65");
+                SetBlend(1f);
+                var headTint = Capture("blend-1");
+                Set(placement, "Value", true);
+                var inverse = Capture("inverse");
+                Assert.That(inverse.Where((p,i) => Math.Abs(p.r-headTint[i].r) > 18 ||
+                    Math.Abs(p.g-headTint[i].g) > 18).Count(), Is.GreaterThan(30));
+                foreach (bool inCenter in new[] { false, true })
+                {
+                    Set(placement, "Value", inCenter);
+                    Color32[] last = null;
+                    foreach (string name in new[] { "Rectangular", "Flat", "Glass", "InnerPulse" })
+                    {
+                        Set(colored, "Value", Enum.Parse(savedColored.GetType(), name));
+                        var frame = Capture($"colored-{inCenter}-{name}");
+                        if (last != null)
+                            Assert.That(frame.Where((p,i) => Math.Abs(p.r-last[i].r) > 6 ||
+                                Math.Abs(p.g-last[i].g) > 6).Count(), Is.GreaterThan(8), name);
+                        last = frame;
+                    }
+                }
+                Set(placement, "Value", false);
+                Assert.That(laneTint.Where((p,i) => Math.Abs(p.r - headTint[i].r) > 20 ||
+                    Math.Abs(p.g - headTint[i].g) > 20).Count(), Is.GreaterThan(30));
+                var custom = (ColorProfile)((ColorProfile)Get(_player, "ColorProfile")).CopyWithNewName("Matte head test");
+                custom.EliteDrums.DrumHead = System.Drawing.Color.Blue;
+                Call(_player, "RefreshColors", custom);
+                var tinted = Capture("custom-head");
+                Assert.That(tinted.Where((p, i) => p.b > p.r + 80 && p.b > p.g + 80 &&
+                    later[i].b < later[i].r + 20).Count(), Is.GreaterThan(20), "Profile tint on the neutral head");
+                foreach (var mode in Enum.GetValues(savedShell.GetType()))
+                {
+                    Set(shell, "Value", mode);
+                    var frame = Capture("shell-" + mode);
+                    Assert.That(frame.Any(p => p.b > p.r + 80 && p.b > p.g + 80), Is.True, mode.ToString());
+                }
+
+            }
+            finally
+            {
+                Set(finish, "Value", saved);
+                Set(shell, "Value", savedShell);
+                Set(colored, "Value", savedColored);
+                Set(placement, "Value", savedPlacement);
+                Call(_player, "RefreshColors", originalProfile);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator FiestaSurfaceFinishesRenderOnTheHighway([ValueSource(nameof(HatPreviewLanes))] int lanes)
+        {
+            yield return BuildElitePreview(true, lanes, fiesta: true);
+            var pool = Field(_player, "_notePool");
+            var settings = Production("YARG.Settings.SettingsManager").GetProperty("Settings").GetValue(null);
+            var finish = Get(settings, "FiestaGemSurface");
+            var original = Get(finish, "Value");
+            var camera = _world.GetComponentInChildren(Production("YARG.Gameplay.Visuals.HighwayCameraRendering")).GetComponent<Camera>();
+            var output = Environment.GetEnvironmentVariable("YARG_FIESTA_SURFACE_CAPTURES");
+            try
+            {
+                foreach (var role in new[] { EliteDrumsColorRole.Tom1, EliteDrumsColorRole.HatIndifferent, EliteDrumsColorRole.Kick })
+                {
+                    Call(pool, "ReturnAllObjects");
+                    Call(_builder, "SpotlightEliteRole", role, false, null);
+                    Call(_player, "Advance", .21d);
+                    var gem = ((IEnumerable)Get(pool, "AllSpawned")).Cast<Component>().Single();
+                    yield return AssertChordVisible(new[] { gem });
+                    Color32[] Capture(string label)
+                    {
+                        camera.Render();
+                        var frame = ReadFrame(_captureTarget);
+                        if (!string.IsNullOrEmpty(output))
+                            WriteFramePng(frame, _captureTarget.width, _captureTarget.height,
+                                Path.Combine(output, $"{lanes}-{role}-{label}.png"));
+                        return frame;
+                    }
+                    gem.gameObject.SetActive(false);
+                    var empty = Capture("empty");
+                    gem.gameObject.SetActive(true);
+                    Set(finish, "Value", Enum.Parse(original.GetType(), "Original"));
+                    var baseline = Capture("original");
+                    int Difference(Color32 a, Color32 b) => Math.Max(Math.Abs(a.r - b.r),
+                        Math.Max(Math.Abs(a.g - b.g), Math.Abs(a.b - b.b)));
+                    var mask = Enumerable.Range(0, empty.Length).Where(i => Difference(empty[i], baseline[i]) > 10).ToArray();
+                    int Changed(Color32[] a, Color32[] b) => mask.Count(i => Difference(a[i], b[i]) > 6);
+                    Set(finish, "Value", Enum.Parse(original.GetType(), "Glassy"));
+                    Assert.That(Changed(baseline, Capture("glassy")), Is.GreaterThan(20), role.ToString());
+                    Set(finish, "Value", Enum.Parse(original.GetType(), "InnerPulse"));
+                    var first = Capture("pulse");
+                    Assert.That(Changed(baseline, first), Is.GreaterThan(20), role.ToString());
+                    yield return new WaitForSecondsRealtime(.36f);
+                    Assert.That(Changed(first, Capture("pulse-later")), Is.GreaterThan(20), role.ToString());
+                }
+            }
+            finally { Set(finish, "Value", original); }
+        }
+
+        [UnityTest]
+        public IEnumerator FiestaFlatFlamPulseChangesTogetherAcrossTheDivider()
+        {
+            yield return BuildElitePreview(true, 5, fiesta: true);
+            var pool = Field(_player, "_notePool");
+            var descriptor = CallStatic(Production("YARG.Settings.Preview.EliteDrumsFakeNoteGenerator"),
+                "Describe", EliteDrumsColorRole.Tom2, Enum.Parse(Production("YARG.Themes.ThemeNoteType"), "Normal"));
+            Call(pool, "ReturnAllObjects");
+            Call(_builder, "SpotlightEliteRole", EliteDrumsColorRole.Tom2, false, descriptor);
+            Call(_player, "Advance", .21d);
+            var gem = ((IEnumerable)Get(pool, "AllSpawned")).Cast<Component>().Single(g =>
+                (EliteDrumsColorRole)Get(Get(Get(g, "NoteRef"), "EliteDescriptor"), "Role") == EliteDrumsColorRole.Tom2);
+            var data = Get(gem, "NoteRef");
+            data.GetType().GetField("EliteHandFlam").SetValue(data, true);
+            data.GetType().GetField("EliteFlatFlam").SetValue(data, true);
+            Call(gem, "OnSettingChanged");
+            Assert.That(gem.GetComponentsInChildren<MeshFilter>().Any(m => m.name == "Center join"), Is.True);
+            yield return AssertChordVisible(new[] { gem });
+
+            var camera = _world.GetComponentInChildren(Production("YARG.Gameplay.Visuals.HighwayCameraRendering")).GetComponent<Camera>();
+            var finish = Get(Production("YARG.Settings.SettingsManager").GetProperty("Settings").GetValue(null), "FiestaGemSurface");
+            var original = Get(finish, "Value");
+            try
+            {
+                Set(finish, "Value", Enum.Parse(original.GetType(), "InnerPulse"));
+                var frames = new Color32[4][];
+                for (int i = 0; i < frames.Length; i++)
+                {
+                    camera.Render();
+                    frames[i] = ReadFrame(_captureTarget);
+                    yield return new WaitForSecondsRealtime(.20f);
+                }
+                // Map the visible pad pixels using the geometry itself, excluding the rest of the highway.
+                camera.Render();
+                var withGem = ReadFrame(_captureTarget);
+                gem.gameObject.SetActive(false);
+                camera.Render();
+                var empty = ReadFrame(_captureTarget);
+                int width = _captureTarget.width;
+                float mirroredError = 0, motion = 0;
+                int samples = 0;
+                for (int y = 0; y < _captureTarget.height; y++)
+                {
+                    int start = y * width;
+                    bool InGem(int x) => Math.Abs(withGem[start + x].b - empty[start + x].b) > 8;
+                    int left = 0, right = width - 1;
+                    while (left < width && !InGem(left)) left++;
+                    while (right > left && !InGem(right)) right--;
+                    for (int x = left + 2; x < (left + right) / 2; x++)
+                    {
+                        int mirrored = right + left - x;
+                        if (!InGem(x) || !InGem(mirrored)) continue;
+                        for (int i = 1; i < frames.Length; i++)
+                        {
+                            int change = frames[i][start + x].b - frames[i-1][start + x].b;
+                            int mate = frames[i][start + mirrored].b - frames[i-1][start + mirrored].b;
+                            if (Math.Abs(change) + Math.Abs(mate) < 12) continue;
+                            mirroredError += Math.Abs(change - mate);
+                            motion += Math.Abs(change) + Math.Abs(mate);
+                            samples++;
+                        }
+                    }
+                }
+                Assert.That(samples, Is.GreaterThan(40), "Inner Pulse must move on the gem itself.");
+                Assert.That(mirroredError / motion, Is.LessThan(.40f),
+                    "Points reflected about the divider should brighten and dim together.");
+            }
+            finally { Set(finish, "Value", original); }
         }
 
         [UnityTest]
@@ -822,7 +1307,7 @@ namespace YARG.Tests.PlayMode
             var fakePlayer = Production("YARG.Settings.Preview.FakeTrackPlayer");
             var themeNote = Production("YARG.Themes.ThemeNote");
             _world = new GameObject("Experimental glow settings preview");
-            foreach (var row in new[] { "EliteOpenHatShadowPeak", "EliteCymbalFlamGlowMaximum" })
+            foreach (var row in new[] { "EliteOpenHatShadowPeak", "EliteCymbalFlamGlowMaximum", "EliteDrumHeadFinish" })
             {
                 bool open = row == "EliteOpenHatShadowPeak";
                 Call(tab, "OnSettingSelected", row);
@@ -844,14 +1329,16 @@ namespace YARG.Tests.PlayMode
                     var data = Get(live, "NoteRef");
                     var role = ((EliteDrumsColorRole)Get(Get(data, "EliteDescriptor"), "Role")).ToString();
                     string type = Get(live.GetComponentInChildren(themeNote), "NoteType").ToString();
-                    if (open) Assert.That(type, Does.StartWith("OpenHiHat"));
+                    if (row == "EliteDrumHeadFinish")
+                        Assert.That(live.GetComponentsInChildren<MeshFilter>().Any(filter => filter.name == "Drum"), Is.True);
+                    else if (open) Assert.That(type, Does.StartWith("OpenHiHat"));
                     else Assert.That(type, Does.Contain("Flam"));
                     seen.Add(role + type + Get(data, "EliteFlatFlam"));
                 }
                 Assert.That(seen.Count, Is.EqualTo(cycle), row);
                 // Switching between endpoints must keep the current preview and cycle alive.
                 var builder = Get(tab, "PreviewBuilder");
-                Call(tab, "OnSettingSelected", open ? "EliteOpenHatGhostGlow" : "EliteCymbalFlamGlowMinimum");
+                Call(tab, "OnSettingSelected", row == "EliteDrumHeadFinish" ? "EliteDrumShellFinish" : open ? "EliteOpenHatGhostGlow" : "EliteCymbalFlamGlowMinimum");
                 Assert.That(Get(tab, "PreviewBuilder"), Is.SameAs(builder));
                 foreach (Transform child in _world.transform.Cast<Transform>().ToArray())
                     UnityEngine.Object.Destroy(child.gameObject);

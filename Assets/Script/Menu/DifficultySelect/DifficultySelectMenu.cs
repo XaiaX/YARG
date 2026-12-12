@@ -888,7 +888,6 @@ namespace YARG.Menu.DifficultySelect
                     profile.IsModifierActive(Modifier.PreferEliteDowncharts));
                 if (resolved != null && _selectedDrumSources.TryGetTier(resolved.SourceFormat, resolved.SourceDifficulty, out var authored))
                 {
-                    label += " · " + Localize.Key("Menu.DifficultySelect.DrumChartSource", resolved.SourceFormat);
                     string suffix = authored.Facts.KickSuffix(extra);
                     if (suffix.Length > 0) label += " " + suffix;
                 }

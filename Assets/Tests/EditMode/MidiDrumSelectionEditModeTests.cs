@@ -394,21 +394,21 @@ namespace YARG.Tests.EditMode
             {
                 profile.AddSingleModifier(Modifier.EnableEliteUpconversion);
                 Call(menu, "LoadSelectedDrumSourcesForLabels");
-                string Source(DrumSourceFormat format)
+                void ExpectLabel(Difficulty tier, string suffix = "")
                 {
-                    var localize = RuntimeType("YARG.Localization.Localize").GetMethod("Key", new[] { typeof(string) });
-                    return (string)localize.Invoke(null, new object[] { "Menu.DifficultySelect.DrumChartSource." + format });
+                    var localize = RuntimeType("YARG.Localization.Localize").GetMethod("ToLocalizedName", new[] { typeof(Difficulty) });
+                    var name = (string)localize.Invoke(null, new object[] { tier });
+                    Assert.That(Call(menu, "GetDifficultyLabel", tier), Is.EqualTo(name + suffix));
                 }
-                Assert.That((string)Call(menu, "GetDifficultyLabel", Difficulty.Beginner),
-                    Does.Contain(Source(DrumSourceFormat.FiveLane)).And.EndWith(" (1x Kick)"));
+
+                ExpectLabel(Difficulty.Beginner, " (1x Kick)");
                 profile.AddSingleModifier(Modifier.PreferEliteDowncharts);
-                Assert.That((string)Call(menu, "GetDifficultyLabel", Difficulty.Easy),
-                    Does.Contain(Source(DrumSourceFormat.Elite)).And.EndWith(" (0x Kick)"));
+                ExpectLabel(Difficulty.Easy, " (0x Kick)");
                 profile.CurrentInstrument = Instrument.FiveLaneDrums;
-                Assert.That((string)Call(menu, "GetDifficultyLabel", Difficulty.Easy), Does.EndWith(" (1x Kick)"));
+                ExpectLabel(Difficulty.Easy, " (1x Kick)");
                 profile.CurrentInstrument = Instrument.EliteDrums;
-                Assert.That((string)Call(menu, "GetDifficultyLabel", Difficulty.Easy), Does.EndWith(" (0x Kick)"));
-                Assert.That((string)Call(menu, "GetDifficultyLabel", Difficulty.Hard), Does.Not.Contain("Kick"));
+                ExpectLabel(Difficulty.Easy, " (0x Kick)");
+                ExpectLabel(Difficulty.Hard);
                 Assert.That(song.LoadCount, Is.EqualTo(1));
             });
         }

@@ -3,6 +3,8 @@ using System;
 using UnityEngine;
 using YARG.Core;
 using YARG.Themes;
+using YARG.Settings;
+using YARG.Helpers.Extensions;
 
 using YARG.Core.Diagnostics;
 
@@ -63,6 +65,34 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
+        private static readonly int _drumHeadBlend = Shader.PropertyToID("_DrumHeadMatteBlend");
+        private static readonly int _drumHeadTint = Shader.PropertyToID("_DrumHeadTint");
+        private static readonly int _finish = Shader.PropertyToID("_Finish");
+        private Material _drumHead, _drumShell;
+        private EliteShellFinish? _appliedShellFinish;
+
+        internal static void RefreshEliteShellFinish(EliteShellFinish finish)
+        {
+            Shader.SetGlobalFloat("_YargEliteShellFinish", (float)finish);
+            if (!Application.isPlaying) return;
+            foreach (var group in FindObjectsByType<NoteGroup>(FindObjectsSortMode.None))
+                group.ApplyShellFinish(finish);
+        }
+
+        private void ApplyShellFinish(EliteShellFinish finish)
+        {
+            if (!_drumShell || _appliedShellFinish == finish) return;
+            var source = EliteShellPalette.Get(finish);
+            var tint = _drumShell.HasColor(_shellColor) ? _drumShell.GetColor(_shellColor) : Color.white;
+            var emission = _drumShell.HasColor(_emissionColor) ? _drumShell.GetColor(_emissionColor) : Color.black;
+            _drumShell.shader = source.shader;
+            _drumShell.CopyPropertiesFromMaterial(source);
+            _drumShell.SetOverrideTag("EliteCylinderSurface", "Shell");
+            if (_drumShell.HasColor(_shellColor)) _drumShell.SetColor(_shellColor, tint);
+            if (_drumShell.HasColor(_emissionColor)) _drumShell.SetColor(_emissionColor, emission);
+            _appliedShellFinish = finish;
+        }
+        private static readonly int _shellColor = Shader.PropertyToID("_Color");
         private static readonly int _metalTintReference = Shader.PropertyToID("_MetalTintReference");
         private static readonly int _kickBeamLiftScale = Shader.PropertyToID("_KickBeamLiftScale");
         private static readonly int _emissionColor = Shader.PropertyToID("_EmissionColor");
@@ -87,6 +117,7 @@ namespace YARG.Gameplay.Visuals
         private static readonly int _wholeSurface = Shader.PropertyToID("_WholeSurface");
         private static readonly int _previewBeatRate = Shader.PropertyToID("_PreviewBeatRate");
         private static MaterialPropertyBlock _pulseProperties;
+        private static readonly int _fiestaPulseAxes = Shader.PropertyToID("_FiestaPulseAxes");
         private static readonly int _cymbalFlamPulse = Shader.PropertyToID("_CymbalFlamPulse");
         private Vector4? _appliedFlamPulse;
 
@@ -165,16 +196,48 @@ namespace YARG.Gameplay.Visuals
             if (_coloredMaterialCache == null) TargetedPerformance.Current?.RecordFirstNoteGroupInitialization();
             _appliedFlamPulse = null;
             _coloredMaterialCache = ReadMaterials(_themeNote.ColorSlots);
+            foreach (var info in _coloredMaterialCache)
+            {
+                var material = info.MaterialCache;
+                if (material.HasProperty(_drumHeadTint) && material.GetFloat(_finish) == 2f)
+                    _drumHead = material;
+                else if (!_drumShell && (material.HasProperty(_drumHeadTint) && material.GetFloat(_finish) == 1f ||
+                    material.name.StartsWith("Shell", StringComparison.Ordinal) && material.GetTag("EliteCylinderSurface", false) == "Shell"))
+                    _drumShell = material;
+            }
+            if (_drumShell) ApplyShellFinish(SettingsManager.Settings.EliteDrumShellFinish.Value);
             _coloredMaterialNoStarPowerCache = ReadMaterials(_themeNote.NoStarPowerColorSlots);
             _coloredMetalMaterialCache = ReadMaterials(_themeNote.MetalColorSlots);
             _coloredSecondaryMaterialCache = ReadMaterials(_themeNote.SecondaryColorSlots);
             _coloredKick2MaterialCache = ReadMaterials(_themeNote.SecondKickColorSlots);
+
+            if (HasKickFlamColors)
+            {
+                // Highway flam beams meet across X. Dedicated kick beams are stacked front to back.
+                if (_themeNote.KickFlamSwapForLefty)
+                    SetFiestaPulseAxes(_coloredMaterialCache, -1f, 1f);
+                else
+                    SetFiestaPulseAxes(_coloredKick2MaterialCache, 1f, -1f);
+            }
 
             // Set random values
             var randomFloat = UnityEngine.Random.Range(-1f, 1f);
             var randomVector = new Vector2(UnityEngine.Random.Range(-1f, 1f), UnityEngine.Random.Range(-1f, 1f));
             SetRandomMaterialValues(_coloredMaterialCache, randomFloat, randomVector);
             SetRandomMaterialValues(_coloredMaterialNoStarPowerCache, randomFloat, randomVector);
+        }
+
+        internal void InitializeFlamCompanion()
+        {
+            Initialize();
+            SetFiestaPulseAxes(_coloredMaterialCache, -1f, 1f);
+        }
+
+        private static void SetFiestaPulseAxes(MaterialInfo[] surfaces, float x, float y)
+        {
+            foreach (var info in surfaces)
+                if (info.MaterialCache.HasVector(_fiestaPulseAxes))
+                    info.MaterialCache.SetVector(_fiestaPulseAxes, new Vector4(x, y, 0f, 0f));
         }
 
         private static MaterialInfo[] ReadMaterials(ReadOnlySpan<MeshEmissionMaterialIndex> slots)
@@ -208,6 +271,13 @@ namespace YARG.Gameplay.Visuals
         private (Renderer renderer, int index, Color emission)[] _accentTrim;
         private MaterialPropertyBlock _accentProperties;
         private float _accentGlowPercent = 100f;
+
+        public void SetDrumHeadColor(YARG.Core.Game.ColorProfile.EliteDrumsColors colors)
+        {
+            if (!_drumHead) return;
+            _drumHead.SetVector(_drumHeadTint, colors.DrumHead.ToUnityColor().linear);
+            _drumHead.SetFloat(_drumHeadBlend, colors.DrumHeadMatteBlend);
+        }
 
         public void SetEliteAccentGlow(float percent)
         {

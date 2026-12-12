@@ -23,7 +23,7 @@ namespace YARG.Gameplay.Visuals
 
         // Radius zero gives a flush cut at the pedal.
         public void AddBeam(float left, float right, float depth, float height, bool ghost, bool accent,
-            float leftRadius, float rightRadius, float xUnitsPerHighwayUnit, float uvOrigin, float uvWidth)
+            float leftRadius, float rightRadius, float xUnitsPerHighwayUnit, float uvOrigin, float uvWidth, bool whiteTop = false)
         {
             float width = right - left;
             if (width <= .00001f) return;
@@ -69,10 +69,22 @@ namespace YARG.Gameplay.Visuals
                         int arc = atLeft ? leftSteps - i : i - (leftSteps + divisions);
                         float angle = arc * (Mathf.PI * .5f / (atLeft ? leftSteps : rightSteps));
                         float arcX = Mathf.Sin(angle) * Mathf.Max(0f, rx - edgeInset * xUnitsPerHighwayUnit);
-                        x = atLeft ? left + rx - arcX : right - rx + arcX;
+                        float center = whiteTop ? Mathf.Max(rx, Mathf.Min(width * .5f, edgeInset * xUnitsPerHighwayUnit)) : rx;
+                        x = atLeft ? left + center - arcX : right - center + arcX;
                         z -= Mathf.Max(0f, rz - edgeInset) * (1f - Mathf.Cos(angle));
                     }
-                    else x = Mathf.Lerp(left + leftRadius, right - rightRadius, (i - leftSteps) / (float)divisions);
+                    else
+                    {
+                        float innerLeft = left + leftRadius;
+                        float innerRight = right - rightRadius;
+                        if (whiteTop)
+                        {
+                            innerLeft = left + Mathf.Max(leftRadius, edgeInset*xUnitsPerHighwayUnit);
+                            innerRight = right - Mathf.Max(rightRadius, edgeInset*xUnitsPerHighwayUnit);
+                            if (innerLeft > innerRight) innerLeft = innerRight = (left + right)*.5f;
+                        }
+                        x = Mathf.Lerp(innerLeft, innerRight, (i - leftSteps) / (float)divisions);
+                    }
                     if (side == 0) z = -z;
                     _vertices.Add(new Vector3(x, vertexY, z));
                     _uv.Add(new Vector2((x - uvOrigin) / uvWidth, .5f + z / depth));
@@ -102,7 +114,7 @@ namespace YARG.Gameplay.Visuals
             Layer(0f, height * .65f, outer);
             float shoulder = accent ? .010f : .004f;
             Layer(shoulder, height * .86f, outer);
-            Layer(shoulder + (accent ? .009f : .006f), height, accent || ghost ? 1 : 0);
+            Layer(shoulder + (whiteTop ? .019f : accent ? .009f : .006f), height, accent || ghost ? 1 : 0);
             Cap(_vertices.Count - loop, true);
         }
 

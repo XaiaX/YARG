@@ -13,7 +13,7 @@ namespace YARG.Tests.PlayMode
     public sealed partial class EliteCymbalLaneUnionPlayModeTests
     {
         [UnityTest]
-        public IEnumerator StaggeredRowNoteHeadsAndRollsMatchTheirReceptorsAndRestoreTheCodaBoard()
+        public IEnumerator LegacyStaggeredProfileUsesThinBandsAndRestoresTheCodaBoard()
         {
             var profile = Profile();
             profile.EliteRows = YARG.Core.Game.EliteRowArrangement.Staggered;
@@ -37,7 +37,7 @@ namespace YARG.Tests.PlayMode
                 double time = StartOf(lane);
                 var target = time == .125 ? front : rear;
                 Assert.That(lane.transform.localPosition.x, Is.EqualTo(target.x).Within(.003f));
-                Assert.That(lane.transform.localPosition.z, Is.EqualTo(strike + target.z + (time - now) * speed).Within(.003f));
+                Assert.That(lane.transform.localPosition.z, Is.EqualTo(strike + (time - now) * speed).Within(.003f));
             }
             foreach (var parent in Playable.Notes)
             foreach (var note in parent.AllNotes)
@@ -53,7 +53,7 @@ namespace YARG.Tests.PlayMode
                 var bounds = renderers[0].bounds;
                 foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
                 Assert.That(player.transform.InverseTransformPoint(bounds.center).x, Is.EqualTo(target.x).Within(.025f));
-                Assert.That(element.transform.localPosition.z, Is.EqualTo(strike + target.z + (note.Time - now) * speed).Within(.003f));
+                Assert.That(element.transform.localPosition.z, Is.EqualTo(strike + (note.Time - now) * speed).Within(.003f));
             }
 
             var stock = Receptor(player, EliteDrumPad.Tom3).gameObject;

@@ -40,6 +40,21 @@ using Object = UnityEngine.Object;
 
 namespace YARG.Settings
 {
+    public enum EliteHeadFinish { InnerPulse, Glass, Matte, MattePulse, Flat }
+
+    public enum EliteColoredHeadFinish { Rectangular, Flat, Glass, InnerPulse }
+
+    public enum EliteShellFinish
+    {
+        Glass, InnerPulse, Flat, Matte, MattePulse, Candy, FiestaBell, Rectangular, SixFret,
+        Circular, CircularTap, Cymbal, KickBeam, PedalBeam, WellGlass, OpenGlow, HopoGlow, Wildcard
+    }
+
+    public enum FiestaSurfaceFinish
+    {
+        Original, Glassy, InnerPulse
+    }
+
     public enum PedalBeamEffect
     {
         Original = 0,
@@ -873,7 +888,6 @@ namespace YARG.Settings
                 EliteFretStudyCase.WideFlams,
                 EliteFretStudyCase.CompactFlams,
                 EliteFretStudyCase.CollisionsOnly,
-                EliteFretStudyCase.StaggeredRows,
                 EliteFretStudyCase.FixedThinBands,
                 EliteFretStudyCase.CollisionAwareThinBands
             };
@@ -884,7 +898,9 @@ namespace YARG.Settings
             public ToggleSetting ShowEliteKickSparks { get; } = new(true);
             public ToggleSetting StaggerEliteKickSparkAnimation { get; } = new(true);
             public ToggleSetting EliteDoubleKickWarningThroughMeasures { get; } = new(true);
-            public ToggleSetting EliteHiHatClosureForgiveness { get; } = new(false);
+            public ToggleSetting EliteHiHatClosureForgiveness { get; } = new(true);
+            public IntSetting EliteHatClatterEarlyMs { get; } = new(50, 0, 100);
+            public IntSetting EliteHatClatterLateMs { get; } = new(15, 0, 100);
             public ToggleSetting LenientHiHatArticulation { get; } = new(false);
             public ToggleSetting AlternateGhostScoring { get; } = new(false);
             public DropdownSetting<FretBoundaryDotSubdivision> EliteFretBoundaryDotSpacing { get; } =
@@ -944,6 +960,52 @@ namespace YARG.Settings
                     gains[channel] = (float.IsNaN(value) ? defaultPercent : value) / authoredPercent - 1f;
                     Shader.SetGlobalVector(property, gains);
                 });
+
+            public DropdownSetting<EliteHeadFinish> EliteDrumHeadFinish { get; } = new(EliteHeadFinish.InnerPulse,
+                value => Shader.SetGlobalFloat("_YargEliteHeadFinish", (float)value))
+            {
+                EliteHeadFinish.InnerPulse, EliteHeadFinish.Glass, EliteHeadFinish.Flat, EliteHeadFinish.Matte, EliteHeadFinish.MattePulse
+            };
+
+            public DropdownSetting<EliteColoredHeadFinish> EliteDrumColoredHeadFinish { get; } = new(EliteColoredHeadFinish.Rectangular,
+                YARG.Themes.EliteHeadZones.RefreshFinish)
+            {
+                EliteColoredHeadFinish.Rectangular, EliteColoredHeadFinish.Flat, EliteColoredHeadFinish.Glass, EliteColoredHeadFinish.InnerPulse
+            };
+
+            public ToggleSetting EliteGemColorInCenter { get; } = new(false,
+                YARG.Themes.EliteHeadZones.Refresh);
+
+            public DropdownSetting<EliteShellFinish> EliteDrumShellFinish { get; } = new(EliteShellFinish.Glass,
+                YARG.Gameplay.Visuals.NoteGroup.RefreshEliteShellFinish)
+            {
+                EliteShellFinish.Glass,
+                EliteShellFinish.InnerPulse,
+                EliteShellFinish.Flat,
+                EliteShellFinish.Matte,
+                EliteShellFinish.MattePulse,
+                EliteShellFinish.Candy,
+                EliteShellFinish.FiestaBell,
+                EliteShellFinish.Rectangular,
+                EliteShellFinish.SixFret,
+                EliteShellFinish.Circular,
+                EliteShellFinish.CircularTap,
+                EliteShellFinish.Cymbal,
+                EliteShellFinish.KickBeam,
+                EliteShellFinish.PedalBeam,
+                EliteShellFinish.WellGlass,
+                EliteShellFinish.OpenGlow,
+                EliteShellFinish.HopoGlow,
+                EliteShellFinish.Wildcard,
+            };
+
+            public DropdownSetting<FiestaSurfaceFinish> FiestaGemSurface { get; } = new(FiestaSurfaceFinish.Original,
+                value => Shader.SetGlobalFloat("_YargFiestaSurface", (float)value))
+            {
+                FiestaSurfaceFinish.Original,
+                FiestaSurfaceFinish.Glassy,
+                FiestaSurfaceFinish.InnerPulse,
+            };
 
             public ToggleSetting EliteSplashFlames { get; } = new(false);
 

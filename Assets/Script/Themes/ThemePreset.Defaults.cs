@@ -43,10 +43,24 @@ namespace YARG.Themes
             }
         };
 
+        public static readonly ThemePreset Elite = new("Elite", true)
+        {
+            AssetBundleThemePath = Default.AssetBundleThemePath,
+            PreferredColorProfile = ColorProfile.Elite.Id,
+            ForceVolumeCymbals = true,
+            ForceRoundedHiHatRings = true,
+            SupportedStyles =
+            {
+                VisualStyle.FiveFretGuitar, VisualStyle.FiveLaneKeys,
+                VisualStyle.FourLaneDrums, VisualStyle.FiveLaneDrums, VisualStyle.EliteDrums
+            }
+        };
+
         public static readonly List<ThemePreset> Defaults = new()
         {
             Default,
             FourteenNightFiesta,
+            Elite,
             new ThemePreset("Circular (Beta)", true)
             {
                 AssetBundleThemePath = "Themes/Circular",

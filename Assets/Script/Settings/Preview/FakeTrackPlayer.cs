@@ -736,7 +736,7 @@ namespace YARG.Settings.Preview
         private EliteDrumsColorRole? _eliteColorSpotlight;
         private int _eliteColorSample;
         private int _eliteKickCompanionStep;
-        private bool _eliteSpotlightStarPower;
+        private bool? _eliteSpotlightStarPower;
 
         /// <summary>Shows each playable appearance for the edited color twice in succession.</summary>
         public void SpotlightEliteColor(EliteDrumsColorRole role, bool starPower)
@@ -764,7 +764,7 @@ namespace YARG.Settings.Preview
         }
 
         /// <summary>Shows a specific Elite color role with independently selectable model geometry.</summary>
-        public void SpotlightEliteRole(EliteDrumsColorRole role, bool starPower,
+        public void SpotlightEliteRole(EliteDrumsColorRole role, bool? starPower,
             ElitePreviewDescriptor? descriptor = null)
         {
             var appearance = descriptor ?? EliteDrumsFakeNoteGenerator.DescribeForKickLayout(role,
@@ -782,6 +782,7 @@ namespace YARG.Settings.Preview
 
         private void ClearSpotlights()
         {
+            _fretSamples.Clear();
             _eliteSpotlight = null;
             _eliteColorSpotlight = null;
             _spotlightRemaining = 0;
@@ -863,6 +864,12 @@ namespace YARG.Settings.Preview
 
         private FakeNoteData CreateSpotlightNote(double time, List<FakeNoteData> chord)
         {
+            if (_fretSamples.Count > 0)
+            {
+                var sample = _fretSamples.Dequeue();
+                sample.Time = time;
+                return sample;
+            }
             if (_eliteColorSpotlight is { } role && CurrentGameModeInfo.Generator is EliteDrumsFakeNoteGenerator generator)
             {
                 int sample = _eliteColorSample;
@@ -1086,7 +1093,7 @@ namespace YARG.Settings.Preview
 
         public void Advance(double deltaTime)
         {
-            if (!_initialized) return;
+            if (!_initialized || PreviewPaused) return;
             if (deltaTime < 0 || double.IsNaN(deltaTime) || double.IsInfinity(deltaTime))
                 throw new ArgumentOutOfRangeException(nameof(deltaTime));
             // Update the preview notes

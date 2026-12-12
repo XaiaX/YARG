@@ -406,6 +406,7 @@ namespace YARG.Settings.Preview
                     : colorProfile.ProKeys.GetMetalColor(useStarPower),
                 _ => colorProfile.FiveFretGuitar.GetMetalColor(false),
             }).ToUnityColor();
+            _currentNoteGroup.SetDrumHeadColor(colorProfile.EliteDrums);
             _currentNoteGroup.SetMetalColor(metalColor);
 
             // Update height
@@ -458,10 +459,11 @@ namespace YARG.Settings.Preview
                     FakeTrackPlayer.FlamLayout, cymbal, FakeTrackPlayer.LeftyFlip,
                     TrackPlayer.TRACK_WIDTH / (FakeTrackPlayer.SelectedGameMode == GameMode.FiveLaneDrums ? 5f : 4f));
                 companion.SetActive(true);
-                companion.Initialize();
+                companion.InitializeFlamCompanion();
                 if (stripEmission >= 0f) companion.OverrideZeroEmission(stripEmission);
                 companion.SetColorWithEmission(color, color);
                 companion.ConfigureOpenHatGlow(FakeTrackPlayer.OpenHatGlow, FakeTrackPlayer.OpenHatPulsesPerQuarter, preview: true, leftyFlip: FakeTrackPlayer.LeftyFlip);
+                companion.SetDrumHeadColor(colorProfile.EliteDrums);
                 companion.SetMetalColor(metalColor);
             }
             if (NoteRef.EliteDescriptor == null && NoteRef.CenterNote && selectedType == ThemeNoteType.KickFlam &&
@@ -550,7 +552,7 @@ namespace YARG.Settings.Preview
                             x = seat.Center;
                             pairWidth = seat.Width;
                             seatWidth = seat.Width;
-                            if (IsCymbal(elite.ModelType)) _strikeOffset = rows.CymbalStrikeOffset;
+                            _strikeOffset = rows.StrikeOffsetFor(FakeTrackPlayer.PreviewPad(elite.Role));
                         }
                         else if (FakeTrackPlayer.EliteHighwayProfile != null && boundaries != null)
                         {
@@ -645,10 +647,11 @@ namespace YARG.Settings.Preview
                                 or ThemeNoteType.ClosedHiHat or ThemeNoteType.ClosedHiHatAccent or ThemeNoteType.ClosedHiHatGhost),
                             FakeTrackPlayer.LeftyFlip);
                         companion.SetActive(true);
-                        companion.Initialize();
+                        companion.InitializeFlamCompanion();
                         companion.SetEliteAccentGlow(colorProfile.EliteDrums.AccentGlowPercent);
                         companion.SetColorWithEmission(color, color);
                         companion.ConfigureOpenHatGlow(FakeTrackPlayer.OpenHatGlow, FakeTrackPlayer.OpenHatPulsesPerQuarter, preview: true, leftyFlip: FakeTrackPlayer.LeftyFlip);
+                        companion.SetDrumHeadColor(colorProfile.EliteDrums);
                         companion.SetMetalColor(metalColor);
                     }
                     else if (rows == null && !weighted && NoteRef.ElitePairPartner?.EliteDescriptor is { } partner)
@@ -822,6 +825,7 @@ namespace YARG.Settings.Preview
         internal static GameObject CreateFakeNoteForProfile(ThemePreset themePreset, VisualStyle style, bool useVolumeCymbals,
             EliteFlatFlamStyle flatFlamStyle = EliteFlatFlamStyle.Classic)
         {
+            bool realistic = themePreset == ThemePreset.Elite && themePreset.SupportedStyles.Contains(style);
             bool fiesta = themePreset == ThemePreset.FourteenNightFiesta && themePreset.SupportedStyles.Contains(style);
             var themeContainer = ThemeManager.Instance.GetThemeContainer(themePreset, style);
             var component = themeContainer.GetThemeComponent();
@@ -830,13 +834,18 @@ namespace YARG.Settings.Preview
             if (style == VisualStyle.EliteDrums)
             {
                 (regular, stars) = ThemeNoteModelFallbacks.ResolveEliteModels(regular, stars);
-                if (fiesta || useVolumeCymbals) component.ApplyEliteVolumeCymbals(regular, stars);
+                if (themePreset.ForceVolumeCymbals || useVolumeCymbals) component.ApplyEliteVolumeCymbals(regular, stars);
                 if (fiesta) FiestaPadFlamModels.Apply(flatFlamStyle, regular, stars);
-                else ThemeManager.Instance.ApplyCenterBandFlatFlams(themeContainer, flatFlamStyle, regular, stars);
+                else if (!realistic) ThemeManager.Instance.ApplyCenterBandFlatFlams(themeContainer, flatFlamStyle, regular, stars);
             }
             else if (style is VisualStyle.FourLaneDrums or VisualStyle.FiveLaneDrums)
                 (regular, stars) = ThemeNoteModelFallbacks.ResolveClassicDrumModels(regular, stars);
-            if (fiesta && style is (VisualStyle.FiveFretGuitar or VisualStyle.FiveLaneKeys))
+            if (realistic)
+            {
+                if (style is VisualStyle.FourLaneDrums or VisualStyle.FiveLaneDrums) component.ApplyEliteVolumeCymbals(regular, stars);
+                EliteThemeModels.Apply(style, flatFlamStyle, regular, stars);
+            }
+            else if (fiesta && style is (VisualStyle.FiveFretGuitar or VisualStyle.FiveLaneKeys))
                 FiestaStringModels.Apply(regular, stars);
             else if (fiesta)
             {
@@ -845,7 +854,7 @@ namespace YARG.Settings.Preview
                 FiestaCymbalModels.Apply(regular, stars, style);
             }
             var prefab = CreateFakeNoteFromModels(regular, stars);
-            if (fiesta) FiestaNoteAppearance.Apply(prefab);
+            if (fiesta || realistic) FiestaNoteAppearance.Apply(prefab, realistic && style is not (VisualStyle.FiveFretGuitar or VisualStyle.FiveLaneKeys));
             if (style == VisualStyle.EliteDrums)
                 NormalizeElitePreviewBars(prefab.GetComponent<FakeNote>());
             return prefab;
