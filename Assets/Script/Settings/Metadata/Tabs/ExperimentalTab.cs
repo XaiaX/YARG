@@ -58,7 +58,7 @@ namespace YARG.Settings.Metadata
             };
             var finish = unlocalizedName switch
             {
-                nameof(Tuning.EliteDrumHeadFinish) or nameof(Tuning.EliteDrumShellFinish) or nameof(Tuning.EliteGemColorInCenter) or nameof(Tuning.EliteDrumColoredHeadFinish) => _eliteFinish,
+                nameof(Tuning.EliteDrumInnerCircleFinish) or nameof(Tuning.EliteDrumShellFinish) or nameof(Tuning.EliteDrumOuterRingFinish) => _eliteFinish,
                 nameof(Tuning.FiestaGemSurface) => _fiesta,
                 _ => null
             };

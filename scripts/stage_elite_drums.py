@@ -45,7 +45,10 @@ def song_metadata(yacht, path):
     return {song['songId'].casefold(): song for song in result['songs']}
 
 
-def write_playlist(path, authored, entries, base_metadata, yacht):
+def write_playlist(path, authored, entries, base_metadata, yacht, projects):
+    manifest = json.loads((authored / 'yacht-reaper-build.json').read_text(encoding='utf-8-sig'))
+    project_paths = {key.casefold(): Path(root['projectPath']) for key, root in manifest['roots'].items()}
+    projects = projects.resolve()
     authored_metadata = song_metadata(yacht, authored / 'upgrades.dta')
     charts = []
     for key, entry in entries:
@@ -54,7 +57,9 @@ def write_playlist(path, authored, entries, base_metadata, yacht):
                 or result['elitePresent'] is not True):
             raise ValueError(f'Expected an Elite Drums MIDI for {key}')
         name = song_label(authored_metadata[key.casefold()], base_metadata.get(key.casefold(), {}), entry)
-        charts.append((name, any(hit['isDoubleKick'] for hit in result['hits'])))
+        relative = project_paths[key.casefold()].relative_to(projects)
+        kicks_only = relative.parts[0].casefold() == '__just_2x_bass_added'
+        charts.append((name, any(hit['isDoubleKick'] for hit in result['hits']), kicks_only))
     path.write_text(format_playlist(charts), encoding='utf-8', newline='\n')
 
 
@@ -228,7 +233,7 @@ def prepare(args, work, yacht, dta):
         shutil.copyfile(source, combined / filename)
     (combined / 'upgrades.dta').write_text(''.join(entry + '\n' for _, entry, _ in entries),
                                            encoding='utf-8-sig', newline='\n')
-    write_playlist(work / RELEASE_FILES[2], authored, authored_entries, base_metadata, yacht)
+    write_playlist(work / RELEASE_FILES[2], authored, authored_entries, base_metadata, yacht, args.reaper_projects)
     for source, name in zip((authored, combined), RELEASE_FILES[:2]):
         subprocess.run([*yacht, 'supplement', 'pack', '--kind', 'upgrades', '--dta',
                         source / 'upgrades.dta', '-o', work / name], check=True)

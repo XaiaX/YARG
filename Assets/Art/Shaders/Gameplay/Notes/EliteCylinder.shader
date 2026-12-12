@@ -7,6 +7,8 @@ Shader "YARG/Elite/Cylinder"
         [Enum(Glass,1,Head,2,Hoop,3,Hardware,4)] _Finish ("Surface", Float) = 1
         [HideInInspector] _DrumHeadTint ("Linear matte head tint", Vector) = (.30,.28,.26,1)
         [HideInInspector] _DrumHeadMatteBlend ("Matte blend", Range(0,1)) = .65
+        [HideInInspector] _HeadMode ("Head finish", Float) = 2
+        [HideInInspector] _SurfaceBrightness ("Surface brightness", Range(0,1)) = 1
         _MetalTintReference ("Metal palette reference", Float) = 1
     }
     SubShader
@@ -21,10 +23,10 @@ Shader "YARG/Elite/Cylinder"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Art/Shaders/highways.hlsl"
             #include "FiestaSurface.hlsl"
-            float _YargEliteHeadFinish, _YargEliteShellFinish, _YargEliteColoredHeadMode;
+            float _YargEliteShellFinish;
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color, _EmissionColor, _DrumHeadTint;
-                float _Finish, _MetalTintReference, _DrumHeadMatteBlend;
+                float _Finish, _MetalTintReference, _DrumHeadMatteBlend, _HeadMode, _SurfaceBrightness;
             CBUFFER_END
             struct Attributes { float3 position : POSITION; half3 normal : NORMAL; half4 tangent : TANGENT; float2 uv : TEXCOORD0; };
             struct Varyings { float4 position : SV_POSITION; half3 normal : TEXCOORD0; half3 bitangent : TEXCOORD1; float2 uv : TEXCOORD2; half3 view : TEXCOORD3; };
@@ -53,31 +55,31 @@ Shader "YARG/Elite/Cylinder"
                         n = normalize(n*cos(angle) + i.bitangent*sin(angle));
                     }
                     half shine = dot(reflect(-view,n),normalize(half3(-.35,.8,-.48)));
-                    return half4(_Color.rgb*(.22h+.43h*saturate(n.y)+.78h*smoothstep(.36h,.85h,shine)),1);
+                    // Smoked gray metal with a broad, restrained reflection on the rolled edges.
+                    half metal = .065h + .09h*saturate(n.y) + .13h*smoothstep(.22h,.83h,shine);
+                    return half4(_Color.rgb * metal, 1);
                 }
                 bool head = _Finish > 1.5h;
-                float finish = head ? _YargEliteHeadFinish : _YargEliteShellFinish;
+                float finish = head ? _HeadMode : _YargEliteShellFinish;
                 half3 dye = _Color.rgb + .12h*_EmissionColor.rgb/(1+max(_EmissionColor.r,max(_EmissionColor.g,_EmissionColor.b)));
-                bool matte = head ? finish == 2 || finish == 3 : finish == 3 || finish == 4;
+                bool matte = head ? finish == 3 : finish == 3 || finish == 4;
                 if (_Finish >= .5h && matte)
                 {
                     half diffuse = saturate(dot(n, normalize(half3(-.35h, .85h, -.4h))));
                     half blend = head ? saturate(_DrumHeadMatteBlend) : 0;
                     half gain = 1;
-                    if (finish == (head ? 3 : 4))
+                    if (!head && finish == 4)
                     {
                         half wave = sin(dot(i.uv - .5h, half2(3.5h,2.2h)) - _Time.y * 2.1h);
-                        blend += wave * min(blend, 1.0h - blend);
-                        gain += wave * (head ? .45h : .10h);
+                        gain += wave * .10h;
                     }
-                    half3 surface = lerp(dye, _DrumHeadTint.rgb, blend);
-                    return half4(surface * (.74h + .26h * diffuse) * gain, 1);
+                    half3 surface = head ? lerp(_Color.rgb, _DrumHeadTint.rgb, blend) : dye;
+                    return half4(surface * (.74h + .26h * diffuse) * gain * _SurfaceBrightness, 1);
                 }
-                half mode = head ? (finish == 0 ? 2 : finish == 1 ? 1 : 0)
+                half mode = head ? finish
                                  : (finish == 0 ? 1 : finish == 1 ? 2 : 0);
                 half3 body = dye*(.45h+.40h*saturate(n.y));
-                if (_Finish < .5h) mode = _YargEliteColoredHeadMode;
-                return half4(FiestaSurfaceWithMode(mode,body,dye,i.uv,n,view,half2(1,1)),1);
+                return half4(FiestaSurfaceWithMode(mode,body,dye,i.uv,n,view,half2(1,1)) * _SurfaceBrightness,1);
             }
             ENDHLSL
         }

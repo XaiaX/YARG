@@ -29,6 +29,12 @@ namespace YARG.Settings.Preview
             _button.OnClick.AddListener(TogglePause);
         }
 
+        internal void SetLiveTexture(RenderTexture live)
+        {
+            _live = live;
+            if (_still == null) _image.texture = live;
+        }
+
         private void TogglePause()
         {
             if (_player == null) return;

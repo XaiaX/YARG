@@ -65,10 +65,13 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
-        private static readonly int _drumHeadBlend = Shader.PropertyToID("_DrumHeadMatteBlend");
         private static readonly int _drumHeadTint = Shader.PropertyToID("_DrumHeadTint");
         private static readonly int _finish = Shader.PropertyToID("_Finish");
-        private Material _drumHead, _drumShell;
+        private Material _drumShell;
+        private EliteHeadZones _headZones;
+        private float _ghostBrightness = 1f;
+        private Color _laneTint;
+
         private EliteShellFinish? _appliedShellFinish;
 
         internal static void RefreshEliteShellFinish(EliteShellFinish finish)
@@ -81,6 +84,7 @@ namespace YARG.Gameplay.Visuals
 
         private void ApplyShellFinish(EliteShellFinish finish)
         {
+            if (_ghostBrightness == 0f && (int)finish > (int)EliteShellFinish.MattePulse) finish = EliteShellFinish.Flat;
             if (!_drumShell || _appliedShellFinish == finish) return;
             var source = EliteShellPalette.Get(finish);
             var tint = _drumShell.HasColor(_shellColor) ? _drumShell.GetColor(_shellColor) : Color.white;
@@ -90,10 +94,14 @@ namespace YARG.Gameplay.Visuals
             _drumShell.SetOverrideTag("EliteCylinderSurface", "Shell");
             if (_drumShell.HasColor(_shellColor)) _drumShell.SetColor(_shellColor, tint);
             if (_drumShell.HasColor(_emissionColor)) _drumShell.SetColor(_emissionColor, emission);
+            if (_drumShell.HasFloat(EliteHeadZones.SurfaceBrightness))
+                _drumShell.SetFloat(EliteHeadZones.SurfaceBrightness, _ghostBrightness);
             _appliedShellFinish = finish;
+            if (_headZones && _headZones.Ghost) RefreshGhostLaneTint();
         }
         private static readonly int _shellColor = Shader.PropertyToID("_Color");
         private static readonly int _metalTintReference = Shader.PropertyToID("_MetalTintReference");
+        private static readonly int _neutralKickGlow = Shader.PropertyToID("_NeutralKickGlow");
         private static readonly int _kickBeamLiftScale = Shader.PropertyToID("_KickBeamLiftScale");
         private static readonly int _emissionColor = Shader.PropertyToID("_EmissionColor");
         private static readonly int _secondaryColor = Shader.PropertyToID("_SecondaryColor");
@@ -199,13 +207,15 @@ namespace YARG.Gameplay.Visuals
             foreach (var info in _coloredMaterialCache)
             {
                 var material = info.MaterialCache;
-                if (material.HasProperty(_drumHeadTint) && material.GetFloat(_finish) == 2f)
-                    _drumHead = material;
-                else if (!_drumShell && (material.HasProperty(_drumHeadTint) && material.GetFloat(_finish) == 1f ||
+                if (!_drumShell && (material.HasProperty(_drumHeadTint) && material.GetFloat(_finish) == 1f ||
                     material.name.StartsWith("Shell", StringComparison.Ordinal) && material.GetTag("EliteCylinderSurface", false) == "Shell"))
                     _drumShell = material;
             }
-            if (_drumShell) ApplyShellFinish(SettingsManager.Settings.EliteDrumShellFinish.Value);
+            if (_drumShell)
+            {
+                _headZones = GetComponentInChildren<EliteHeadZones>(true);
+                ApplyShellFinish(SettingsManager.Settings.EliteDrumShellFinish.Value);
+            }
             _coloredMaterialNoStarPowerCache = ReadMaterials(_themeNote.NoStarPowerColorSlots);
             _coloredMetalMaterialCache = ReadMaterials(_themeNote.MetalColorSlots);
             _coloredSecondaryMaterialCache = ReadMaterials(_themeNote.SecondaryColorSlots);
@@ -274,9 +284,19 @@ namespace YARG.Gameplay.Visuals
 
         public void SetDrumHeadColor(YARG.Core.Game.ColorProfile.EliteDrumsColors colors)
         {
-            if (!_drumHead) return;
-            _drumHead.SetVector(_drumHeadTint, colors.DrumHead.ToUnityColor().linear);
-            _drumHead.SetFloat(_drumHeadBlend, colors.DrumHeadMatteBlend);
+            if (!_headZones) return;
+            var percent = colors.GhostShellBrightnessPercent;
+            float brightness = _headZones.Ghost && float.IsFinite(percent) ? Mathf.Clamp01(percent * .01f) : 1f;
+            bool changed = _ghostBrightness != brightness;
+            _ghostBrightness = brightness;
+            _headZones.SetProfile(colors, brightness);
+            if (changed)
+            {
+                ApplyShellFinish(SettingsManager.Settings.EliteDrumShellFinish.Value);
+                if (_drumShell.HasFloat(EliteHeadZones.SurfaceBrightness))
+                    _drumShell.SetFloat(EliteHeadZones.SurfaceBrightness, brightness);
+                ApplyLaneTint(_laneTint);
+            }
         }
 
         public void SetEliteAccentGlow(float percent)
@@ -323,25 +343,29 @@ namespace YARG.Gameplay.Visuals
             Apply(_coloredMaterialCache, secondKick && !HasKickFlamColors ? secondary : primary);
             Apply(_coloredKick2MaterialCache, secondary);
 
-            static void Apply(MaterialInfo[] slots, float glow)
+            void Apply(MaterialInfo[] slots, float glow)
             {
                 float addition = float.IsFinite(glow) ? Mathf.Clamp01(glow) : 0.8f;
                 for (int i = 0; i < slots.Length; i++)
-                    slots[i].EmissionAddition = addition * slots[i].KickBeamLiftScale;
+                {
+                    var material = slots[i].MaterialCache;
+                    if (_themeNote.NoteType is ThemeNoteType.Kick or ThemeNoteType.KickFlam or
+                        ThemeNoteType.DedicatedLaneKick or ThemeNoteType.DedicatedLaneKickFlam &&
+                        material.HasFloat(_neutralKickGlow))
+                    {
+                        material.SetFloat(_neutralKickGlow, addition);
+                        slots[i].EmissionAddition = 0f;
+                    }
+                    else
+                        slots[i].EmissionAddition = addition * slots[i].KickBeamLiftScale;
+                }
             }
         }
 
         public void SetColorWithEmission(Color color, Color colorNoStarPower)
         {
-            // Deal with color (with star power)
-
-            foreach (var info in _coloredMaterialCache)
-            {
-                var realColor = info.Tint(color);
-
-                info.MaterialCache.color = realColor;
-                info.MaterialCache.SetColor(_emissionColor, realColor * info.EmissionMultiplier);
-            }
+            _laneTint = color;
+            ApplyLaneTint(color);
 
             // Deal with color (no star power)
             if (_coloredMaterialNoStarPowerCache.Length == 0) return;
@@ -352,6 +376,29 @@ namespace YARG.Gameplay.Visuals
 
                 info.MaterialCache.color = realColor;
                 info.MaterialCache.SetColor(_emissionColor, realColor * info.EmissionMultiplier);
+            }
+        }
+
+        internal void RefreshGhostLaneTint()
+        {
+            if (_coloredMaterialCache != null) ApplyLaneTint(_laneTint);
+        }
+
+        private void ApplyLaneTint(Color color)
+        {
+            foreach (var info in _coloredMaterialCache)
+            {
+                var tint = info.Tint(color);
+                // Borrowed shaders consume tint and emission directly. Native cylinder
+                // finishes apply brightness to their final result, including reflections.
+                if (_ghostBrightness < 1f && !info.MaterialCache.HasFloat(EliteHeadZones.SurfaceBrightness))
+                {
+                    tint.r *= _ghostBrightness;
+                    tint.g *= _ghostBrightness;
+                    tint.b *= _ghostBrightness;
+                }
+                info.MaterialCache.color = tint;
+                info.MaterialCache.SetColor(_emissionColor, tint * info.EmissionMultiplier);
             }
         }
 

@@ -337,12 +337,52 @@ namespace YARG.Tests.PlayMode
             var notes = ((IEnumerable)Get(pool, "AllSpawned")).Cast<Component>().ToArray();
             var output = Environment.GetEnvironmentVariable("YARG_ELITE_CYLINDER_CAPTURES");
             yield return AssertChordVisible(notes, string.IsNullOrEmpty(output) ? null : Path.Combine(output, lanes+"-kick-clear.png"));
+            var crash = notes.Single(n => Get(Get(Get(n, "NoteRef"), "EliteDescriptor"), "Role").Equals(EliteDrumsColorRole.RightCrash));
+            var baseRenderer = crash.GetComponentsInChildren<MeshRenderer>().Single(r => r.name == "Base");
+            StringAssert.StartsWith("EliteVolumeCymbalBase", baseRenderer.sharedMaterials[0].name);
+            var top = crash.GetComponentsInChildren<MeshRenderer>().Single(r => r.name == "Top");
+            Assert.That(top.sharedMaterials[0].shader.name, Is.EqualTo("YARG/Elite/Cylinder"));
+            foreach (var note in notes)
+            {
+                var data = Get(note, "NoteRef");
+                data.GetType().GetField("ForceStarPower").SetValue(data, true);
+                Call(note, "OnSettingChanged");
+            }
+            yield return AssertChordVisible(notes, string.IsNullOrEmpty(output) ? null : Path.Combine(output, lanes+"-kick-clear-star.png"));
             foreach (var note in notes)
             foreach (var filter in note.GetComponentsInChildren<MeshFilter>().Where(f => f.name == "Drum"))
             {
                 var toHighway = note.transform.parent.worldToLocalMatrix * filter.transform.localToWorldMatrix;
                 Assert.That(filter.sharedMesh.vertices.Min(v => toHighway.MultiplyPoint3x4(v).y),
                     Is.GreaterThan(.039f), "Drum base clears the highest accent kick surface");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator EliteNeutralRollContrast([ValueSource(nameof(HatPreviewLanes))] int lanes)
+        {
+            yield return BuildElitePreview(false, lanes, themeName: "Elite");
+            Call(_player, "RefreshColors", ColorProfile.Elite);
+            var pool = Field(_player, "_notePool");
+            Call(pool, "ReturnAllObjects");
+            var generator = Production("YARG.Settings.Preview.EliteDrumsFakeNoteGenerator");
+            var normal = Enum.Parse(Production("YARG.Themes.ThemeNoteType"), "Normal");
+            double start = (double)Get(_player, "PreviewTime") + .12d;
+            for (int i = 0; i < 10; i++)
+            foreach (var role in new[] { EliteDrumsColorRole.Snare, EliteDrumsColorRole.Kick })
+            {
+                var descriptor = CallStatic(generator, "Describe", role, normal);
+                Call(_player, "SpawnNote", CallStatic(generator, "CreateRoleNote", start + i * .045d, descriptor));
+            }
+            var notes = ((IEnumerable)Get(pool, "AllSpawned")).Cast<Component>().ToArray();
+            var output = Environment.GetEnvironmentVariable("YARG_ELITE_CYLINDER_CAPTURES");
+            var profile = (ColorProfile)ColorProfile.Elite.CopyWithNewName("Kick contrast test");
+            foreach (int glow in new[] { 0, 1 })
+            {
+                profile.EliteDrums.NormalKickGlow = glow;
+                Call(_player, "RefreshColors", profile);
+                yield return AssertChordVisible(notes, string.IsNullOrEmpty(output) ? null :
+                    Path.Combine(output, $"{lanes}-neutral-roll-{glow}.png"), preserveTimes: true);
             }
         }
 
@@ -371,34 +411,42 @@ namespace YARG.Tests.PlayMode
                 int tris = Enumerable.Range(0,mesh.subMeshCount).Sum(i => (int)mesh.GetIndexCount(i) / 3);
                 int expected = form switch
                 {
-                    "Single" => strength == "Accent" ? 752 : strength == "Normal" ? 692 : 652,
-                    "Flat" => strength == "Accent" ? 1322 : strength == "Normal" ? 1222 : 1142,
-                    _ => strength == "Accent" ? 1370 : strength == "Normal" ? 1282 : 1198
+                    "Single" => strength == "Accent" ? 712 : strength == "Normal" ? 692 : 652,
+                    "Flat" => strength == "Accent" ? 1242 : strength == "Normal" ? 1222 : 1142,
+                    _ => strength == "Accent" ? 1310 : strength == "Normal" ? 1302 : 1222
                 };
                 Assert.That(tris, Is.EqualTo(expected));
                 if (form == "Single" && strength == "Normal")
                 {
-                    Assert.That(mesh.bounds.max.y, Is.EqualTo(.219f).Within(.008f), "Neutral cymbal height");
+                    Assert.That(mesh.bounds.max.y, Is.EqualTo(.1829f).Within(.001f), "Two-thirds-height neutral drum on its full-height base");
                     Assert.That(mesh.bounds.size.x, Is.LessThan(.36f), "Compact lane clearance");
                 }
                 var path = string.IsNullOrEmpty(output) ? null : Path.Combine(output, $"{lanes}-{form}-{strength}.png");
                 yield return AssertChordVisible(new[] { gem }, path);
                 if (form == "Single" && strength == "Normal")
                 {
-                    var camera = _world.GetComponentInChildren(Production("YARG.Gameplay.Visuals.HighwayCameraRendering")).GetComponent<Camera>();
-                    camera.Render();
-                    var before = ReadFrame(_captureTarget);
-                    yield return new WaitForSecondsRealtime(.35f);
-                    camera.Render();
-                    var after = ReadFrame(_captureTarget);
-                    gem.gameObject.SetActive(false);
-                    camera.Render();
-                    var empty = ReadFrame(_captureTarget);
-                    gem.gameObject.SetActive(true);
-                    int Delta(Color32 a, Color32 b) => Math.Max(Math.Abs(a.r-b.r), Math.Max(Math.Abs(a.g-b.g), Math.Abs(a.b-b.b)));
-                    int changes = Enumerable.Range(0,before.Length).Count(i =>
-                        Delta(before[i],empty[i]) > 12 && Delta(before[i],after[i]) > 4);
-                    Assert.That(changes, Is.GreaterThan(8), "Animated neutral playing surface");
+                    var settings = Production("YARG.Settings.SettingsManager").GetProperty("Settings").GetValue(null);
+                    var center = Get(settings, "EliteDrumInnerCircleFinish");
+                    var saved = Get(center, "Value");
+                    try
+                    {
+                        Set(center, "Value", Enum.Parse(saved.GetType(), "InnerPulse"));
+                        var camera = _world.GetComponentInChildren(Production("YARG.Gameplay.Visuals.HighwayCameraRendering")).GetComponent<Camera>();
+                        camera.Render();
+                        var before = ReadFrame(_captureTarget);
+                        yield return new WaitForSecondsRealtime(.35f);
+                        camera.Render();
+                        var after = ReadFrame(_captureTarget);
+                        gem.gameObject.SetActive(false);
+                        camera.Render();
+                        var empty = ReadFrame(_captureTarget);
+                        gem.gameObject.SetActive(true);
+                        int Delta(Color32 a, Color32 b) => Math.Max(Math.Abs(a.r-b.r), Math.Max(Math.Abs(a.g-b.g), Math.Abs(a.b-b.b)));
+                        int changes = Enumerable.Range(0,before.Length).Count(i =>
+                            Delta(before[i],empty[i]) > 12 && Delta(before[i],after[i]) > 4);
+                        Assert.That(changes, Is.GreaterThan(8), "Animated neutral playing surface");
+                    }
+                    finally { Set(center, "Value", saved); }
                 }
             }
         }
@@ -413,7 +461,7 @@ namespace YARG.Tests.PlayMode
             var element = Production("YARG.Gameplay.Visuals.EliteDrumsNoteElement");
             Assert.That(ColorProfile.Elite.Id, Is.Not.EqualTo(ColorProfile.Fiesta.Id));
             Assert.That(ColorProfile.Elite.EliteDrums, Is.Not.SameAs(ColorProfile.Fiesta.EliteDrums));
-            Assert.That(ColorProfile.Elite.EliteDrums.Tom1Note, Is.EqualTo(ColorProfile.Fiesta.EliteDrums.Tom1Note));
+            Assert.That(ColorProfile.Elite.EliteDrums.Tom1Note, Is.EqualTo(System.Drawing.Color.FromArgb(0xD0, 0xC0, 0)));
             Assert.That(Field(preset, "PreferredColorProfile"), Is.EqualTo(ColorProfile.Elite.Id));
             _world = new GameObject("Elite theme routing");
             _world.SetActive(false);
@@ -831,11 +879,9 @@ namespace YARG.Tests.PlayMode
         {
             yield return BuildElitePreview(false, lanes, themeName: "Elite");
             var settings = Production("YARG.Settings.SettingsManager").GetProperty("Settings").GetValue(null);
-            var finish = Get(settings, "EliteDrumHeadFinish");
+            var finish = Get(settings, "EliteDrumInnerCircleFinish");
             var shell = Get(settings, "EliteDrumShellFinish");
-            var placement = Get(settings, "EliteGemColorInCenter");
-            var savedPlacement = Get(placement, "Value");
-            var colored = Get(settings, "EliteDrumColoredHeadFinish");
+            var colored = Get(settings, "EliteDrumOuterRingFinish");
             var savedColored = Get(colored, "Value");
             var originalProfile = (ColorProfile)Get(_player, "ColorProfile");
             var profile = (ColorProfile)originalProfile.CopyWithNewName("Head zones");
@@ -866,86 +912,51 @@ namespace YARG.Tests.PlayMode
             }
             try
             {
-                Color32[] previous = null;
-                foreach (var mode in new[] { "InnerPulse", "Glass", "MattePulse", "Matte" })
-                {
-                    Set(finish, "Value", Enum.Parse(saved.GetType(), mode));
-                    Set(shell, "Value", Enum.Parse(savedShell.GetType(), mode == "Matte" ? "InnerPulse" : "Glass"));
-                    var current = Capture(mode);
-                    if (previous != null)
-                        Assert.That(current.Where((p, i) => Math.Abs(p.r - previous[i].r) > 12 ||
-                            Math.Abs(p.b - previous[i].b) > 12).Count(), Is.GreaterThan(12), mode);
-                    previous = current;
-                }
+                void Select(object setting, string value) =>
+                    Set(setting, "Value", Enum.Parse(saved.GetType(), value));
                 Set(shell, "Value", Enum.Parse(savedShell.GetType(), "Glass"));
-                Set(finish, "Value", Enum.Parse(saved.GetType(), "MattePulse"));
-                SetBlend(.65f);
-                var pulseA = Capture("matte-a");
-                yield return new WaitForSecondsRealtime(.75f);
-                var pulseB = Capture("matte-b");
-                yield return new WaitForSecondsRealtime(.75f);
-                var pulseC = Capture("matte-c");
-                Assert.That(pulseA.Where((p, i) => Math.Max(Math.Abs(p.r - pulseB[i].r),
-                    Math.Abs(p.r - pulseC[i].r)) > 15).Count(), Is.GreaterThan(30), "Visible matte head pulse");
-                Set(finish, "Value", Enum.Parse(saved.GetType(), "Matte"));
-                Set(shell, "Value", Enum.Parse(savedShell.GetType(), "InnerPulse"));
-                previous = Capture("Matte");
-                // The matte head is fixed, so any animation on the note must be on its shell.
-                gem.gameObject.SetActive(false);
-                var empty = Capture("empty");
-                gem.gameObject.SetActive(true);
-                yield return new WaitForSecondsRealtime(.36f);
-                var later = Capture("later");
-                Assert.That(later.Where((p, i) => Math.Abs(p.r - empty[i].r) > 12 &&
-                    Math.Abs(p.r - previous[i].r) > 5).Count(), Is.GreaterThan(8));
-                SetBlend(0f);
-                Set(placement, "Value", false);
-                var laneTint = Capture("blend-0");
-                SetBlend(.65f);
-                Capture("blend-65");
-                SetBlend(1f);
-                var headTint = Capture("blend-1");
-                Set(placement, "Value", true);
-                var inverse = Capture("inverse");
-                Assert.That(inverse.Where((p,i) => Math.Abs(p.r-headTint[i].r) > 18 ||
-                    Math.Abs(p.g-headTint[i].g) > 18).Count(), Is.GreaterThan(30));
-                foreach (bool inCenter in new[] { false, true })
+                foreach (bool ring in new[] { false, true })
                 {
-                    Set(placement, "Value", inCenter);
+                    var zone = ring ? colored : finish;
+                    Select(ring ? finish : colored, "Matte");
                     Color32[] last = null;
-                    foreach (string name in new[] { "Rectangular", "Flat", "Glass", "InnerPulse" })
+                    foreach (string mode in new[] { "Glass", "Flat", "Rectangular", "InnerPulse", "Matte" })
                     {
-                        Set(colored, "Value", Enum.Parse(savedColored.GetType(), name));
-                        var frame = Capture($"colored-{inCenter}-{name}");
+                        Select(zone, mode);
+                        var frame = Capture($"{(ring ? "ring" : "center")}-{mode}");
                         if (last != null)
-                            Assert.That(frame.Where((p,i) => Math.Abs(p.r-last[i].r) > 6 ||
-                                Math.Abs(p.g-last[i].g) > 6).Count(), Is.GreaterThan(8), name);
+                            Assert.That(frame.Where((p,i) => Math.Abs(p.r-last[i].r) > 5 ||
+                                Math.Abs(p.g-last[i].g) > 5).Count(), Is.GreaterThan(6), mode);
                         last = frame;
                     }
                 }
-                Set(placement, "Value", false);
-                Assert.That(laneTint.Where((p,i) => Math.Abs(p.r - headTint[i].r) > 20 ||
-                    Math.Abs(p.g - headTint[i].g) > 20).Count(), Is.GreaterThan(30));
-                var custom = (ColorProfile)((ColorProfile)Get(_player, "ColorProfile")).CopyWithNewName("Matte head test");
-                custom.EliteDrums.DrumHead = System.Drawing.Color.Blue;
-                Call(_player, "RefreshColors", custom);
-                var tinted = Capture("custom-head");
-                Assert.That(tinted.Where((p, i) => p.b > p.r + 80 && p.b > p.g + 80 &&
-                    later[i].b < later[i].r + 20).Count(), Is.GreaterThan(20), "Profile tint on the neutral head");
+                Set(shell, "Value", Enum.Parse(savedShell.GetType(), "Glass"));
+                Select(finish, "Matte");
+                Select(colored, "Matte");
+                profile.EliteDrums.DrumHead = System.Drawing.Color.Blue;
+                SetBlend(0f);
+                var laneTint = Capture("matte-lane-color");
+                SetBlend(1f);
+                var headTint = Capture("matte-profile-color");
+                Assert.That(headTint.Where((p,i) => p.b > p.r + 80 &&
+                    Math.Max(Math.Abs(laneTint[i].r - p.r), Math.Abs(laneTint[i].b - p.b)) > 20).Count(), Is.GreaterThan(30));
+                Select(finish, "InnerPulse");
+                var pulse = Capture("inner-pulse-outer-matte");
+                yield return new WaitForSecondsRealtime(.36f);
+                var later = Capture("inner-pulse-outer-matte-later");
+                Assert.That(later.Where((p,i) => Math.Abs(p.r - pulse[i].r) > 5).Count(), Is.GreaterThan(8));
                 foreach (var mode in Enum.GetValues(savedShell.GetType()))
                 {
                     Set(shell, "Value", mode);
                     var frame = Capture("shell-" + mode);
                     Assert.That(frame.Any(p => p.b > p.r + 80 && p.b > p.g + 80), Is.True, mode.ToString());
                 }
-
             }
             finally
             {
                 Set(finish, "Value", saved);
                 Set(shell, "Value", savedShell);
                 Set(colored, "Value", savedColored);
-                Set(placement, "Value", savedPlacement);
                 Call(_player, "RefreshColors", originalProfile);
             }
         }
@@ -1067,6 +1078,58 @@ namespace YARG.Tests.PlayMode
                     "Points reflected about the divider should brighten and dim together.");
             }
             finally { Set(finish, "Value", original); }
+        }
+
+        [UnityTest]
+        public IEnumerator GhostBrightnessOnTheHighway([ValueSource(nameof(HatPreviewLanes))] int lanes)
+        {
+            yield return BuildElitePreview(false, lanes, themeName: "Elite");
+            var settings = Production("YARG.Settings.SettingsManager").GetProperty("Settings").GetValue(null);
+            var ring = Get(settings, "EliteDrumOuterRingFinish");
+            var shell = Get(settings, "EliteDrumShellFinish");
+            var priorRing = Get(ring, "Value");
+            var priorShell = Get(shell, "Value");
+            var original = (ColorProfile)Get(_player, "ColorProfile");
+            var profile = (ColorProfile)original.CopyWithNewName("Ghost shell test");
+            var pool = Field(_player, "_notePool");
+            var descriptor = CallStatic(Production("YARG.Settings.Preview.EliteDrumsFakeNoteGenerator"),
+                "Describe", EliteDrumsColorRole.Snare, Enum.Parse(Production("YARG.Themes.ThemeNoteType"), "Ghost"));
+            Call(pool, "ReturnAllObjects");
+            Call(_builder, "SpotlightEliteRole", EliteDrumsColorRole.Snare, lanes == 8, descriptor);
+            Call(_player, "Advance", .21d);
+            var gem = ((IEnumerable)Get(pool, "AllSpawned")).Cast<Component>().Single();
+            yield return AssertChordVisible(new[] { gem });
+            var camera = _world.GetComponentInChildren(Production("YARG.Gameplay.Visuals.HighwayCameraRendering")).GetComponent<Camera>();
+            string output = Environment.GetEnvironmentVariable("YARG_ELITE_CYLINDER_CAPTURES");
+            try
+            {
+                Set(shell, "Value", Enum.Parse(priorShell.GetType(), "Glass"));
+                foreach (var finish in new[] { "Matte", "Rectangular" })
+                {
+                    Set(ring, "Value", Enum.Parse(priorRing.GetType(), finish));
+                    Color32[] previous = null;
+                    foreach (float gain in new[] { 0f, 40f, 100f })
+                    {
+                        profile.EliteDrums.GhostShellBrightnessPercent = gain;
+                        Call(_player, "RefreshColors", profile);
+                        camera.Render();
+                        var pixels = ReadFrame(_captureTarget);
+                        if (!string.IsNullOrEmpty(output))
+                            WriteFramePng(pixels, _captureTarget.width, _captureTarget.height,
+                                Path.Combine(output, $"{lanes}-ghost-{finish}-{gain}.png"));
+                        if (previous != null)
+                            Assert.That(pixels.Where((p, i) => p.r > previous[i].r + 4).Count(),
+                                Is.GreaterThan(8), $"{finish} at {gain}%");
+                        previous = pixels;
+                    }
+                }
+            }
+            finally
+            {
+                Set(ring, "Value", priorRing);
+                Set(shell, "Value", priorShell);
+                Call(_player, "RefreshColors", original);
+            }
         }
 
         [UnityTest]
@@ -1239,12 +1302,12 @@ namespace YARG.Tests.PlayMode
             yield return AssertChordVisible(chord, Path.Combine(Path.GetTempPath(), $"yarg-weighted-gems-{mode.Lanes}-{axes}.png"));
         }
 
-        private IEnumerator AssertChordVisible(Component[] chord, string capturePath = null)
+        private IEnumerator AssertChordVisible(Component[] chord, string capturePath = null, bool preserveTimes = false)
         {
             foreach (var gem in chord)
             {
                 var data = Get(gem, "NoteRef");
-                data.GetType().GetField("Time").SetValue(data, (double)Get(_player, "PreviewTime") + .12d);
+                if (!preserveTimes) data.GetType().GetField("Time").SetValue(data, (double)Get(_player, "PreviewTime") + .12d);
                 Call(gem, "RefreshPosition");
             }
             var targets = Production("YARG.Helpers.CameraPreviewTexture");
@@ -1307,7 +1370,7 @@ namespace YARG.Tests.PlayMode
             var fakePlayer = Production("YARG.Settings.Preview.FakeTrackPlayer");
             var themeNote = Production("YARG.Themes.ThemeNote");
             _world = new GameObject("Experimental glow settings preview");
-            foreach (var row in new[] { "EliteOpenHatShadowPeak", "EliteCymbalFlamGlowMaximum", "EliteDrumHeadFinish" })
+            foreach (var row in new[] { "EliteOpenHatShadowPeak", "EliteCymbalFlamGlowMaximum", "EliteDrumInnerCircleFinish" })
             {
                 bool open = row == "EliteOpenHatShadowPeak";
                 Call(tab, "OnSettingSelected", row);
@@ -1329,7 +1392,7 @@ namespace YARG.Tests.PlayMode
                     var data = Get(live, "NoteRef");
                     var role = ((EliteDrumsColorRole)Get(Get(data, "EliteDescriptor"), "Role")).ToString();
                     string type = Get(live.GetComponentInChildren(themeNote), "NoteType").ToString();
-                    if (row == "EliteDrumHeadFinish")
+                    if (row == "EliteDrumInnerCircleFinish")
                         Assert.That(live.GetComponentsInChildren<MeshFilter>().Any(filter => filter.name == "Drum"), Is.True);
                     else if (open) Assert.That(type, Does.StartWith("OpenHiHat"));
                     else Assert.That(type, Does.Contain("Flam"));
@@ -1338,7 +1401,7 @@ namespace YARG.Tests.PlayMode
                 Assert.That(seen.Count, Is.EqualTo(cycle), row);
                 // Switching between endpoints must keep the current preview and cycle alive.
                 var builder = Get(tab, "PreviewBuilder");
-                Call(tab, "OnSettingSelected", row == "EliteDrumHeadFinish" ? "EliteDrumShellFinish" : open ? "EliteOpenHatGhostGlow" : "EliteCymbalFlamGlowMinimum");
+                Call(tab, "OnSettingSelected", row == "EliteDrumInnerCircleFinish" ? "EliteDrumShellFinish" : open ? "EliteOpenHatGhostGlow" : "EliteCymbalFlamGlowMinimum");
                 Assert.That(Get(tab, "PreviewBuilder"), Is.SameAs(builder));
                 foreach (Transform child in _world.transform.Cast<Transform>().ToArray())
                     UnityEngine.Object.Destroy(child.gameObject);

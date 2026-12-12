@@ -60,6 +60,7 @@ namespace YARG.Editor
             }
             var palette = ScriptableObject.CreateInstance<EliteShellPalette>();
             palette.Cylinder = Finish("Shell", false);
+            palette.CymbalRim = Finish("Metal", false);
             var bell = AssetDatabase.LoadAllAssetsAtPath("Assets/Resources/Fourteen Night Fiesta.asset")
                 .OfType<Material>().Single(material => material.name == "Fiesta bell");
             Material Load(string path) => AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/Gameplay/Notes/" + path + ".mat");
@@ -131,7 +132,9 @@ namespace YARG.Editor
                 var body = new GameObject("Drum");
                 body.transform.SetParent(root.transform, false);
                 // The front of the foot sits at -.00648. Clear the .039-high accent kick.
-                body.transform.localPosition = Vector3.up * .046f;
+                // Bring the lifted foot toward the player so its projected front edge
+                // meets the kick at the same point as the adjacent cymbal.
+                body.transform.localPosition = new Vector3(0, .046f, -.046f);
                 if (compact) body.transform.localScale = new Vector3(2f/3f, 1, 1);
                 body.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = body.AddComponent<MeshRenderer>();

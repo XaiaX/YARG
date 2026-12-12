@@ -1550,7 +1550,6 @@ namespace YARG.Menu.HighwayConfiguration
             }
 
             TrackPreviewBuilder.ConfigurePreviewImage(_previewImage, texture);
-            _previewBuilder.AttachPreviewControls(_previewImage);
         }
 
         private RenderTexture EnsurePreviewTexture()

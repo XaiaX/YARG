@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Themes.EliteShellPalette
   Cylinder: {fileID: 2100000, guid: 95d7b420577254b5b901973435fce83f, type: 2}
+  CymbalRim: {fileID: 2100000, guid: f5a149269c7cc4c15b96cfc2aa625f24, type: 2}
   Choices:
   - Finish: 5
     Material: {fileID: 2100000, guid: 1238cb94c590048a091fcd179ed7a192, type: 2}

@@ -84,15 +84,52 @@ namespace YARG.Settings
                 string value = oldFinish.ToString();
                 bool swapped = value == "1" || value == "Swapped";
                 bool matte = value == "2" || value == "MatteHead";
-                settings[nameof(SettingsManager.SettingContainer.EliteDrumHeadFinish)] ??=
-                    (int)(matte ? EliteHeadFinish.Matte : swapped ? EliteHeadFinish.Glass : EliteHeadFinish.InnerPulse);
+                settings["EliteDrumHeadFinish"] ??=
+                    matte ? "Matte" : swapped ? "Glass" : "InnerPulse";
                 settings[nameof(SettingsManager.SettingContainer.EliteDrumShellFinish)] ??=
                     (int)(swapped || matte ? EliteShellFinish.InnerPulse : EliteShellFinish.Glass);
                 settings.Remove("EliteDrumSurface");
             }
+            MigrateEliteHeadZones(settings);
             MigrateDoubleKickWarning(settings);
             SetCurrentSchemaVersion(settings);
             return settings;
+        }
+
+        private static void MigrateEliteHeadZones(JObject settings)
+        {
+            var head = settings["EliteDrumHeadFinish"];
+            var colored = settings["EliteDrumColoredHeadFinish"];
+            var swapped = settings["EliteGemColorInCenter"];
+            if (head == null && colored == null && swapped == null) return;
+
+            var headFinish = head?.ToString() switch
+            {
+                "1" or "Glass" => EliteHeadFinish.Glass,
+                "2" or "3" or "Matte" or "MattePulse" => EliteHeadFinish.Matte,
+                "4" or "Flat" => EliteHeadFinish.Flat,
+                _ => EliteHeadFinish.InnerPulse
+            };
+            var coloredFinish = colored?.ToString() switch
+            {
+                "1" or "Flat" => EliteHeadFinish.Flat,
+                "2" or "Glass" => EliteHeadFinish.Glass,
+                "3" or "InnerPulse" => EliteHeadFinish.InnerPulse,
+                _ => EliteHeadFinish.Rectangular
+            };
+            bool gemInCenter = swapped?.Type == JTokenType.Boolean && swapped.Value<bool>();
+            // Old nightlies serialized factory choices alongside user overrides.
+            // Let an untouched pair inherit the new zone defaults on deserialization.
+            bool factoryPair = !gemInCenter && (head?.ToString() is null or "0" or "InnerPulse") &&
+                (colored?.ToString() is null or "0" or "Rectangular");
+            if (!factoryPair)
+            {
+                settings[nameof(SettingsManager.SettingContainer.EliteDrumInnerCircleFinish)] ??= (int)(gemInCenter ? coloredFinish : headFinish);
+                settings[nameof(SettingsManager.SettingContainer.EliteDrumOuterRingFinish)] ??= (int)(gemInCenter ? headFinish : coloredFinish);
+            }
+            settings.Remove("EliteDrumHeadFinish");
+            settings.Remove("EliteDrumColoredHeadFinish");
+            settings.Remove("EliteGemColorInCenter");
         }
 
         private static void MigrateDoubleKickWarning(JObject settings)

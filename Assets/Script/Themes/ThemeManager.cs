@@ -173,7 +173,10 @@ namespace YARG.Themes
             }
             prefabCreator.SetThemeModels(regular, starPower);
             if (realistic && volumeCymbals && style is (VisualStyle.EliteDrums or VisualStyle.FourLaneDrums or VisualStyle.FiveLaneDrums))
+            {
                 EliteThemeModels.FitCymbalWidths(gameObject);
+                EliteShellPalette.ApplyCymbalRims(gameObject);
+            }
             if (fiesta || realistic) FiestaNoteAppearance.Apply(gameObject, realistic && style is not (VisualStyle.FiveFretGuitar or VisualStyle.FiveLaneKeys));
 
             // Disable and return

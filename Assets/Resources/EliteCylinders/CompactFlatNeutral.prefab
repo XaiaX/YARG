@@ -49,17 +49,17 @@ MonoBehaviour:
   <StarPowerVariant>k__BackingField: 0
   _coloredMaterials:
   - Mesh: {fileID: 5776631873178466865}
-    MaterialIndex: 1
-    EmissionMultiplier: 1
-    EmissionAddition: 0
-    ColorMultiplier: 0
-  - Mesh: {fileID: 5776631873178466865}
-    MaterialIndex: 3
+    MaterialIndex: 2
     EmissionMultiplier: 1
     EmissionAddition: 0
     ColorMultiplier: 0
   - Mesh: {fileID: 5776631873178466865}
     MaterialIndex: 4
+    EmissionMultiplier: 1
+    EmissionAddition: 0
+    ColorMultiplier: 0
+  - Mesh: {fileID: 5776631873178466865}
+    MaterialIndex: 5
     EmissionMultiplier: 1
     EmissionAddition: 0
     ColorMultiplier: 0
@@ -71,12 +71,12 @@ MonoBehaviour:
     EmissionAddition: 0
     ColorMultiplier: 0
   - Mesh: {fileID: 5776631873178466865}
-    MaterialIndex: 2
+    MaterialIndex: 3
     EmissionMultiplier: 0
     EmissionAddition: 0
     ColorMultiplier: 0
   - Mesh: {fileID: 5776631873178466865}
-    MaterialIndex: 5
+    MaterialIndex: 6
     EmissionMultiplier: 0
     EmissionAddition: 0
     ColorMultiplier: 0
@@ -115,7 +115,7 @@ Transform:
   m_GameObject: {fileID: 7711707674760444433}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.046, z: 0}
+  m_LocalPosition: {x: 0, y: 0.046, z: -0.046}
   m_LocalScale: {x: 0.6666667, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -155,6 +155,7 @@ MeshRenderer:
   m_RendererPriority: 0
   m_Materials:
   - {fileID: 2100000, guid: 6153e1b916e3040efbc4fb33afc86101, type: 2}
+  - {fileID: 2100000, guid: 4ba0ab55591e04c3888d5976c9cf56f3, type: 2}
   - {fileID: 2100000, guid: 95d7b420577254b5b901973435fce83f, type: 2}
   - {fileID: 2100000, guid: 2a7de9f8d2a3e4b689f11c84095fb829, type: 2}
   - {fileID: 2100000, guid: cf6aa9e372eb77e4c812e426443a9f34, type: 2}
@@ -195,5 +196,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c733593c26384bd993b3ae991a65b74f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::YARG.Themes.EliteHeadZones
-  _center: 4
-  _ring: 3
+  _center: 5
+  _ring: 4

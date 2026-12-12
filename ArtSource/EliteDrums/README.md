@@ -1,6 +1,6 @@
 # Elite cylindrical drums
 
-The Blender file contains the nine authored geometry variants. Singles use 20 segments around the circle. Non-flat flams use 20 per exposed lobe. Flat flams use 24 around the ends and an 18% waist. The three shell volumes are in the ratio 1:2:3. Compact flat flams reuse the wide mesh.
+The Blender file contains the nine authored geometry variants. Singles use 20 segments around the circle. Non-flat flams use 20 per exposed lobe. Flat flams use 24 around the ends and an 18% waist. The three shell volumes are in the ratio 1:2:3. Compact flat flams reuse the wide mesh. The gameplay export scales the drum to two-thirds of its original height above the tilted seat, including the hoops and diamond hardware. The base retains its authored dimensions.
 
 To rebuild from the Unity project root, export the collections to a temporary directory, then run the installed Unity editor with that directory in its environment.
 

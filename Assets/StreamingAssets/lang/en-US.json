@@ -2555,29 +2555,26 @@
 				"Name": "Splash Flames",
 				"Description": "Replace the spiked splash beam with a translucent flame in the splash color."
 			},
-			"EliteDrumColoredHeadFinish": {
-				"Name": "Colored Drum Head Finish",
-				"Description": "Choose the finish on the lane-colored ring or center of neutral drums and flams.",
+			"EliteDrumOuterRingFinish": {
+				"Name": "Outer Ring Finish",
+				"Description": "Choose the outer ring surface for neutral and ghost Elite drum heads. Blended Matte uses your MIDI drum color profile.",
 				"Dropdown": {
 					"Rectangular": "Rectangular Gem",
 					"Flat": "Flat Shading",
 					"Glass": "Glassy",
-					"InnerPulse": "Inner Pulse"
+					"InnerPulse": "Inner Pulse",
+					"Matte": "Blended Matte"
 				}
 			},
-			"EliteGemColorInCenter": {
-				"Name": "Gem Color in Drum Head Center",
-				"Description": "Put the lane-colored finish in the center of neutral drum heads. With this off it runs around the edge."
-			},
-			"EliteDrumHeadFinish": {
-				"Name": "Drum Head Finish",
-				"Description": "Choose the neutral playing surface. Matte finishes use the Drum Head color from your MIDI drum color profile.",
+			"EliteDrumInnerCircleFinish": {
+				"Name": "Inner Circle Finish",
+				"Description": "Choose the center surface for neutral Elite drum heads. Blended Matte uses your MIDI drum color profile.",
 				"Dropdown": {
-					"InnerPulse": "Inner Pulse",
+					"Rectangular": "Rectangular Gem",
+					"Flat": "Flat Shading",
 					"Glass": "Glassy",
-					"Matte": "Matte",
-					"MattePulse": "Matte with Faint Pulse",
-					"Flat": "Flat Shading"
+					"InnerPulse": "Inner Pulse",
+					"Matte": "Blended Matte"
 				}
 			},
 			"EliteDrumShellFinish": {
@@ -3018,10 +3015,11 @@
 					"DoubleKickParticles": { "Name": "Double Kick Particles" },
 					"Metal": { "Name": "Metal" },
 					"MetalStarPower": { "Name": "Metal Star Power" },
+					"GhostShellBrightnessPercent": { "Name": "Ghost Shell Brightness", "Description": "Brightness of the Elite ghost drum shell and head ring, from black (0%) to the selected finish at full brightness (100%)." },
 					"DrumHeadMatteBlend": { "Name": "Drum Head Matte Blend", "Description": "Mix the shell color (0) and the Drum Head color (1) on the matte playing surface." },
 					"DrumHead": {
 						"Name": "Drum Head",
-						"Description": "Color of neutral drum and flam heads in the Elite theme with a matte head finish selected."
+						"Description": "Shared matte color for Elite drum heads. Blend it with each drum’s own color using Drum Head Matte Blend."
 					},
 					"Miss": { "Name": "Miss" }
 				},

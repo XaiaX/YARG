@@ -109,6 +109,27 @@ namespace YARG.Tests.EditMode
             Assert.That(Editable("StaggerEliteKickSparkAnimation"), Is.EqualTo(sparks));
         }
 
+        [TestCase("{}", "Matte", "Flat")]
+        [TestCase(@"{""EliteDrumHeadFinish"":0,""EliteDrumColoredHeadFinish"":0,""EliteGemColorInCenter"":false}", "Matte", "Flat")]
+        [TestCase(@"{""EliteDrumHeadFinish"":1,""EliteDrumColoredHeadFinish"":3,""EliteGemColorInCenter"":true}", "InnerPulse", "Glass")]
+        [TestCase(@"{""EliteDrumHeadFinish"":0,""EliteDrumInnerCircleFinish"":2}", "InnerPulse", "Flat")]
+        public void EliteHeadZonesAdoptDefaultsOrKeepCustomFinishes(string json, string center, string ring)
+        {
+            var jobject = Production("Newtonsoft.Json.Linq.JObject");
+            var saved = jobject.GetMethod("Parse", new[] { typeof(string) }).Invoke(null, new object[] { json });
+            var migrate = Production("YARG.Settings.SettingsMigration").GetMethod("Migrate", BindingFlags.NonPublic | BindingFlags.Static);
+            var migrated = migrate.Invoke(null, new object[] { saved, false });
+            var settings = Production("YARG.Settings.SettingsManager").GetMethod("DeserializeSongSourceSettings").Invoke(null, new[] { migrated });
+            string Finish(string key)
+            {
+                var setting = Setting(settings, key);
+                return setting.GetType().GetProperty("Value").GetValue(setting).ToString();
+            }
+            Assert.That(Finish("EliteDrumInnerCircleFinish"), Is.EqualTo(center));
+            Assert.That(Finish("EliteDrumOuterRingFinish"), Is.EqualTo(ring));
+            Assert.That(Finish("EliteDrumShellFinish"), Is.EqualTo("Glass"));
+        }
+
         [TestCase("{}", "Rails", "Off")]
         [TestCase("{\"EliteDoubleKickWarningStyle\":0}", "Off", "Off")]
         [TestCase("{\"EliteDoubleKickWarningStyle\":1}", "Rails", "Off")]

@@ -289,13 +289,17 @@ namespace YARG.Settings.Metadata
             // Show and frame the raw image using the same path used by other track previews.
             var image = go.GetComponentInChildren<RawImage>();
             ConfigurePreviewImage(image, CameraPreviewTexture.PreviewTexture);
-            AttachPreviewControls(image, _loadAsset("Buttons/SmallRoundButton"));
+            AttachPreviewControls(image);
         }
 
         internal void AttachPreviewControls(RawImage image, GameObject pauseButton = null)
         {
             var controls = image.GetComponent<TrackPreviewInteraction>();
-            if (controls == null) controls = image.gameObject.AddComponent<TrackPreviewInteraction>();
+            if (controls == null)
+            {
+                controls = image.gameObject.AddComponent<TrackPreviewInteraction>();
+                pauseButton ??= _loadAsset("Buttons/SmallRoundButton");
+            }
             controls.Bind(_currentTrackPreview, image, pauseButton);
         }
 
@@ -305,7 +309,10 @@ namespace YARG.Settings.Metadata
         /// </summary>
         internal static void ConfigurePreviewImage(RawImage previewImage, RenderTexture texture)
         {
-            previewImage.texture = texture;
+            if (previewImage.TryGetComponent<TrackPreviewInteraction>(out var controls))
+                controls.SetLiveTexture(texture);
+            else
+                previewImage.texture = texture;
             previewImage.color = Color.white;
 
             var canvas = previewImage.canvas;

@@ -40,9 +40,7 @@ using Object = UnityEngine.Object;
 
 namespace YARG.Settings
 {
-    public enum EliteHeadFinish { InnerPulse, Glass, Matte, MattePulse, Flat }
-
-    public enum EliteColoredHeadFinish { Rectangular, Flat, Glass, InnerPulse }
+    public enum EliteHeadFinish { Flat, Glass, InnerPulse, Matte, Rectangular }
 
     public enum EliteShellFinish
     {
@@ -961,20 +959,15 @@ namespace YARG.Settings
                     Shader.SetGlobalVector(property, gains);
                 });
 
-            public DropdownSetting<EliteHeadFinish> EliteDrumHeadFinish { get; } = new(EliteHeadFinish.InnerPulse,
-                value => Shader.SetGlobalFloat("_YargEliteHeadFinish", (float)value))
-            {
-                EliteHeadFinish.InnerPulse, EliteHeadFinish.Glass, EliteHeadFinish.Flat, EliteHeadFinish.Matte, EliteHeadFinish.MattePulse
-            };
+            private static DropdownSetting<EliteHeadFinish> HeadFinish(EliteHeadFinish initial) =>
+                new(initial, _ => YARG.Themes.EliteHeadZones.Refresh())
+                {
+                    EliteHeadFinish.Flat, EliteHeadFinish.Glass, EliteHeadFinish.InnerPulse,
+                    EliteHeadFinish.Matte, EliteHeadFinish.Rectangular
+                };
 
-            public DropdownSetting<EliteColoredHeadFinish> EliteDrumColoredHeadFinish { get; } = new(EliteColoredHeadFinish.Rectangular,
-                YARG.Themes.EliteHeadZones.RefreshFinish)
-            {
-                EliteColoredHeadFinish.Rectangular, EliteColoredHeadFinish.Flat, EliteColoredHeadFinish.Glass, EliteColoredHeadFinish.InnerPulse
-            };
-
-            public ToggleSetting EliteGemColorInCenter { get; } = new(false,
-                YARG.Themes.EliteHeadZones.Refresh);
+            public DropdownSetting<EliteHeadFinish> EliteDrumOuterRingFinish { get; } = HeadFinish(EliteHeadFinish.Flat);
+            public DropdownSetting<EliteHeadFinish> EliteDrumInnerCircleFinish { get; } = HeadFinish(EliteHeadFinish.Matte);
 
             public DropdownSetting<EliteShellFinish> EliteDrumShellFinish { get; } = new(EliteShellFinish.Glass,
                 YARG.Gameplay.Visuals.NoteGroup.RefreshEliteShellFinish)

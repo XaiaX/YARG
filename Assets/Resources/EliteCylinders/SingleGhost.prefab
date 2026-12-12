@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 6037880148642206692}
   - component: {fileID: 7081157227951721178}
   - component: {fileID: 3994537114553252845}
+  - component: {fileID: 6926833977539597476}
   m_Layer: 0
   m_Name: Drum
   m_TagString: Untagged
@@ -27,7 +28,7 @@ Transform:
   m_GameObject: {fileID: 8338484626286592360}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.046, z: 0}
+  m_LocalPosition: {x: 0, y: 0.046, z: -0.046}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -69,6 +70,7 @@ MeshRenderer:
   - {fileID: 2100000, guid: a879d9d31721540898088972bf5988ae, type: 2}
   - {fileID: 2100000, guid: 95d7b420577254b5b901973435fce83f, type: 2}
   - {fileID: 2100000, guid: 2a7de9f8d2a3e4b689f11c84095fb829, type: 2}
+  - {fileID: 2100000, guid: cf6aa9e372eb77e4c812e426443a9f34, type: 2}
   - {fileID: 2100000, guid: 4ba0ab55591e04c3888d5976c9cf56f3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
@@ -93,6 +95,20 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &6926833977539597476
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8338484626286592360}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c733593c26384bd993b3ae991a65b74f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Themes.EliteHeadZones
+  _center: -1
+  _ring: 3
 --- !u!1 &9097684414891586920
 GameObject:
   m_ObjectHideFlags: 0
@@ -143,6 +159,11 @@ MonoBehaviour:
   _coloredMaterials:
   - Mesh: {fileID: 3994537114553252845}
     MaterialIndex: 1
+    EmissionMultiplier: 1
+    EmissionAddition: 0
+    ColorMultiplier: 0
+  - Mesh: {fileID: 3994537114553252845}
+    MaterialIndex: 3
     EmissionMultiplier: 1
     EmissionAddition: 0
     ColorMultiplier: 0

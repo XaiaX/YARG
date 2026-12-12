@@ -38,11 +38,11 @@ class EliteReleaseTests(unittest.TestCase):
 
     def test_playlist_recomputes_marker_and_deduplicates_title_aliases(self):
         self.assertEqual(elite_release.format_playlist([
-            ('Toto - Rosanna', False),
-            ('Metallica - Fuel (+)', False),
-            ('Metallica - Fuel', True),
-            ('A Band - Song (+)', False),
-        ]), 'A Band - Song\nMetallica - Fuel (+)\nToto - Rosanna\n')
+            ('Toto - Rosanna', False, False),
+            ('Metallica - Fuel (+)', False, True),
+            ('Metallica - Fuel', True, False),
+            ('A Band - Song (+)', False, False),
+        ]), 'A Band - Song\nMetallica - Fuel (+) — Only the 2x kicks have been checked. Other Elite Drums features are unverified.\nToto - Rosanna\n')
         self.assertEqual(elite_release.song_label({'songId': 'rosanna'}, {},
             '(rosanna\n\n   ; Toto - Rosanna (+)\n   (rank (elite_drums 353))\n)'), 'Toto - Rosanna (+)')
 

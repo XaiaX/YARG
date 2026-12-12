@@ -854,6 +854,8 @@ namespace YARG.Settings.Preview
                 FiestaCymbalModels.Apply(regular, stars, style);
             }
             var prefab = CreateFakeNoteFromModels(regular, stars);
+            if (realistic && style is (VisualStyle.EliteDrums or VisualStyle.FourLaneDrums or VisualStyle.FiveLaneDrums))
+                EliteShellPalette.ApplyCymbalRims(prefab);
             if (fiesta || realistic) FiestaNoteAppearance.Apply(prefab, realistic && style is not (VisualStyle.FiveFretGuitar or VisualStyle.FiveLaneKeys));
             if (style == VisualStyle.EliteDrums)
                 NormalizeElitePreviewBars(prefab.GetComponent<FakeNote>());

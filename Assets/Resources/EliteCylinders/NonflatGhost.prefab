@@ -53,6 +53,11 @@ MonoBehaviour:
     EmissionMultiplier: 1
     EmissionAddition: 0
     ColorMultiplier: 0
+  - Mesh: {fileID: 3662767718334696812}
+    MaterialIndex: 3
+    EmissionMultiplier: 1
+    EmissionAddition: 0
+    ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
   - Mesh: {fileID: 3662767718334696812}
@@ -66,7 +71,7 @@ MonoBehaviour:
     EmissionAddition: 0
     ColorMultiplier: 0
   - Mesh: {fileID: 3662767718334696812}
-    MaterialIndex: 4
+    MaterialIndex: 5
     EmissionMultiplier: 0
     EmissionAddition: 0
     ColorMultiplier: 0
@@ -88,6 +93,7 @@ GameObject:
   - component: {fileID: 8068735966428934060}
   - component: {fileID: 3285719749203948568}
   - component: {fileID: 3662767718334696812}
+  - component: {fileID: 6141191560775501247}
   m_Layer: 0
   m_Name: Drum
   m_TagString: Untagged
@@ -104,7 +110,7 @@ Transform:
   m_GameObject: {fileID: 7158737571006840489}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.046, z: 0}
+  m_LocalPosition: {x: 0, y: 0.046, z: -0.046}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -146,6 +152,7 @@ MeshRenderer:
   - {fileID: 2100000, guid: a879d9d31721540898088972bf5988ae, type: 2}
   - {fileID: 2100000, guid: 95d7b420577254b5b901973435fce83f, type: 2}
   - {fileID: 2100000, guid: 2a7de9f8d2a3e4b689f11c84095fb829, type: 2}
+  - {fileID: 2100000, guid: cf6aa9e372eb77e4c812e426443a9f34, type: 2}
   - {fileID: 2100000, guid: 4ba0ab55591e04c3888d5976c9cf56f3, type: 2}
   - {fileID: 2100000, guid: f5a149269c7cc4c15b96cfc2aa625f24, type: 2}
   m_StaticBatchInfo:
@@ -171,3 +178,17 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &6141191560775501247
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7158737571006840489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c733593c26384bd993b3ae991a65b74f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::YARG.Themes.EliteHeadZones
+  _center: -1
+  _ring: 3

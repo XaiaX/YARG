@@ -222,7 +222,7 @@ namespace YARG.Settings.Metadata
             }));
             groups.Add(new FieldGroup("General", true, new[]
             {
-                new FieldSubGroup(null, true, "Metal", "MetalStarPower", "DrumHead", "DrumHeadMatteBlend", "Miss", "AccentGlowPercent"),
+                new FieldSubGroup(null, true, "Metal", "MetalStarPower", "DrumHead", "DrumHeadMatteBlend", "GhostShellBrightnessPercent", "Miss", "AccentGlowPercent"),
             }));
             return groups.ToArray();
         }
@@ -1643,7 +1643,7 @@ namespace YARG.Settings.Metadata
                         // Re-trigger spotlight so preview updates for strip
                         // emission settings (no-op for unrelated sliders)
                         SpotlightFieldLane(field.Field.Name);
-                    }, wholePercent: field.Field.Name == "AccentGlowPercent");
+                    }, wholePercent: field.Field.Name is "AccentGlowPercent" or "GhostShellBrightnessPercent");
 
                     break;
                 }
@@ -1717,11 +1717,16 @@ namespace YARG.Settings.Metadata
                     tpb.SpotlightEliteColor(role, false);
                 return;
             }
-            if (fieldName is "AccentGlowPercent" or "DrumHead" or "DrumHeadMatteBlend")
+            if (fieldName is "AccentGlowPercent" or "DrumHead" or "DrumHeadMatteBlend" or "GhostShellBrightnessPercent")
             {
                 tpb.SpotlightEliteRole(EliteDrumsColorRole.Snare, null,
                     YARG.Settings.Preview.EliteDrumsFakeNoteGenerator.Describe(EliteDrumsColorRole.Snare,
-                        fieldName != "AccentGlowPercent" ? ThemeNoteType.Normal : ThemeNoteType.Accent));
+                        fieldName switch
+                        {
+                            "GhostShellBrightnessPercent" => ThemeNoteType.Ghost,
+                            "AccentGlowPercent" => ThemeNoteType.Accent,
+                            _ => ThemeNoteType.Normal
+                        }));
                 return;
             }
             if (fieldName.StartsWith("DoubleKick")) return;

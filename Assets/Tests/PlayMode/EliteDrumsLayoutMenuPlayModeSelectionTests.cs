@@ -1,12 +1,14 @@
 // pattern: Imperative Shell
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using YARG.Core.Game;
 #if UNITY_EDITOR
@@ -153,6 +155,47 @@ namespace YARG.Tests.PlayMode
             int index = Array.FindIndex(layouts, layout => layout.Id == id);
             Assert.That(index, Is.GreaterThanOrEqualTo(0), "The stored layout should be present in the production selector.");
             return index;
+        }
+
+        [UnityTest]
+        public IEnumerator HighwayLayoutPreviewPauseHoldsFrameAndResumes()
+        {
+            IsolateBoundaryLayoutStore("elitePreviewPause");
+            var menu = MountBoundaryMenu();
+            InitializeBoundaryProfile(menu, EliteDrumsLayoutPreset.Compact);
+            yield return null;
+            yield return null;
+
+            var image = (RawImage)Field(menu, "_previewImage");
+            var button = image.GetComponentInChildren<Button>();
+            Assert.That(button, Is.Not.Null, "The active layout preview must expose the pause control.");
+            var live = (RenderTexture)image.texture;
+            var player = ((Transform)Field(menu, "_previewWorld"))
+                .GetComponentInChildren(Production("YARG.Settings.Preview.FakeTrackPlayer"));
+            var previewTime = player.GetType().GetProperty("PreviewTime");
+            Canvas.ForceUpdateCanvases();
+            var rect = (RectTransform)button.transform;
+            var point = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
+            var eventSystem = EventSystem.current;
+            if (eventSystem == null) eventSystem = _menuCanvasHost.AddComponent<EventSystem>();
+            var click = new PointerEventData(eventSystem) { position = point, button = PointerEventData.InputButton.Left };
+            var hits = new List<RaycastResult>();
+            _menuCanvasHost.GetComponent<GraphicRaycaster>().Raycast(click, hits);
+            Assert.That(hits, Is.Not.Empty);
+            var target = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
+            Assert.That(target, Is.EqualTo(button.gameObject), "The layout must leave the pause button clickable.");
+            ExecuteEvents.Execute(target, click, ExecuteEvents.pointerClickHandler);
+            var still = image.texture;
+            Assert.That(still, Is.Not.SameAs(live));
+            double frozenTime = (double)previewTime.GetValue(player);
+            yield return null;
+            yield return null;
+            Assert.That(image.texture, Is.SameAs(still), "Layout updates must keep the frozen frame on screen.");
+            Assert.That(previewTime.GetValue(player), Is.EqualTo(frozenTime));
+            ExecuteEvents.Execute(target, click, ExecuteEvents.pointerClickHandler);
+            Assert.That(image.texture, Is.SameAs(live));
+            Call(player, "Advance", .1d);
+            Assert.That((double)previewTime.GetValue(player), Is.GreaterThan(frozenTime));
         }
 
         [UnityTest]

@@ -43,8 +43,16 @@ def song_label(authored, base, entry):
 
 def format_playlist(charts):
     by_label = {}
-    for label, has_extra_kick in charts:
+    for label, has_extra_kick, kicks_only in charts:
         label = re.sub(r'\s*\(\+\)\s*$', '', ' '.join(label.split()))
-        by_label[label] = by_label.get(label, False) or has_extra_kick
-    return ''.join(label + (' (+)' if by_label[label] else '') + '\n'
-                   for label in sorted(by_label, key=lambda value: (value.casefold(), value)))
+        prior_kick, prior_limited = by_label.get(label, (False, False))
+        by_label[label] = (prior_kick or has_extra_kick, prior_limited or kicks_only)
+    lines = []
+    for label in sorted(by_label, key=lambda value: (value.casefold(), value)):
+        has_extra_kick, kicks_only = by_label[label]
+        if has_extra_kick:
+            label += ' (+)'
+        if kicks_only:
+            label += ' — Only the 2x kicks have been checked. Other Elite Drums features are unverified.'
+        lines.append(label + '\n')
+    return ''.join(lines)

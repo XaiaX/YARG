@@ -330,9 +330,8 @@ namespace YARG.Settings
             new ExperimentalTab()
             {
                 new HeaderMetadata("EliteThemeAppearance"),
-                nameof(Settings.EliteDrumHeadFinish),
-                nameof(Settings.EliteDrumColoredHeadFinish),
-                nameof(Settings.EliteGemColorInCenter),
+                nameof(Settings.EliteDrumInnerCircleFinish),
+                nameof(Settings.EliteDrumOuterRingFinish),
                 nameof(Settings.EliteDrumShellFinish),
                 new HeaderMetadata("FiestaAppearance"),
                 nameof(Settings.FiestaGemSurface),
