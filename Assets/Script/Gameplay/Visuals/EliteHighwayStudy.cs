@@ -9,9 +9,10 @@ namespace YARG.Gameplay.Visuals
         internal static EliteStaggeredRows CreateRows(YargProfile profile,
             IReadOnlyDictionary<int, HighwayOrderingInfo> ordering, float width, bool lefty, bool barKicks)
         {
-            if (profile.EliteRows == EliteRowArrangement.ThinBands)
+            if (profile.EliteRows is EliteRowArrangement.ThinBands or EliteRowArrangement.Triangles)
                 return new EliteStaggeredRows(ordering, width, lefty, true, !barKicks,
-                    profile.FullRowHiHat, profile.CymbalsLeftOfDrums);
+                    profile.FullRowHiHat, profile.CymbalsLeftOfDrums,
+                    profile.EliteRows == EliteRowArrangement.Triangles, profile.ReduceTriangleGems);
             return null;
         }
 

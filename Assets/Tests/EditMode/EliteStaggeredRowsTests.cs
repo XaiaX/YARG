@@ -225,7 +225,76 @@ namespace YARG.Tests.EditMode
             Assert.That(Math.Abs(wide.X - hat.X) + .00001f, Is.GreaterThanOrEqualTo((wide.Width + hat.Width) / 2));
         }
 
-        private static object Make(EliteDrumsLayoutPreset preset, bool lefty, bool thin = false, bool both = false, bool cymbalsLeft = false)
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public void TrianglesReduceOnlySharedGemsAndSeparateTheChord(bool lefty, bool reduced)
+        {
+            var rows = Make(EliteDrumsLayoutPreset.Compact, lefty, thin: true, triangles: true, reduced: reduced);
+            float pitch = 1.89f / 5.5f;
+            Assert.That(Slot(rows, Pad.Snare).Width, Is.EqualTo(pitch).Within(.00001f));
+            Assert.That(Slot(rows, Pad.HiHat).Width, Is.EqualTo(pitch).Within(.00001f));
+            var tom = Slot(rows, Pad.Tom2);
+            var ride = Slot(rows, Pad.Ride);
+            Assert.That(tom.Width, Is.EqualTo(pitch * (reduced ? 5f / 6f : 1f)).Within(.00001f));
+            Assert.That(Math.Abs(tom.X - ride.X), Is.EqualTo(pitch / 2).Within(.00001f));
+            EliteDrumNote Hit(Pad pad) => new(pad, DrumNoteType.Neutral, EliteDrumsHatState.Indifferent,
+                EliteDrumsHatPedalType.Stomp, false, DrumNoteFlags.None, NoteFlags.None, EliteDrumsChannelFlag.None, 1, 960, false);
+            var chord = Hit(Pad.Tom2);
+            chord.AddChildNote(Hit(Pad.Ride));
+            rows.GetType().GetMethod("PlanCollisions", FIELDS).Invoke(rows, new object[]
+                { new[] { chord }, (Func<EliteDrumNote, int>) (n => n.Pad), null, null, false });
+            var a = Slot(rows, Pad.Tom2, 1);
+            var b = Slot(rows, Pad.Ride, 1);
+            Assert.That(Math.Abs(a.X - b.X) + .00001f, Is.GreaterThanOrEqualTo((a.Width + b.Width) / 2));
+            var full = Make(EliteDrumsLayoutPreset.Full, lefty, thin: true, triangles: true, reduced: reduced);
+            Assert.That(Slot(full, Pad.Ride).Width, Is.EqualTo(1.89f / 8).Within(.00001f));
+        }
+
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public void SeparateTriangleRunsReserveBothEndCaps(bool lefty, bool reverse)
+        {
+            var layout = EliteDrumsLayoutPreset.Compact;
+            layout.Slots[0].Cymbal = "left-crash";
+            layout.Slots[2].Cymbal = null;
+            var rows = Make(layout, lefty, thin: true, cymbalsLeft: reverse, triangles: true, reduced: true);
+            const float PITCH = 1.89f / 6f;
+            var pads = new[] { Pad.Snare, Pad.LeftCrash, Pad.HiHat, Pad.Tom1, Pad.Tom2, Pad.Ride, Pad.Tom3, Pad.RightCrash };
+            var slots = pads.Select(pad => Slot(rows, pad)).OrderBy(slot => lefty ? -slot.X : slot.X).ToArray();
+            var centers = new[] { .5f, 1f, 2f, 3f, 4f, 4.5f, 5f, 5.5f };
+            for (int i = 0; i < slots.Length; i++)
+            {
+                float expected = (centers[i] - 3f) * PITCH * (lefty ? -1f : 1f);
+                Assert.That(slots[i].X, Is.EqualTo(expected).Within(.00001f));
+                Assert.That(slots[i].Width, Is.EqualTo(i is 2 or 3 ? PITCH : PITCH * 5 / 6).Within(.00001f));
+            }
+            Assert.That(Slot(rows, Pad.LeftCrash).X > Slot(rows, Pad.Snare).X, Is.EqualTo(!(lefty ^ reverse)));
+        }
+
+        [TestCase(6)]
+        [TestCase(7)]
+        public void TriangleWidthUsesResolvedColumnCount(int columns)
+        {
+            var layout = EliteDrumsLayoutPreset.Compact;
+            layout.Slots[4].Cymbal = null;
+            layout.Slots[5] = EliteDrumsLayoutSlot.Ordinary(null, "right-crash");
+            if (columns == 7)
+            {
+                layout.Slots[3].Cymbal = null;
+                layout.Slots[6] = EliteDrumsLayoutSlot.Ordinary(null, "ride");
+            }
+            var rows = Make(layout, false, thin: true, triangles: true, reduced: true);
+            float pitch = 1.89f / (columns + .5f);
+            Assert.That(Slot(rows, Pad.Tom1).Width, Is.EqualTo(pitch * columns / (columns + 1)).Within(.00001f));
+            Assert.That(Slot(rows, Pad.RightCrash).Width, Is.EqualTo(pitch).Within(.00001f));
+        }
+
+        private static object Make(EliteDrumsLayoutPreset preset, bool lefty, bool thin = false, bool both = false, bool cymbalsLeft = false,
+            bool triangles = false, bool reduced = false)
         {
             var assembly = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetType("YARG.Gameplay.Visuals.FretArray") != null);
             var info = assembly.GetType("YARG.Gameplay.Visuals.HighwayOrderingInfo", true);
@@ -239,7 +308,7 @@ namespace YARG.Tests.EditMode
                 ordering[i] = Activator.CreateInstance(info, position, logical + 1);
             }
             return Activator.CreateInstance(assembly.GetType("YARG.Gameplay.Visuals.EliteStaggeredRows", true),
-                FIELDS, null, new object[] { ordering, 2f, lefty, thin, false, both, cymbalsLeft }, null);
+                FIELDS, null, new object[] { ordering, 2f, lefty, thin, false, both, cymbalsLeft, triangles, reduced }, null);
         }
 
         private static (float X, float Z, float Width) Slot(object rows, Pad pad, double? time = null)

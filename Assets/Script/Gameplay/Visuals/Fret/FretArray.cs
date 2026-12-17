@@ -55,6 +55,8 @@ namespace YARG.Gameplay.Visuals
         private Transform _thinBandSupport;
         private Transform _singleRowBacking;
         private bool _usesSingleRowBacking;
+        private MeshRenderer _centerStrip;
+        private bool _candyFinish;
         internal MeshRenderer ThinBandDivider { get; private set; }
 
         internal static (Color Drum, Color Cymbal, bool Paired) GetLaneTints(
@@ -121,10 +123,12 @@ namespace YARG.Gameplay.Visuals
                 {
                     var support = Resources.Load<GameObject>("EliteStrikeSupport");
                     _thinBandSupport = Instantiate(support, transform, false).transform;
-                    ThinBandDivider = _thinBandSupport.Find("Center metal strip").GetComponent<MeshRenderer>();
+                    _centerStrip = _thinBandSupport.Find("Center metal strip").GetComponent<MeshRenderer>();
                     foreach (var child in _thinBandSupport.GetComponentsInChildren<Renderer>())
                         child.gameObject.layer = gameObject.layer;
                 }
+                _centerStrip.gameObject.SetActive(!rows.Triangles);
+                ThinBandDivider = rows.Triangles ? null : _centerStrip;
                 _thinBandSupport.localScale = new Vector3(_trackWidth, 1f, 1f);
             }
             if (_thinBandSupport != null) _thinBandSupport.gameObject.SetActive(rows.ThinBands);
@@ -139,9 +143,10 @@ namespace YARG.Gameplay.Visuals
                 {
                     bool kick = pad == (int) EliteDrumNote.EliteDrumPad.Kick || pad == Player.EliteDrumsPlayer.SECOND_KICK_RECEPTOR;
                     var shape = rows.SpansBothRows(pad) ? ThinBandShape.SingleRow : kick ? ThinBandShape.Kick : Player.EliteDrumsPlayer.IsCymbal(pad) ? ThinBandShape.Cymbal : ThinBandShape.Drum;
-                    fret.ShowThinBand(shape);
+                    if (rows.Triangles && !rows.IsTriangle(slot.Index)) shape = ThinBandShape.SingleRow;
+                    fret.ShowThinBand(shape, rows.Triangles, _candyFinish);
                     _thinBands.Add((pad, fret.transform));
-                    fret.transform.localScale = new Vector3(slot.Width / EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH, 1f, 1f);
+                    PlaceBand(fret.transform, rows, slot, double.NegativeInfinity);
                 }
                 if (!automaticColors) continue;
                 string source = pad == Player.EliteDrumsPlayer.SECOND_KICK_RECEPTOR ? "kick2" :
@@ -159,9 +164,14 @@ namespace YARG.Gameplay.Visuals
             foreach (var (pad, target) in _thinBands)
             {
                 if (!rows.TryGetHand(pad, time, out var slot)) continue;
-                target.localPosition = new Vector3(slot.Center, 0f, slot.ReceptorOffset);
-                target.localScale = new Vector3(slot.Width / EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH, 1f, 1f);
+                PlaceBand(target, rows, slot, time);
             }
+        }
+
+        private static void PlaceBand(Transform target, EliteStaggeredRows rows, EliteStaggeredRows.Slot slot, double time)
+        {
+            target.localPosition = new Vector3(slot.Center, 0f, rows.Triangles ? 0f : slot.ReceptorOffset);
+            target.localScale = new Vector3(rows.FaceWidth(slot, time) / EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH, 1f, 1f);
         }
 
         internal void UpdateColorSplit(EliteDrumsRollLayout layout, double time)
@@ -239,6 +249,7 @@ namespace YARG.Gameplay.Visuals
             IFretColorProvider colors, ThemePreset theme)
         {
             // PlaceStaggeredRows supplies the receptor shape for each hand and foot.
+            _candyFinish = theme == ThemePreset.FourteenNightFiesta || theme == ThemePreset.Elite;
             var prefab = ThemeManager.Instance.CreateFretPrefabFromTheme(theme, VisualStyle.FiveLaneDrums);
             Initialize(ordering, laneCount, null, colors, prefab);
         }

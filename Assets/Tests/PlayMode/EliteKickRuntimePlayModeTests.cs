@@ -373,11 +373,13 @@ namespace YARG.Tests.PlayMode
                             {
                                 var renderer = (Renderer)entry.GetType().GetField("Mesh").GetValue(entry);
                                 int index = (int)entry.GetType().GetField("MaterialIndex").GetValue(entry);
-                                float addition = pedal == 0 ? (star ? .95f : .15f) : (star ? .75f : .35f);
-                                var actual = renderer.sharedMaterials[index].color;
-                                Assert.That(actual.r, Is.EqualTo(expected.R / 255f + addition).Within(.001f));
-                                Assert.That(actual.g, Is.EqualTo(expected.G / 255f + addition).Within(.001f));
-                                Assert.That(actual.b, Is.EqualTo(expected.B / 255f + addition).Within(.001f));
+                                float glow = pedal == 0 ? (star ? .95f : .15f) : (star ? .75f : .35f);
+                                var material = renderer.sharedMaterials[index];
+                                Assert.That(material.GetFloat("_OpenBeamFill"), Is.EqualTo(EliteCymbalAccentRenderPlayModeTests.ExpectedBeamGain(glow)).Within(.001f));
+                                var actual = material.color;
+                                Assert.That(actual.r, Is.EqualTo(expected.R / 255f).Within(.001f));
+                                Assert.That(actual.g, Is.EqualTo(expected.G / 255f).Within(.001f));
+                                Assert.That(actual.b, Is.EqualTo(expected.B / 255f).Within(.001f));
                             }
                         }
                         var bounds = RenderedBounds(element);

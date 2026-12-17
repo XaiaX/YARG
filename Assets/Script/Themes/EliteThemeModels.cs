@@ -41,7 +41,7 @@ namespace YARG.Themes
                 return;
             }
 
-            FiestaKickModels.Apply(regular, stars, style, whiteAccentTop: true);
+            FiestaKickModels.Apply(regular, stars, style);
             Replace(ThemeNoteType.Normal, "SingleNeutral");
             Replace(ThemeNoteType.Ghost, "SingleGhost");
             Replace(ThemeNoteType.Accent, "SingleAccent");

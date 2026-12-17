@@ -4,6 +4,8 @@ Shader "YARG/Fourteen Night Fiesta/Note"
     {
         [MainColor] _Color ("Lane color", Color) = (1,1,1,1)
         [HDR] _EmissionColor ("Lane emission", Color) = (0,0,0,1)
+        [HideInInspector] _FiestaAccentGlow ("Accent emission", Float) = 1
+        [HideInInspector] _FiestaHopoGlow ("HOPO strip emission", Float) = -1
         [HideInInspector] _KickBeamLiftScale ("Beam color lift", Float) = 0.12
         [HideInInspector] _MetalTintReference ("Metal palette reference", Float) = 1
         _Gain ("Face brightness", Float) = 1
@@ -37,7 +39,7 @@ Shader "YARG/Fourteen Night Fiesta/Note"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color, _EmissionColor, _CymbalFlamPulse;
                 float4 _FiestaPulseAxes;
-                float _Gain, _Edge, _Annulus, _BellContrast, _FlamVertexTint, _KickBeamLiftScale;
+                float _Gain, _Edge, _Annulus, _BellContrast, _FlamVertexTint, _KickBeamLiftScale, _FiestaHopoGlow, _FiestaAccentGlow;
             CBUFFER_END
 
             struct Attributes
@@ -85,6 +87,8 @@ Shader "YARG/Fourteen Night Fiesta/Note"
                 half3 lane = max(0, _Color.rgb);
                 half3 surface = _Gain * input.tint * (lane * shade +
                     (lane * 0.55h + 0.32h) * highlight);
+                if (_FiestaHopoGlow >= 0)
+                    return half4(surface * 0.55h + 3.0h * _FiestaHopoGlow * _FiestaHopoGlow * _FiestaHopoGlow, 1);
                 half bellGain = 1.0h;
                 if (_Annulus > 0.5h)
                 {
@@ -108,7 +112,7 @@ Shader "YARG/Fourteen Night Fiesta/Note"
                 }
                 // Compress HDR emission so neighboring ghost markings survive the highway bloom pass.
                 half3 glow = max(0, _EmissionColor.rgb);
-                glow *= 0.52h / (1.0h + max(glow.r, max(glow.g, glow.b)));
+                glow *= (0.52h * _FiestaAccentGlow) / (1.0h + max(glow.r, max(glow.g, glow.b)));
                 half3 pulsed, pulsedGlow;
                 YargCymbalFlamPulse_half(half3(input.xOS,0,0), _CymbalFlamPulse, surface,
                     glow * input.tint * (_Gain * bellGain), pulsed, pulsedGlow);

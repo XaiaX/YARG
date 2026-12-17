@@ -60,6 +60,10 @@ namespace YARG.Settings.Preview
         [SerializeField]
         private List<NoteTypePair> _noteGroups;
 
+        private HiHatSustainVisual _splashTrail;
+        private SustainLine _normalSustain;
+        private SustainLine _openSustain;
+        private SustainLine _activeSustain;
         private readonly Dictionary<Material, Material> _materialDefaults = new();
 
         public void EnableFromPool()
@@ -131,6 +135,21 @@ namespace YARG.Settings.Preview
             if (NoteRef.NoteType == ThemeNoteType.OpenHOPO)
             {
                 _currentNoteGroup.ResetEmissionAddition();
+            }
+
+            if (NoteRef.SustainDuration > 0)
+            {
+                ref var line = ref (NoteRef.CenterNote ? ref _openSustain : ref _normalSustain);
+                if (line == null)
+                {
+                    line = Instantiate(FakeTrackPlayer.SustainTemplate(NoteRef.CenterNote), transform, false);
+                    line.gameObject.layer = gameObject.layer;
+                }
+                gameObject.SetActive(true);
+                line.gameObject.SetActive(true);
+                line.Initialize((float)NoteRef.SustainDuration * FakeTrackPlayer.NOTE_SPEED,
+                    NoteRef.CenterNote ? _currentNoteGroup : null);
+                _activeSustain = line;
             }
 
             // Force update position and other properties
@@ -320,11 +339,29 @@ namespace YARG.Settings.Preview
                 _currentNoteGroup.OverrideZeroEmission(stripEmission);
             }
 
+            if (FakeTrackPlayer.SelectedGameMode == GameMode.FiveFretGuitar ||
+                FakeTrackPlayer.SelectedGameMode == GameMode.ProKeys && FakeTrackPlayer.UseFiveLaneKeys)
+                _currentNoteGroup.SetFiveFretGlow(colorProfile.FiveFretGuitar, useStarPower);
             if (NoteRef.EliteDescriptor is { Role: EliteDrumsColorRole.Kick or EliteDrumsColorRole.DoubleKick or EliteDrumsColorRole.KickFlam })
                 _currentNoteGroup.SetKickBeamColorLift(colorProfile.EliteDrums, useStarPower,
                     NoteRef.EliteDescriptor.Value.Role == EliteDrumsColorRole.DoubleKick, FakeTrackPlayer.LeftyFlip);
-            if (NoteRef.EliteDescriptor.HasValue)
-                _currentNoteGroup.SetEliteAccentGlow(colorProfile.EliteDrums.AccentGlowPercent);
+            if (NoteRef.CenterNote && FakeTrackPlayer.SelectedGameMode is GameMode.FourLaneDrums or GameMode.FiveLaneDrums)
+            {
+                bool five = FakeTrackPlayer.SelectedGameMode == GameMode.FiveLaneDrums;
+                int secondFret = five ? (int) ColorProfile.FiveLaneDrumsFret.DoubleKick : (int) ColorProfile.FourLaneDrumsFret.DoubleKick;
+                _currentNoteGroup.SetKickBeamColorLift(five ? colorProfile.FiveLaneDrums : colorProfile.FourLaneDrums,
+                    useStarPower, NoteRef.Fret == secondFret, FakeTrackPlayer.LeftyFlip);
+            }
+            float accentGlow = FakeTrackPlayer.SelectedGameMode switch
+            {
+                GameMode.FourLaneDrums => colorProfile.FourLaneDrums.AccentGlowPercent,
+                GameMode.FiveLaneDrums => colorProfile.FiveLaneDrums.AccentGlowPercent,
+                _ => colorProfile.EliteDrums.AccentGlowPercent
+            };
+            if (NoteRef.EliteDescriptor.HasValue || selectedType is ThemeNoteType.Accent or ThemeNoteType.CymbalAccent)
+                _currentNoteGroup.SetAccentGlow(accentGlow, classicDrums: FakeTrackPlayer.SelectedGameMode is GameMode.FourLaneDrums or GameMode.FiveLaneDrums);
+            if (FakeTrackPlayer.SelectedGameMode == GameMode.EliteDrums)
+                _currentNoteGroup.SetEliteGhostStrip(colorProfile.EliteDrums.GhostStripEmission);
             _currentNoteGroup.SetColorWithEmission(color, color);
             _currentNoteGroup.ConfigureOpenHatGlow(FakeTrackPlayer.OpenHatGlow, FakeTrackPlayer.OpenHatPulsesPerQuarter, preview: true, leftyFlip: FakeTrackPlayer.LeftyFlip);
             if (NoteRef.EliteDescriptor == null && NoteRef.CenterNote &&
@@ -347,6 +384,7 @@ namespace YARG.Settings.Preview
             // standard up/down notes need their secondary color set to the same
             // color as the primary. A barre combines the black and white fret of
             // a lane pair: primary black, secondary white. Lefty flip swaps rows.
+            var sustainColor = color;
             if (FakeTrackPlayer.SelectedGameMode == GameMode.SixFretGuitar)
             {
                 bool isBarre = NoteRef.NoteType is ThemeNoteType.SixFretBarre
@@ -390,8 +428,13 @@ namespace YARG.Settings.Preview
 
                     _currentNoteGroup.SetColorWithEmission(primary, primary);
                     _currentNoteGroup.SetSecondaryColor(secondary, secondary);
+                    sustainColor = primary;
+                    if (_activeSustain != null) _activeSustain.SetSecondaryColor(secondary);
                 }
             }
+
+            if (_activeSustain != null)
+                _activeSustain.SetState(NoteRef.ForceMiss ? SustainState.Missed : SustainState.Waiting, sustainColor);
 
             // Set metal color
             var metalColor = (FakeTrackPlayer.SelectedGameMode switch
@@ -461,6 +504,7 @@ namespace YARG.Settings.Preview
                 companion.SetActive(true);
                 companion.InitializeFlamCompanion();
                 if (stripEmission >= 0f) companion.OverrideZeroEmission(stripEmission);
+                companion.SetAccentGlow(accentGlow, classicDrums: true);
                 companion.SetColorWithEmission(color, color);
                 companion.ConfigureOpenHatGlow(FakeTrackPlayer.OpenHatGlow, FakeTrackPlayer.OpenHatPulsesPerQuarter, preview: true, leftyFlip: FakeTrackPlayer.LeftyFlip);
                 companion.SetDrumHeadColor(colorProfile.EliteDrums);
@@ -616,6 +660,17 @@ namespace YARG.Settings.Preview
                         float targetWidth = pedalWidth * Mathf.Abs(transform.parent.lossyScale.x);
                         float targetCenter = transform.parent.TransformPoint(new Vector3(x, 0f, 0f)).x;
                         FitCurrentModelWidth(targetWidth, targetCenter);
+                        if (NoteRef.SplashDuration > 0)
+                        {
+                            if (_splashTrail == null)
+                            {
+                                var trail = new GameObject("Preview splash") { layer = gameObject.layer };
+                                trail.transform.SetParent(transform, false);
+                                _splashTrail = trail.AddComponent<HiHatSustainVisual>();
+                            }
+                            _splashTrail.gameObject.SetActive(true);
+                            _splashTrail.PreviewSplash(pedalWidth, (float)NoteRef.SplashDuration * FakeTrackPlayer.NOTE_SPEED, color);
+                        }
                     }
                     double tickDuration = 1d / (120d * 480d / 60d);
                     renderedTransform.localPosition = renderedTransform.localPosition.WithZ(
@@ -648,7 +703,8 @@ namespace YARG.Settings.Preview
                             FakeTrackPlayer.LeftyFlip);
                         companion.SetActive(true);
                         companion.InitializeFlamCompanion();
-                        companion.SetEliteAccentGlow(colorProfile.EliteDrums.AccentGlowPercent);
+                        companion.SetAccentGlow(colorProfile.EliteDrums.AccentGlowPercent);
+                        companion.SetEliteGhostStrip(colorProfile.EliteDrums.GhostStripEmission);
                         companion.SetColorWithEmission(color, color);
                         companion.ConfigureOpenHatGlow(FakeTrackPlayer.OpenHatGlow, FakeTrackPlayer.OpenHatPulsesPerQuarter, preview: true, leftyFlip: FakeTrackPlayer.LeftyFlip);
                         companion.SetDrumHeadColor(colorProfile.EliteDrums);
@@ -767,7 +823,7 @@ namespace YARG.Settings.Preview
             var cacheTransform = transform;
             cacheTransform.localPosition = cacheTransform.localPosition.WithZ(z);
 
-            if (z < -4f)
+            if (z + NoteRef.SustainDuration * FakeTrackPlayer.NOTE_SPEED < -4f)
             {
                 ParentPool.Return(this);
             }
@@ -791,6 +847,12 @@ namespace YARG.Settings.Preview
 
         public void DisableIntoPool()
         {
+            if (_activeSustain != null)
+            {
+                _activeSustain.gameObject.SetActive(false);
+                _activeSustain = null;
+            }
+            if (_splashTrail != null) _splashTrail.gameObject.SetActive(false);
             foreach (var companion in _flamCompanions.Values) companion.SetActive(false);
             foreach (var pair in _geometry) pair.Value.Reset(pair.Key.transform);
             foreach (var pair in _noteGroups)

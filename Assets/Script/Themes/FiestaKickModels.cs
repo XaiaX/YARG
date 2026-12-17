@@ -5,7 +5,7 @@ namespace YARG.Themes
 {
     internal static class FiestaKickModels
     {
-        internal static void Apply(Dictionary<ThemeNoteType, GameObject> regular, Dictionary<ThemeNoteType, GameObject> stars, VisualStyle style, bool whiteAccentTop = false)
+        internal static void Apply(Dictionary<ThemeNoteType, GameObject> regular, Dictionary<ThemeNoteType, GameObject> stars, VisualStyle style)
         {
             if (style == VisualStyle.EliteDrums)
             {
@@ -18,7 +18,7 @@ namespace YARG.Themes
             foreach (string dynamic in new[] { "Normal", "Ghost", "Accent" })
             {
                 var type = EliteKickAppearance.Select(dynamic == "Accent", dynamic == "Ghost", flam, dedicated);
-                string folder = whiteAccentTop && dynamic == "Accent" ? "EliteAccentKicks/" : "FiestaKicks/";
+                string folder = dynamic == "Accent" ? "EliteAccentKicks/" : "FiestaKicks/";
                 Assign(type, folder + (dedicated ? "Lane" : "Highway") + (flam ? "Flam" : "") + dynamic);
             }
 

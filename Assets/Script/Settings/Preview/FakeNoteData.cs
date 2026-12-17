@@ -38,6 +38,8 @@ namespace YARG.Settings.Preview
     {
         // pattern: Functional Core
         public double Time;
+        public double SplashDuration;
+        public double SustainDuration;
         internal int ElitePreviewBeat = -1;
         public ElitePreviewDescriptor? EliteDescriptor;
         // The shared Core projection retains authored color identity independently

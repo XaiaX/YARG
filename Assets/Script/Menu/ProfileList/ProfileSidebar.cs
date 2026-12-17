@@ -505,12 +505,13 @@ namespace YARG.Menu.ProfileList
                 ToggleRow(nameof(YargProfile.OneFretHiHatSustains), _profile.OneFretHiHatSustains, on => _profile.OneFretHiHatSustains = on);
                 ChoiceRow(nameof(YargProfile.MarkerFrequency), (EliteMarkerFrequency[])Enum.GetValues(typeof(EliteMarkerFrequency)),
                     _profile.MarkerFrequency, n => Localize.Key("Enum.EliteMarkerFrequency", n), n => _profile.MarkerFrequency = n);
-                ChoiceRow(nameof(YargProfile.EliteRows), new[] { EliteRowArrangement.Single, EliteRowArrangement.ThinBands },
+                ChoiceRow(nameof(YargProfile.EliteRows), new[] { EliteRowArrangement.Single, EliteRowArrangement.ThinBands, EliteRowArrangement.Triangles },
                     _profile.EliteRows, n => Localize.Key("Enum.EliteRowArrangement", n), n => _profile.EliteRows = n);
                 ToggleRow(nameof(YargProfile.AnchorFrets), _profile.AnchorFrets, on => _profile.AnchorFrets = on);
                 ToggleRow(nameof(YargProfile.CompactFlamGems), _profile.CompactFlamGems, on => _profile.CompactFlamGems = on);
                 ToggleRow(nameof(YargProfile.FullRowHiHat), _profile.FullRowHiHat, on => _profile.FullRowHiHat = on);
                 ToggleRow(nameof(YargProfile.CymbalsLeftOfDrums), _profile.CymbalsLeftOfDrums, on => _profile.CymbalsLeftOfDrums = on);
+                ToggleRow(nameof(YargProfile.ReduceTriangleGems), _profile.ReduceTriangleGems, on => _profile.ReduceTriangleGems = on);
                 ToggleRow(nameof(YargProfile.MoveThinBands), _profile.MoveThinBands, on => _profile.MoveThinBands = on);
                 var recipes = ((EliteFretStudyCase[])Enum.GetValues(typeof(EliteFretStudyCase)))
                     .Where(recipe => recipe != EliteFretStudyCase.StaggeredRows).ToArray();

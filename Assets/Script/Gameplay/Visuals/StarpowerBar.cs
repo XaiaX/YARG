@@ -10,6 +10,8 @@ namespace YARG.Gameplay.Visuals
         [SerializeField]
         private MeshRenderer _starpowerBar;
 
+        internal MeshRenderer PreviewBar => _starpowerBar;
+
         private double _starpowerAmount;
         private bool _starpowerActive;
 

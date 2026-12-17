@@ -5,6 +5,7 @@ Shader "YARG/Fourteen Night Fiesta/Candy Pad"
         [MainColor] _Color ("Lane color", Color) = (1,1,1,1)
         [HDR] _EmissionColor ("Lane emission", Color) = (0,0,0,1)
         [HideInInspector] _KickBeamLiftScale ("Beam color lift", Float) = 0.12
+        [HideInInspector] _OpenBeamFill ("Open beam fill", Float) = 0
         [HideInInspector] _NeutralKickGlow ("Directional kick glow", Float) = -1
         _KickBeam ("Broad kick beam", Float) = 0
         [HideInInspector] _FiestaPulseAxes ("Inner pulse axes", Vector) = (1,1,0,0)
@@ -28,7 +29,7 @@ Shader "YARG/Fourteen Night Fiesta/Candy Pad"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color, _EmissionColor;
                 float4 _FiestaPulseAxes;
-                float _FlamVertexTint, _KickBeam, _KickBeamLiftScale, _NeutralKickGlow;
+                float _FlamVertexTint, _KickBeam, _KickBeamLiftScale, _NeutralKickGlow, _OpenBeamFill;
             CBUFFER_END
 
             struct Attributes
@@ -103,9 +104,9 @@ Shader "YARG/Fourteen Night Fiesta/Candy Pad"
                         // Beam UV depth runs from the strike-line edge to the rear.
                         half front = 1.0h - smoothstep(0.0h, 1.0h, i.local.z);
                         finish *= lerp(0.72h, 1.0h, front);
-                        finish += _NeutralKickGlow * lerp(0.018h, 0.24h, front * front);
+                        finish += color * _NeutralKickGlow * lerp(0.075h, 1.0h, front * front);
                     }
-                    return half4(finish, 1);
+                    return half4(finish + color * _OpenBeamFill, 1);
                 }
                 return half4(i.tint * FiestaSurface(body + light, dye, i.local.xz, n, view, half2(i.local.w, _FiestaPulseAxes.y)), 1);
             }

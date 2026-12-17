@@ -131,7 +131,7 @@ namespace YARG.Gameplay.Visuals
             {
                 _sustainLine.gameObject.SetActive(true);
                 float len = (float) NoteRef.TimeLength * Player.NoteSpeed;
-                _sustainLine.Initialize(len);
+                _sustainLine.Initialize(len, _sustainLine == _openSustainLine ? NoteGroup : null);
             }
 
             UpdateColor();

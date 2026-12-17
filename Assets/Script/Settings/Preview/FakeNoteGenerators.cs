@@ -544,7 +544,9 @@ namespace YARG.Settings.Preview
         {
             if (spotlight.CenterNote)
             {
-                return CreateKickNote(time, CreateKickNoteType(random));
+                var kick = CreateKickNote(time);
+                kick.Fret = spotlight.Fret;
+                return kick;
             }
 
             return new FakeNoteData
@@ -561,23 +563,18 @@ namespace YARG.Settings.Preview
         {
             if (EliteKickAppearance.IsKick(noteType))
             {
-                bool flam = noteType is ThemeNoteType.KickFlam or ThemeNoteType.KickFlamGhost or ThemeNoteType.KickFlamAccent
-                    or ThemeNoteType.DedicatedLaneKickFlam or ThemeNoteType.DedicatedLaneKickFlamGhost or ThemeNoteType.DedicatedLaneKickFlamAccent;
-                return CreateKickNote(time, EliteKickAppearance.Select(false, false, flam, EliteKickAppearance.IsDedicated(noteType)));
+                return CreateKickNote(time);
             }
+
             int fret = random.Range(1, _fiveLane ? 6 : 5);
-            var note = CreateNoteForFret(time, fret, random);
-            note.ClassicHandFlam = false;
-            note.ClassicFlatFlam = false;
-            note.NoteType = noteType switch
+            bool cymbal = IsCymbal(fret, random);
+            var type = noteType switch
             {
-                ThemeNoteType.Ghost when note.NoteType is ThemeNoteType.Cymbal
-                    or ThemeNoteType.CymbalAccent or ThemeNoteType.CymbalGhost => ThemeNoteType.CymbalGhost,
-                ThemeNoteType.Accent when note.NoteType is ThemeNoteType.Cymbal
-                    or ThemeNoteType.CymbalAccent or ThemeNoteType.CymbalGhost => ThemeNoteType.CymbalAccent,
-                _ => noteType
+                ThemeNoteType.Ghost or ThemeNoteType.CymbalGhost => cymbal ? ThemeNoteType.CymbalGhost : ThemeNoteType.Ghost,
+                ThemeNoteType.Accent or ThemeNoteType.CymbalAccent => cymbal ? ThemeNoteType.CymbalAccent : ThemeNoteType.Accent,
+                _ => cymbal ? ThemeNoteType.Cymbal : ThemeNoteType.Normal
             };
-            return note;
+            return new FakeNoteData { Time = time, Fret = fret, NoteType = type };
         }
 
         public IEnumerable<FakeNoteData> CreateChordNotes(double time, FakeNoteData baseNote,
@@ -595,12 +592,12 @@ namespace YARG.Settings.Preview
                 yield break;
             }
 
-            if (!baseNote.ClassicHandFlam && random.Range(0, 3) == 0)
+            if (random.Range(0, 3) == 0)
             {
                 for (int attempt = 0; attempt < 3; attempt++)
                 {
                     var extra = CreateNote(time, random);
-                    if (!extra.CenterNote && !extra.ClassicHandFlam && extra.Fret != baseNote.Fret)
+                    if (!extra.CenterNote && extra.Fret != baseNote.Fret)
                     {
                         yield return CopyOverrides(baseNote, extra);
                         break;
@@ -610,7 +607,7 @@ namespace YARG.Settings.Preview
 
             if (random.Range(0, 3) == 0)
             {
-                yield return CopyOverrides(baseNote, CreateKickNote(time, CreateKickNoteType(random)));
+                yield return CopyOverrides(baseNote, CreateKickNote(time));
             }
         }
 
@@ -618,32 +615,24 @@ namespace YARG.Settings.Preview
         {
             if (fret == 0)
             {
-                return CreateKickNote(time, CreateKickNoteType(random));
+                return CreateKickNote(time);
             }
 
-            bool cymbal = _fiveLane ? fret is 2 or 4 : fret != 1 && random.Range(0, 100) < 75;
-            var note = new FakeNoteData
+            return new FakeNoteData
             {
                 Time = time,
                 Fret = fret,
-                CenterNote = false,
-                NoteType = CreateDrumNoteType(cymbal, random)
+                NoteType = CreateDrumNoteType(IsCymbal(fret, random), random)
             };
-            int articulation = random.Range(0, 100);
-            note.ClassicHandFlam = articulation < 12;
-            note.ClassicFlatFlam = articulation >= 8 && articulation < 12;
-            return note;
         }
 
-        private static FakeNoteData CreateKickNote(double time, ThemeNoteType type) => new()
+        private bool IsCymbal(int fret, IFakeNoteRandom random) =>
+            _fiveLane ? fret is 2 or 4 : fret != 1 && random.Range(0, 100) < 75;
+
+        private static FakeNoteData CreateKickNote(double time) => new()
         {
-            Time = time, Fret = 0, CenterNote = true, NoteType = type
+            Time = time, Fret = 0, CenterNote = true, NoteType = ThemeNoteType.Kick
         };
-
-        private static ThemeNoteType CreateKickNoteType(IFakeNoteRandom random)
-        {
-            return random.Range(0, 100) < 85 ? ThemeNoteType.Kick : ThemeNoteType.KickFlam;
-        }
 
         private static ThemeNoteType CreateDrumNoteType(bool cymbal, IFakeNoteRandom random)
         {
@@ -823,7 +812,7 @@ namespace YARG.Settings.Preview
         {
             switch (noteType)
             {
-                case ThemeNoteType.Open:
+                case ThemeNoteType.Open or ThemeNoteType.OpenHOPO:
                     return new FakeNoteData
                     {
                         Time = time,

@@ -29,6 +29,7 @@ namespace YARG.Themes
         // template cache, so Fiesta can dress its instances independently of Rectangular.
         public static readonly ThemePreset FourteenNightFiesta = new("Fourteen Night Fiesta", true)
         {
+            Name = ColorProfile.Fiesta.Name,
             AssetBundleThemePath = Default.AssetBundleThemePath,
             PreferredColorProfile = ColorProfile.Fiesta.Id,
             ForceVolumeCymbals = true,

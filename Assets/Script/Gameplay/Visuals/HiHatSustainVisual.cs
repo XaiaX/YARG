@@ -98,6 +98,11 @@ namespace YARG.Gameplay.Visuals
                 RefreshAppearance();
                 return;
             }
+            InitializeMesh();
+        }
+
+        private void InitializeMesh()
+        {
             var template = Resources.Load<Material>("HiHatSustain");
             if (template == null) throw new InvalidOperationException("Hi-hat sustain material is missing.");
             _material = new Material(template) { name = "Hi-hat sustain (player)" };
@@ -261,7 +266,7 @@ namespace YARG.Gameplay.Visuals
             _lastSpeed = speed; _lastFarZ = farZ;
             if (visualTime < _lastTime) _first = 0;
             _lastTime = visualTime;
-            _vertices.Clear(); _uv.Clear(); _fade.Clear(); _state.Clear(); _waves.Clear(); _envelopes.Clear(); _colors.Clear(); _triangles.Clear();
+            ClearGeometry();
             var sustains = _engine.HiHatSustains;
             while (_first < sustains.Count && sustains[_first].EndTime <= visualTime) _first++;
             double visibleEnd = visualTime + (farZ - TrackPlayer.STRIKE_LINE_POS) / speed;
@@ -288,6 +293,45 @@ namespace YARG.Gameplay.Visuals
                     Math.Min(visibleEnd, sustain.EndTime), visualTime, speed, color, held || carried, missed);
             }
             AddStompLeadIns(visualTime, visibleEnd, speed);
+            UploadGeometry(visualTime, farZ);
+        }
+
+        internal void PreviewSplash(float width, float length, Color color)
+        {
+            if (_mesh == null) InitializeMesh();
+            RefreshAppearance();
+            ClearGeometry();
+            color.a = _waitingOpacity;
+            _material.SetVector("_HeadRange", new Vector4(0f, 1f, width, width / 3f));
+            const int SECTIONS = 12;
+            for (int i = 0; i <= SECTIONS; i++)
+            {
+                float u = (float)i / SECTIONS;
+                for (int end = 0; end <= 1; end++)
+                {
+                    _vertices.Add(new Vector3((u - .5f) * width, .012f, end * length));
+                    _uv.Add(new Vector2(u, end));
+                    _fade.Add(Vector2.right);
+                    _state.Add(Vector2.up);
+                    _waves.Add(new Vector4(0f, 0f, (1 - end) * length, end * length));
+                    _envelopes.Add(new Vector3(1f, 2f, end));
+                    _colors.Add(color);
+                }
+                if (i == 0) continue;
+                int next = i * 2;
+                _triangles.Add(next - 2); _triangles.Add(next - 1); _triangles.Add(next);
+                _triangles.Add(next); _triangles.Add(next - 1); _triangles.Add(next + 1);
+            }
+            UploadGeometry(0, length + 1f);
+        }
+
+        private void ClearGeometry()
+        {
+            _vertices.Clear(); _uv.Clear(); _fade.Clear(); _state.Clear(); _waves.Clear(); _envelopes.Clear(); _colors.Clear(); _triangles.Clear();
+        }
+
+        private void UploadGeometry(double visualTime, float farZ)
+        {
             _mesh.Clear();
             _mesh.SetVertices(_vertices); _mesh.SetUVs(0, _uv); _mesh.SetUVs(1, _fade); _mesh.SetUVs(2, _state);
             _mesh.SetUVs(3, _waves);

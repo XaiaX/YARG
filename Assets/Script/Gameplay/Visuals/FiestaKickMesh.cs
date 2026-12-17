@@ -23,7 +23,7 @@ namespace YARG.Gameplay.Visuals
 
         // Radius zero gives a flush cut at the pedal.
         public void AddBeam(float left, float right, float depth, float height, bool ghost, bool accent,
-            float leftRadius, float rightRadius, float xUnitsPerHighwayUnit, float uvOrigin, float uvWidth, bool whiteTop = false)
+            float leftRadius, float rightRadius, float xUnitsPerHighwayUnit, float uvOrigin, float uvWidth, bool whiteTop = false, bool openNote = false)
         {
             float width = right - left;
             if (width <= .00001f) return;
@@ -44,10 +44,10 @@ namespace YARG.Gameplay.Visuals
             int rightSteps = ArcSteps(rightRadius);
             int count = divisions + 1 + leftSteps + rightSteps;
             int loop = 2 * count;
-            int outer = accent ? 2 : ghost ? 1 : 0;
+            int outer = accent ? 2 : ghost || openNote ? 1 : 0;
             int first = _vertices.Count;
 
-            void Layer(float inset, float y, int material)
+            void Layer(float inset, float y, int material, bool connect = true)
             {
                 int start = _vertices.Count;
                 for (int side = 0; side < 2; side++)
@@ -90,7 +90,7 @@ namespace YARG.Gameplay.Visuals
                     _uv.Add(new Vector2((x - uvOrigin) / uvWidth, .5f + z / depth));
                     _heightUV.Add(new Vector2(vertexY / height, 0f));
                 }
-                if (start == first) return;
+                if (start == first || !connect) return;
                 for (int i = 0; i < loop; i++)
                 {
                     int a = start + i, b = start + (i + 1) % loop;
@@ -111,6 +111,14 @@ namespace YARG.Gameplay.Visuals
             Layer(.0012f, 0f, outer);
             Cap(first, false);
             Layer(0f, height * .09f, outer);
+            if (openNote)
+            {
+                if (accent) Layer(0f, height * .60f, outer);
+                Layer(0f, height, 1);
+                Layer(0f, height, 0, connect: false);
+                Cap(_vertices.Count - loop, true);
+                return;
+            }
             Layer(0f, height * .65f, outer);
             float shoulder = accent ? .010f : .004f;
             Layer(shoulder, height * .86f, outer);

@@ -1101,7 +1101,8 @@ namespace YARG.Gameplay.Visuals
             if (EliteDrumsPlayer.IsFootPad(NoteRef.Pad))
                 NoteGroup.SetKickBeamColorLift(Player.Player.ColorProfile.EliteDrums, IsStarPowerVisible, NoteRef.IsDoubleKick, LeftyFlip);
             if (NoteRef.IsAccent)
-                NoteGroup.SetEliteAccentGlow(Player.Player.ColorProfile.EliteDrums.AccentGlowPercent);
+                NoteGroup.SetAccentGlow(Player.Player.ColorProfile.EliteDrums.AccentGlowPercent);
+            if (NoteRef.IsGhost) NoteGroup.SetEliteGhostStrip(Player.Player.ColorProfile.EliteDrums.GhostStripEmission);
             NoteGroup.SetColorWithEmission(color.ToUnityColor(), original.ToUnityColor());
             RefreshOpenHatGlow();
             NoteGroup.SetDrumHeadColor(Player.Player.ColorProfile.EliteDrums);
@@ -1124,7 +1125,8 @@ namespace YARG.Gameplay.Visuals
                 for (int side = SPLIT_LEFT; side <= SPLIT_RIGHT; side++)
                 {
                     if (NoteRef.IsAccent)
-                        groups[baseIndex + side].SetEliteAccentGlow(Player.Player.ColorProfile.EliteDrums.AccentGlowPercent);
+                        groups[baseIndex + side].SetAccentGlow(Player.Player.ColorProfile.EliteDrums.AccentGlowPercent);
+                    if (NoteRef.IsGhost) groups[baseIndex + side].SetEliteGhostStrip(Player.Player.ColorProfile.EliteDrums.GhostStripEmission);
                     groups[baseIndex + side].SetColorWithEmission(color.ToUnityColor(), original.ToUnityColor());
                     groups[baseIndex + side].SetDrumHeadColor(Player.Player.ColorProfile.EliteDrums);
                     groups[baseIndex + side].SetMetalColor(metal.ToUnityColor());

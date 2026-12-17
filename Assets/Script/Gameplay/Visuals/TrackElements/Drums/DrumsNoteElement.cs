@@ -109,6 +109,20 @@ namespace YARG.Gameplay.Visuals
 
         protected void SetNoteColors(Color color, Color regular, Color metal, Color? secondaryKickColor = null)
         {
+            if (NoteRef.Pad == 0)
+            {
+                var profile = Player.Player.ColorProfile;
+                NoteGroup.SetKickBeamColorLift(Player.Player.Profile.CurrentInstrument == Instrument.FiveLaneDrums
+                    ? profile.FiveLaneDrums : profile.FourLaneDrums, IsStarPowerVisible, NoteRef.IsDoubleKick, LeftyFlip);
+            }
+            if (NoteRef.IsAccent && NoteRef.Pad != 0)
+            {
+                var colors = Player.Player.ColorProfile;
+                float glow = Player.Player.Profile.CurrentInstrument == Instrument.FiveLaneDrums
+                    ? colors.FiveLaneDrums.AccentGlowPercent : colors.FourLaneDrums.AccentGlowPercent;
+                NoteGroup.SetAccentGlow(glow, classicDrums: true);
+                if (_flamCompanion != null) _flamCompanion.SetAccentGlow(glow, classicDrums: true);
+            }
             NoteGroup.SetColorWithEmission(color, regular);
             NoteGroup.SetDrumHeadColor(Player.Player.ColorProfile.EliteDrums);
             NoteGroup.SetMetalColor(metal);

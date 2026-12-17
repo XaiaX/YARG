@@ -654,6 +654,8 @@ namespace YARG.Tests.PlayMode
 #if UNITY_EDITOR
             var profile = _addedProfiles.Single(p => p.GameMode == GameMode.EliteDrums);
             var fiesta = (BasePreset)Production("YARG.Themes.ThemePreset").GetField("FourteenNightFiesta").GetValue(null);
+            Assert.That(fiesta.Name, Is.EqualTo("Quincena Fiesta"));
+            Assert.That(fiesta.Id, Is.EqualTo(ColorProfile.Fiesta.Id));
             profile.ThemePreset = fiesta.Id;
             Select(ProfileRow(GetProfileMenu(), profile));
             yield return null;

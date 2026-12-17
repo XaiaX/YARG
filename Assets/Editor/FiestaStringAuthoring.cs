@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using YARG.Gameplay.Visuals;
 using YARG.Themes;
 using Object = UnityEngine.Object;
 
@@ -24,6 +25,7 @@ namespace YARG.Editor
             var palette = AssetDatabase.LoadAllAssetsAtPath("Assets/Resources/Fourteen Night Fiesta.asset").OfType<Material>();
             var ink = palette.Single(m => m.name == "Fiesta ink");
             var rail = palette.Single(m => m.name == "Fiesta accent rail");
+            var metal = FiestaPadAuthoring.BaseFinish(false);
             foreach (var type in new[] { ThemeNoteType.Normal, ThemeNoteType.HOPO, ThemeNoteType.Tap })
             {
                 bool hopo = type == ThemeNoteType.HOPO;
@@ -34,17 +36,7 @@ namespace YARG.Editor
                 var slots = hopo ? new[] { 0, 2, 1, 2, 0 } : tap ? new[] { 0, 1, 0 } : new[] { 0 };
                 var materials = hopo ? new[] { candy, rail, ink } : tap ? new[] { candy, ink } : new[] { candy };
                 var mesh = FiestaPadAuthoring.BuildPrism(size, cuts, slots);
-                mesh.name = "Fiesta guitar " + type;
-                string path = $"{DIRECTORY}/{type}.asset";
-                var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
-                if (existing)
-                {
-                    EditorUtility.CopySerialized(mesh, existing);
-                    Object.DestroyImmediate(mesh);
-                    EditorUtility.SetDirty(existing);
-                    mesh = existing;
-                }
-                else AssetDatabase.CreateAsset(mesh, path);
+                mesh = FiestaKickAuthoring.SaveMesh(DIRECTORY, type.ToString(), mesh, "Fiesta guitar " + type);
 
                 var root = new GameObject(type.ToString());
                 try
@@ -61,6 +53,10 @@ namespace YARG.Editor
                     var fields = new SerializedObject(note);
                     fields.FindProperty("<NoteType>k__BackingField").intValue = (int)type;
                     VolumeHiHatAuthoring.SetSlots(fields, "_coloredMaterials", colored);
+                    var foot = FiestaPadAuthoring.AddBase(root, metal);
+                    body.transform.localScale = new Vector3(1f, 1f - foot.transform.localScale.y / size.y, 1f);
+                    VolumeHiHatAuthoring.SetSlots(fields, "_coloredMetalMaterials", new List<MeshEmissionMaterialIndex>
+                        { new() { Mesh = foot } });
                     fields.ApplyModifiedPropertiesWithoutUndo();
                     FiestaPadAuthoring.SaveLaneGem(root, $"{DIRECTORY}/{type}.prefab");
                 }
@@ -76,8 +72,25 @@ namespace YARG.Editor
                 try
                 {
                     bar.name = type.ToString();
+                    var renderer = bar.GetComponentInChildren<MeshRenderer>();
+                    var face = renderer.sharedMaterial;
+                    bool hopo = type == ThemeNoteType.OpenHOPO;
+                    var filter = renderer.GetComponent<MeshFilter>();
+                    var size = filter.sharedMesh.bounds.size;
+                    float radius = size.z * .5f;
+                    var geometry = new FiestaKickMesh();
+                    geometry.AddBeam(-size.x / 2, size.x / 2, size.z, size.y, false, hopo,
+                        radius, radius, 1f, -size.x / 2, size.x, openNote: true);
+                    var mesh = new Mesh();
+                    geometry.Write(mesh, !hopo, hopo);
+                    filter.sharedMesh = FiestaKickAuthoring.SaveMesh(DIRECTORY, type.ToString(), mesh);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(filter);
+                    renderer.sharedMaterials = hopo ? new[] { face, metal, ink } : new[] { face, metal };
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
                     var fields = new SerializedObject(bar.GetComponent<ThemeNote>());
                     fields.FindProperty("<NoteType>k__BackingField").intValue = (int)type;
+                    VolumeHiHatAuthoring.SetSlots(fields, "_coloredMetalMaterials", new List<MeshEmissionMaterialIndex>
+                        { new() { Mesh = renderer, MaterialIndex = 1 } });
                     fields.ApplyModifiedPropertiesWithoutUndo();
                     PrefabUtility.RecordPrefabInstancePropertyModifications(bar.GetComponent<ThemeNote>());
                     PrefabUtility.SaveAsPrefabAsset(bar, $"{DIRECTORY}/{type}.prefab");

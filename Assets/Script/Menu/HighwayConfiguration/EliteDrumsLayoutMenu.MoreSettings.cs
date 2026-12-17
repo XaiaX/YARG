@@ -24,7 +24,7 @@ namespace YARG.Menu.HighwayConfiguration
                 nameof(YargProfile.StandingHiHatRings), nameof(YargProfile.HiHatWaveSubdivision) }),
             ("RowSettings", new[] { "ApplyHighwayRecipe", nameof(YargProfile.EliteRows),
                 nameof(YargProfile.FullRowHiHat), nameof(YargProfile.CymbalsLeftOfDrums),
-                nameof(YargProfile.AnchorFrets), nameof(YargProfile.MoveThinBands), nameof(YargProfile.CompactFlamGems) }),
+                nameof(YargProfile.ReduceTriangleGems), nameof(YargProfile.AnchorFrets), nameof(YargProfile.MoveThinBands), nameof(YargProfile.CompactFlamGems) }),
             ("FretSizingSettings", new[] { nameof(YargProfile.DynamicFretWidths), nameof(YargProfile.FretActivityMode),
                 nameof(YargProfile.MaxDynamicFretScale), nameof(YargProfile.InactiveFretWeight),
                 nameof(YargProfile.ExpandFretsForFlams), nameof(YargProfile.RapidAlternationThreshold) }),
@@ -239,8 +239,10 @@ namespace YARG.Menu.HighwayConfiguration
             nameof(YargProfile.KickWarningSparks) => KickEdges == EliteKickEdgeCue.Embers,
             nameof(YargProfile.StaggerKickWarningSparks) => KickEdges == EliteKickEdgeCue.Embers &&
                 (_moreProfile.KickWarningSparks ?? YARG.Settings.SettingsManager.Settings?.ShowEliteKickSparks.Value ?? true),
-            nameof(YargProfile.FullRowHiHat) or nameof(YargProfile.CymbalsLeftOfDrums) => !UsesSingleRow,
-            nameof(YargProfile.MoveThinBands) => _moreProfile.EliteRows == EliteRowArrangement.ThinBands,
+            nameof(YargProfile.FullRowHiHat) => _moreProfile.EliteRows == EliteRowArrangement.ThinBands,
+            nameof(YargProfile.ReduceTriangleGems) => _moreProfile.EliteRows == EliteRowArrangement.Triangles,
+            nameof(YargProfile.CymbalsLeftOfDrums) => !UsesSingleRow,
+            nameof(YargProfile.MoveThinBands) => !UsesSingleRow,
             nameof(YargProfile.AnchorFrets) or nameof(YargProfile.FretActivityMode) or nameof(YargProfile.MaxDynamicFretScale)
                 or nameof(YargProfile.InactiveFretWeight) => UsesSingleRow,
             nameof(YargProfile.MarkerFrequency) => UsesSingleRow,
@@ -249,11 +251,10 @@ namespace YARG.Menu.HighwayConfiguration
             nameof(YargProfile.DynamicMarkerSize) or nameof(YargProfile.MarkExpandingFrets) or nameof(YargProfile.FretDotSubdivision)
                 or nameof(YargProfile.DiamondFretDots) or nameof(YargProfile.FretDotSizePercent)
                 => UsesSingleRow && _moreProfile.MarkerFrequency != EliteMarkerFrequency.Never,
-            nameof(YargProfile.DynamicFretWidths) => UsesSingleRow || _moreProfile.MoveThinBands && _moreProfile.EliteRows == EliteRowArrangement.ThinBands,
+            nameof(YargProfile.DynamicFretWidths) => UsesSingleRow || _moreProfile.MoveThinBands,
             nameof(YargProfile.FretGradient) => UsesSingleRow && _moreProfile.AutomaticFretColors,
             nameof(YargProfile.RapidAlternationThreshold) => UsesSingleRow && _moreProfile.DynamicFretWidths,
-            nameof(YargProfile.ExpandFretsForFlams) => _moreProfile.DynamicFretWidths && (UsesSingleRow ||
-                _moreProfile.EliteRows == EliteRowArrangement.ThinBands && _moreProfile.MoveThinBands),
+            nameof(YargProfile.ExpandFretsForFlams) => _moreProfile.DynamicFretWidths && (UsesSingleRow || _moreProfile.MoveThinBands),
             nameof(YargProfile.RoundedHiHatRings) => !_moreProfile.HideHiHatSustains && !ProfileThemeForSettings.ForceRoundedHiHatRings,
             nameof(YargProfile.OneFretHiHatSustains) or nameof(YargProfile.ShowStompLeadIns) or
             nameof(YargProfile.ConnectSequentialOpenHats) or nameof(YargProfile.HiHatWaveSubdivision) or nameof(YargProfile.StandingHiHatRings) => !_moreProfile.HideHiHatSustains,

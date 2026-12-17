@@ -429,7 +429,7 @@ MonoBehaviour:
   - Mesh: {fileID: 5389797843130747359}
     MaterialIndex: 0
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -942,8 +942,8 @@ MonoBehaviour:
   _coloredMaterials:
   - Mesh: {fileID: 1381306758714009589}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -11937,7 +11937,7 @@ MonoBehaviour:
   - Mesh: {fileID: 3896204412299918090}
     MaterialIndex: 1
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -12555,8 +12555,8 @@ MonoBehaviour:
   _coloredMaterials:
   - Mesh: {fileID: 3605486087707700504}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -12575,8 +12575,8 @@ MonoBehaviour:
   _coloredKick2Materials:
   - Mesh: {fileID: 7423872295188946884}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _kickFlamOpacity: 0.38
   _kickFlamSwapForLefty: 1
@@ -13636,8 +13636,8 @@ MonoBehaviour:
   _coloredMaterials:
   - Mesh: {fileID: 7769078039950197196}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -13656,8 +13656,8 @@ MonoBehaviour:
   _coloredKick2Materials:
   - Mesh: {fileID: 5096588854798306409}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _kickFlamOpacity: 0.38
   _kickFlamSwapForLefty: 0
@@ -14184,8 +14184,8 @@ MonoBehaviour:
   _coloredMaterials:
   - Mesh: {fileID: 5555776184158489510}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -14204,8 +14204,8 @@ MonoBehaviour:
   _coloredKick2Materials:
   - Mesh: {fileID: 2174151389637637505}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _kickFlamOpacity: 1
   _kickFlamSwapForLefty: 1
@@ -15069,8 +15069,8 @@ MonoBehaviour:
   _coloredMaterials:
   - Mesh: {fileID: 3224587349646449165}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -21148,7 +21148,7 @@ MonoBehaviour:
   - Mesh: {fileID: 4340807005658403305}
     MaterialIndex: 0
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -38742,8 +38742,8 @@ MonoBehaviour:
   _coloredMaterials:
   - Mesh: {fileID: 5154713931145750789}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -38762,8 +38762,8 @@ MonoBehaviour:
   _coloredKick2Materials:
   - Mesh: {fileID: 5567061292479969032}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _kickFlamOpacity: 1
   _kickFlamSwapForLefty: 0
@@ -39225,8 +39225,8 @@ MonoBehaviour:
   _coloredMaterials:
   - Mesh: {fileID: 5024697918419256094}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -39245,8 +39245,8 @@ MonoBehaviour:
   _coloredKick2Materials:
   - Mesh: {fileID: 6116452974808020423}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _kickFlamOpacity: 1
   _kickFlamSwapForLefty: 0
@@ -39513,7 +39513,7 @@ MonoBehaviour:
   - Mesh: {fileID: 9131344886817001703}
     MaterialIndex: 1
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -40704,7 +40704,7 @@ MonoBehaviour:
   - Mesh: {fileID: 2215171767456115212}
     MaterialIndex: 0
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -41254,7 +41254,7 @@ MonoBehaviour:
   - Mesh: {fileID: 8001540958738398021}
     MaterialIndex: 1
     EmissionMultiplier: 8
-    EmissionAddition: 1
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -53175,7 +53175,7 @@ MonoBehaviour:
   - Mesh: {fileID: 4099514405787863813}
     MaterialIndex: 0
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -59516,7 +59516,7 @@ MonoBehaviour:
   - Mesh: {fileID: 148460116065036735}
     MaterialIndex: 1
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -60274,8 +60274,8 @@ MonoBehaviour:
   _coloredMaterials:
   - Mesh: {fileID: 3828026070725022621}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -65878,7 +65878,7 @@ MonoBehaviour:
   - Mesh: {fileID: 3205181137999056664}
     MaterialIndex: 0
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -65908,7 +65908,7 @@ MonoBehaviour:
   - Mesh: {fileID: 7296519483762094037}
     MaterialIndex: 0
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _kickFlamOpacity: 1
   _kickFlamSwapForLefty: 1
@@ -66606,7 +66606,7 @@ MonoBehaviour:
   - Mesh: {fileID: 2343365409775284982}
     MaterialIndex: 1
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -71895,7 +71895,7 @@ MonoBehaviour:
   - Mesh: {fileID: 5499148460001848955}
     MaterialIndex: 0
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -71915,7 +71915,7 @@ MonoBehaviour:
   - Mesh: {fileID: 2142335591666822902}
     MaterialIndex: 0
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _kickFlamOpacity: 1
   _kickFlamSwapForLefty: 0
@@ -77113,8 +77113,8 @@ MonoBehaviour:
   _coloredMaterials:
   - Mesh: {fileID: 6577160783030276228}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -82507,8 +82507,8 @@ MonoBehaviour:
   _coloredMaterials:
   - Mesh: {fileID: 4729973384503084464}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -82527,8 +82527,8 @@ MonoBehaviour:
   _coloredKick2Materials:
   - Mesh: {fileID: 4858360880723928402}
     MaterialIndex: 0
-    EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionMultiplier: 4
+    EmissionAddition: 0
     ColorMultiplier: 0
   _kickFlamOpacity: 1
   _kickFlamSwapForLefty: 1
@@ -83274,7 +83274,7 @@ MonoBehaviour:
   - Mesh: {fileID: 6666177371522039903}
     MaterialIndex: 0
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -83294,7 +83294,7 @@ MonoBehaviour:
   - Mesh: {fileID: 4429709660685595995}
     MaterialIndex: 0
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _kickFlamOpacity: 1
   _kickFlamSwapForLefty: 0
@@ -83533,7 +83533,7 @@ MonoBehaviour:
   - Mesh: {fileID: 7046239830866755516}
     MaterialIndex: 0
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _coloredMaterialsNoStarPower: []
   _coloredMetalMaterials:
@@ -83563,7 +83563,7 @@ MonoBehaviour:
   - Mesh: {fileID: 4578001065197063350}
     MaterialIndex: 0
     EmissionMultiplier: 6.25
-    EmissionAddition: 0.075
+    EmissionAddition: 0
     ColorMultiplier: 0
   _kickFlamOpacity: 1
   _kickFlamSwapForLefty: 1
@@ -92740,6 +92740,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: OpenHOPO
       objectReference: {fileID: 0}
+    - target: {fileID: 2920260908173878507, guid: 9d72c5330e79c7440b60de8f2fc35fc1, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value:
+      objectReference: {fileID: 2100000, guid: 58da9d225f612af438aead0e3c970fe9, type: 2}
     - target: {fileID: 7137662299531785058, guid: 9d72c5330e79c7440b60de8f2fc35fc1, type: 3}
       propertyPath: m_RootOrder
       value: 0

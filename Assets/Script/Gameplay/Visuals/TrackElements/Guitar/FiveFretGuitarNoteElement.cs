@@ -135,7 +135,7 @@ namespace YARG.Gameplay.Visuals
                 _sustainLine.gameObject.SetActive(true);
 
                 float len = (float) NoteRef.TimeLength * Player.NoteSpeed;
-                _sustainLine.Initialize(len);
+                _sustainLine.Initialize(len, _sustainLine == _openSustainLine ? NoteGroup : null);
             }
 
             // Set note and sustain color
@@ -232,6 +232,7 @@ namespace YARG.Gameplay.Visuals
             // Set the note color if not hidden
             if (!NoteRef.WasHit)
             {
+                NoteGroup.SetFiveFretGlow(colors, IsStarPowerVisible);
                 NoteGroup.SetColorWithEmission(color.ToUnityColor(), colorNoStarPower.ToUnityColor());
 
                 // Set the metal color

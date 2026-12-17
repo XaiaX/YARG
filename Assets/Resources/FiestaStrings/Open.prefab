@@ -48,9 +48,33 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 3971549929181926193, guid: 68417fe778fa047f2ba6e280860af405, type: 3}
+      propertyPath: m_Materials.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 3971549929181926193, guid: 68417fe778fa047f2ba6e280860af405, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value:
+      objectReference: {fileID: 6223647793271968068, guid: d6790a2905f77429fb37b2392c6d0a75, type: 2}
+    - target: {fileID: 5951895876347298199, guid: 68417fe778fa047f2ba6e280860af405, type: 3}
+      propertyPath: m_Mesh
+      value:
+      objectReference: {fileID: 4300000, guid: ff9bd8303e6494cffa989aec790bed11, type: 2}
     - target: {fileID: 6040477978500732203, guid: 68417fe778fa047f2ba6e280860af405, type: 3}
       propertyPath: <NoteType>k__BackingField
       value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 6040477978500732203, guid: 68417fe778fa047f2ba6e280860af405, type: 3}
+      propertyPath: _coloredMetalMaterials.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6040477978500732203, guid: 68417fe778fa047f2ba6e280860af405, type: 3}
+      propertyPath: _coloredMetalMaterials.Array.data[0].Mesh
+      value:
+      objectReference: {fileID: 422572126363641994}
+    - target: {fileID: 6040477978500732203, guid: 68417fe778fa047f2ba6e280860af405, type: 3}
+      propertyPath: _coloredMetalMaterials.Array.data[0].MaterialIndex
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8449229999964425157, guid: 68417fe778fa047f2ba6e280860af405, type: 3}
       propertyPath: m_Name
@@ -61,3 +85,8 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 68417fe778fa047f2ba6e280860af405, type: 3}
+--- !u!23 &422572126363641994 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3971549929181926193, guid: 68417fe778fa047f2ba6e280860af405, type: 3}
+  m_PrefabInstance: {fileID: 3657064195330882491}
+  m_PrefabAsset: {fileID: 0}

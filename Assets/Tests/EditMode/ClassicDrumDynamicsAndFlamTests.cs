@@ -58,11 +58,11 @@ namespace YARG.Tests.EditMode
         [TestCase(false, "KickAccent", "Kick")]
         [TestCase(true, "KickGhost", "Kick")]
         [TestCase(true, "KickAccent", "Kick")]
-        [TestCase(false, "KickFlam", "KickFlam")]
-        [TestCase(true, "KickFlam", "KickFlam")]
-        [TestCase(false, "KickFlamAccent", "KickFlam")]
-        [TestCase(true, "KickFlamGhost", "KickFlam")]
-        public void ClassicKickSpotlightsKeepFlamsAndIgnoreStrength(bool fiveLane, string model, string expected)
+        [TestCase(false, "KickFlam", "Kick")]
+        [TestCase(true, "KickFlam", "Kick")]
+        [TestCase(false, "KickFlamAccent", "Kick")]
+        [TestCase(true, "KickFlamGhost", "Kick")]
+        public void ClassicKickSpotlightsAlwaysShowPlainKicks(bool fiveLane, string model, string expected)
         {
             var type = Production("YARG.Settings.Preview.DrumFakeNoteGenerator");
             var generator = Activator.CreateInstance(type, new object[] { fiveLane });
@@ -75,17 +75,15 @@ namespace YARG.Tests.EditMode
 
         [TestCase(false)]
         [TestCase(true)]
-        public void HandFlamPreviewSamplesHaveNoOtherHandCompanion(bool fiveLane)
+        public void ClassicPreviewOmitsFlams(bool fiveLane)
         {
             var type = Production("YARG.Settings.Preview.DrumFakeNoteGenerator");
             var generator = Activator.CreateInstance(type, new object[] { fiveLane });
             var note = type.GetMethod("CreateNote").Invoke(generator, new[] { (object)1d, Random(1, 0, 0) });
-            var flam = note.GetType().GetField("ClassicHandFlam");
-            Assert.That(flam, Is.Not.Null, "Classic preview must carry its own hand-flam appearance.");
-            Assert.That(flam.GetValue(note), Is.True);
-            var companions = ((IEnumerable)type.GetMethod("CreateChordNotes").Invoke(generator,
-                new[] { (object)1d, note, Random() })).Cast<object>();
-            Assert.That(companions.All(companion => (bool)companion.GetType().GetField("CenterNote").GetValue(companion)), Is.True);
+            Assert.That(note.GetType().GetField("ClassicHandFlam").GetValue(note), Is.False);
+            Assert.That(note.GetType().GetField("ClassicFlatFlam").GetValue(note), Is.False);
+            var kick = type.GetMethod("CreateNote").Invoke(generator, new[] { (object)1d, Random(0, 99) });
+            Assert.That(kick.GetType().GetField("NoteType").GetValue(kick).ToString(), Is.EqualTo("Kick"));
         }
 
         [TestCase(false)]

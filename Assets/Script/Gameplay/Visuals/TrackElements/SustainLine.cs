@@ -167,10 +167,10 @@ namespace YARG.Gameplay.Visuals
             _uvs = new Vector2[totalVertices];
         }
 
-        public void Initialize(float len)
+        public void Initialize(float len, NoteGroup openBar = null)
         {
             _currentLength = len;
-            _currentStartZ = 0f;
+            _currentStartZ = openBar ? Mathf.Clamp(openBar.OpenSustainStart(transform), 0f, len) : 0f;
             UpdateMeshGeometry();
             ResetAmplitudes();
         }

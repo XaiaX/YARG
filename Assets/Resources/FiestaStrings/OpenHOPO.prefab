@@ -12,10 +12,34 @@ PrefabInstance:
       propertyPath: <NoteType>k__BackingField
       value: 4
       objectReference: {fileID: 0}
+    - target: {fileID: 267379979538667939, guid: 423f9e78ce5fc4497868f17fac1ec8d2, type: 3}
+      propertyPath: _coloredMetalMaterials.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 267379979538667939, guid: 423f9e78ce5fc4497868f17fac1ec8d2, type: 3}
+      propertyPath: _coloredMetalMaterials.Array.data[0].Mesh
+      value:
+      objectReference: {fileID: 1083833142130501870}
+    - target: {fileID: 267379979538667939, guid: 423f9e78ce5fc4497868f17fac1ec8d2, type: 3}
+      propertyPath: _coloredMetalMaterials.Array.data[0].MaterialIndex
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1749049911653682784, guid: 423f9e78ce5fc4497868f17fac1ec8d2, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value:
+      objectReference: {fileID: 6223647793271968068, guid: d6790a2905f77429fb37b2392c6d0a75, type: 2}
+    - target: {fileID: 1749049911653682784, guid: 423f9e78ce5fc4497868f17fac1ec8d2, type: 3}
+      propertyPath: 'm_Materials.Array.data[2]'
+      value:
+      objectReference: {fileID: -2785398838158420129, guid: d6790a2905f77429fb37b2392c6d0a75, type: 2}
     - target: {fileID: 1805819354871307250, guid: 423f9e78ce5fc4497868f17fac1ec8d2, type: 3}
       propertyPath: m_Name
       value: OpenHOPO
       objectReference: {fileID: 0}
+    - target: {fileID: 6234579747530440115, guid: 423f9e78ce5fc4497868f17fac1ec8d2, type: 3}
+      propertyPath: m_Mesh
+      value:
+      objectReference: {fileID: 4300000, guid: c185cf48ddbe74b2a9278a5bee4ae24f, type: 2}
     - target: {fileID: 8638413485164075477, guid: 423f9e78ce5fc4497868f17fac1ec8d2, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -61,3 +85,8 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 423f9e78ce5fc4497868f17fac1ec8d2, type: 3}
+--- !u!23 &1083833142130501870 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 1749049911653682784, guid: 423f9e78ce5fc4497868f17fac1ec8d2, type: 3}
+  m_PrefabInstance: {fileID: 1679652585871517326}
+  m_PrefabAsset: {fileID: 0}

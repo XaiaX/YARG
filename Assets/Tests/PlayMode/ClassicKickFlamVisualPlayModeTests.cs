@@ -286,6 +286,10 @@ namespace YARG.Tests.PlayMode
         private static ColorProfile BeamPalette()
         {
             var colors = new ColorProfile("Independent classic kick-flam beams");
+            colors.FourLaneDrums.NormalKickGlow = colors.FiveLaneDrums.NormalKickGlow = .1f;
+            colors.FourLaneDrums.SecondKickGlow = colors.FiveLaneDrums.SecondKickGlow = .3f;
+            colors.FourLaneDrums.StarPowerKickGlow = colors.FiveLaneDrums.StarPowerKickGlow = .6f;
+            colors.FourLaneDrums.StarPowerSecondKickGlow = colors.FiveLaneDrums.StarPowerSecondKickGlow = .9f;
             var primary = System.Drawing.Color.FromArgb(90, 115, 140);
             var secondary = System.Drawing.Color.FromArgb(160, 70, 45);
             var primaryStar = System.Drawing.Color.FromArgb(40, 170, 80);
@@ -301,7 +305,7 @@ namespace YARG.Tests.PlayMode
         }
 
         private static void AssertBeamColors(Component element, System.Drawing.Color primary,
-            System.Drawing.Color secondary, bool lefty, bool dedicated)
+            System.Drawing.Color secondary, bool lefty, bool dedicated, bool? star = null)
         {
             var model = VisibleGroup(element).GetComponentInChildren(Production("YARG.Themes.ThemeNote"));
             var expected = new[] { primary, secondary };
@@ -316,6 +320,12 @@ namespace YARG.Tests.PlayMode
                     var type = entry.GetType();
                     var renderer = (Renderer)type.GetField("Mesh").GetValue(entry);
                     var material = renderer.sharedMaterials[(int)type.GetField("MaterialIndex").GetValue(entry)];
+                    if (star.HasValue)
+                    {
+                        bool second = (lefty && !dedicated ? 1 - side : side) == 1;
+                        float glow = star.Value ? second ? .9f : .6f : second ? .3f : .1f;
+                        Assert.That(material.GetFloat("_OpenBeamFill") * (6.25f / 4f), Is.EqualTo(EliteCymbalAccentRenderPlayModeTests.ExpectedBeamGain(glow)).Within(.001f));
+                    }
                     float addition = (float)type.GetField("EmissionAddition").GetValue(entry);
                     Assert.That(material.color.r, Is.EqualTo(color.R / 255f + addition).Within(.001f), "Kick beam " + side + " red");
                     Assert.That(material.color.g, Is.EqualTo(color.G / 255f + addition).Within(.001f), "Kick beam " + side + " green");
@@ -352,7 +362,7 @@ namespace YARG.Tests.PlayMode
                     if (star) note.ActivateFlag(NoteFlags.StarPower); else note.ClearFlag(NoteFlags.StarPower);
                     element.GetType().GetMethod("OnStarPowerUpdated").Invoke(element, null);
                     AssertBeamColors(element, star ? colors.FourLaneDrums.KickStarpower : colors.FourLaneDrums.KickNote,
-                        star ? colors.FourLaneDrums.DoubleKickStarpower : colors.FourLaneDrums.DoubleKickNote, lefty, dedicated);
+                        star ? colors.FourLaneDrums.DoubleKickStarpower : colors.FourLaneDrums.DoubleKickNote, lefty, dedicated, star);
                 }
                 foreach (var hand in note.ChildNotes) Spawn(hand);
                 Capture(element, $"Classic-kick-palette-{instrument}-dedicated{dedicated}-lefty{lefty}");
@@ -405,7 +415,7 @@ namespace YARG.Tests.PlayMode
                     preview.Player.GetType().GetProperty("ForceStarPowerNotes").SetValue(preview.Player, star);
                     note.GetType().GetMethod("OnSettingChanged").Invoke(note, null);
                     AssertBeamColors(note, star ? colors.FourLaneDrums.KickStarpower : colors.FourLaneDrums.KickNote,
-                        star ? colors.FourLaneDrums.DoubleKickStarpower : colors.FourLaneDrums.DoubleKickNote, lefty, dedicated);
+                        star ? colors.FourLaneDrums.DoubleKickStarpower : colors.FourLaneDrums.DoubleKickNote, lefty, dedicated, star);
                 }
                 type.GetField("ForceMiss").SetValue(data, true);
                 note.GetType().GetMethod("OnSettingChanged").Invoke(note, null);

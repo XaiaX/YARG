@@ -143,6 +143,7 @@ namespace YARG.Settings.Preview
                     {
                         int colorNote = (note.Fret, FourLaneDrumsColorType(note.NoteType)) switch
                         {
+                            ((int) ColorProfile.FourLaneDrumsFret.DoubleKick, _) => (int) ColorProfile.FourLaneDrumsFret.DoubleKick,
                             ((int) ColorProfile.FourLaneDrumsFret.Kick, _)                          => (int) ColorProfile.FourLaneDrumsFret.Kick,
                             ((int) ColorProfile.FourLaneDrumsFret.RedDrum, ThemeNoteType.Cymbal)    => (int) ColorProfile.FourLaneDrumsFret.RedCymbal,
                             ((int) ColorProfile.FourLaneDrumsFret.RedDrum, _)                       => (int) ColorProfile.FourLaneDrumsFret.RedDrum,
@@ -163,6 +164,7 @@ namespace YARG.Settings.Preview
                     {
                         int colorNote = (note.Fret, FourLaneDrumsColorType(note.NoteType)) switch
                         {
+                            ((int) ColorProfile.FourLaneDrumsFret.DoubleKick, _) => (int) ColorProfile.FourLaneDrumsFret.DoubleKick,
                             ((int) ColorProfile.FourLaneDrumsFret.Kick, _)                          => (int) ColorProfile.FourLaneDrumsFret.Kick,
                             ((int) ColorProfile.FourLaneDrumsFret.RedDrum, ThemeNoteType.Cymbal)    => (int) ColorProfile.FourLaneDrumsFret.RedCymbal,
                             ((int) ColorProfile.FourLaneDrumsFret.RedDrum, _)                       => (int) ColorProfile.FourLaneDrumsFret.RedDrum,
@@ -238,6 +240,13 @@ namespace YARG.Settings.Preview
         private FretArray _fretArray;
         [SerializeField]
         private KeyedPool _notePool;
+        [SerializeField]
+        private SustainLine _normalSustain;
+        [SerializeField]
+        private SustainLine _openSustain;
+
+        internal SustainLine SustainTemplate(bool open) => open ? _openSustain : _normalSustain;
+
         [SerializeField]
         private FakeHitWindowDisplay _hitWindow;
         [SerializeField]
@@ -319,6 +328,7 @@ namespace YARG.Settings.Preview
 
         public double PreviewTime { get; private set; }
         private double _nextSpawnTime;
+        private int _guitarSequenceIndex;
 
         // Lane spotlight: while > 0, spawns come from a single lane (set via
         // SpotlightLane) instead of the random generator, so the user can see
@@ -783,6 +793,7 @@ namespace YARG.Settings.Preview
         private void ClearSpotlights()
         {
             _fretSamples.Clear();
+            _guitarSequenceIndex = 0;
             _eliteSpotlight = null;
             _eliteColorSpotlight = null;
             _spotlightRemaining = 0;
@@ -868,6 +879,8 @@ namespace YARG.Settings.Preview
             {
                 var sample = _fretSamples.Dequeue();
                 sample.Time = time;
+                if (sample.NoteType is ThemeNoteType.HatSplash or ThemeNoteType.HatStomp)
+                    _nextSpawnTime = PreviewTime + SPAWN_FREQ * 2;
                 return sample;
             }
             if (_eliteColorSpotlight is { } role && CurrentGameModeInfo.Generator is EliteDrumsFakeNoteGenerator generator)
@@ -1114,6 +1127,7 @@ namespace YARG.Settings.Preview
                 double spawnTime = PreviewTime + SpawnTimeOffset;
                 _nextSpawnTime = PreviewTime + SPAWN_FREQ;
 
+                bool fretSequence = _fretSamples.Count > 0;
                 bool spotlightType = _spotlightTypeRemaining > 0;
                 bool spotlight = _spotlightRemaining > 0;
                 bool spotlightMiss = _spotlightMissRemaining > 0;
@@ -1163,6 +1177,24 @@ namespace YARG.Settings.Preview
                 }
 
                 notesToSpawn.Add(note);
+                if (SelectedGameMode is GameMode.FiveFretGuitar or GameMode.SixFretGuitar ||
+                    SelectedGameMode == GameMode.ProKeys && UseFiveLaneKeys)
+                {
+                    bool sustain;
+                    if (fretSequence)
+                        sustain = _fretSamples.Count == 0 || _fretSamples.Peek().NoteType != note.NoteType;
+                    else if (spotlightType || spotlight)
+                        sustain = _spotlightTypeRemaining == 0 && _spotlightRemaining == 0;
+                    else
+                        sustain = ++_guitarSequenceIndex == 7;
+
+                    if (sustain)
+                    {
+                        _guitarSequenceIndex = 0;
+                        _nextSpawnTime += SPAWN_FREQ;
+                        foreach (var member in notesToSpawn) member.SustainDuration = 1.5 * SPAWN_FREQ;
+                    }
+                }
                 foreach (var member in notesToSpawn) ApplyLeftyToFret(member);
                 if (SelectedGameMode == GameMode.EliteDrums)
                 {

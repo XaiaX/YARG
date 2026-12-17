@@ -222,7 +222,7 @@ namespace YARG.Settings.Metadata
             }));
             groups.Add(new FieldGroup("General", true, new[]
             {
-                new FieldSubGroup(null, true, "Metal", "MetalStarPower", "DrumHead", "DrumHeadMatteBlend", "GhostShellBrightnessPercent", "Miss", "AccentGlowPercent"),
+                new FieldSubGroup(null, true, "Metal", "MetalStarPower", "DrumHead", "DrumHeadMatteBlend", "GhostShellBrightnessPercent", "GhostStripEmission", "Miss", "AccentGlowPercent"),
             }));
             return groups.ToArray();
         }
@@ -283,8 +283,8 @@ namespace YARG.Settings.Metadata
             groups.Add(new FieldGroup("Open", collapsedByDefault: true, new[]
             {
                 new FieldSubGroup(NotesSub, openByDefault: true,
-                    "OpenNote", "OpenNoteStarPower",
-                    "OpenHopoNote", "OpenHopoNoteStarPower"),
+                    "OpenNote", "OpenNoteGlow", "OpenNoteStarPower", "OpenNoteStarPowerGlow",
+                    "OpenHopoNote", "OpenHopoGlow", "OpenHopoNoteStarPower", "OpenHopoStarPowerGlow"),
                 new FieldSubGroup(FretSub, openByDefault: false,
                     "OpenFret", "OpenFretInner", "OpenParticles"),
             }));
@@ -293,7 +293,7 @@ namespace YARG.Settings.Metadata
             groups.Add(new FieldGroup("General", collapsedByDefault: true, new[]
             {
                 new FieldSubGroup(null, openByDefault: true,
-                    "Metal", "MetalStarPower", "Miss", "TapStripEmission"),
+                    "Metal", "MetalStarPower", "Miss", "HopoGlowPercent", "TapStripEmission"),
             }));
 
             return groups.ToArray();
@@ -314,8 +314,8 @@ namespace YARG.Settings.Metadata
             groups.Add(new FieldGroup("Kick", collapsedByDefault: true, new[]
             {
                 new FieldSubGroup(NotesSub, openByDefault: true,
-                    "KickNote", "KickStarpower", "KickActivationNote",
-                    "DoubleKickNote", "DoubleKickStarpower", "DoubleKickActivationNote"),
+                    "KickNote", "NormalKickGlow", "KickStarpower", "StarPowerKickGlow", "KickActivationNote",
+                    "DoubleKickNote", "SecondKickGlow", "DoubleKickStarpower", "StarPowerSecondKickGlow", "DoubleKickActivationNote"),
                 new FieldSubGroup(FretSub, openByDefault: false,
                     "KickFret", "KickFretInner", "KickParticles",
                     "DoubleKickFret", "DoubleKickFretInner", "DoubleKickParticles"),
@@ -352,7 +352,7 @@ namespace YARG.Settings.Metadata
             groups.Add(new FieldGroup("General", collapsedByDefault: true, new[]
             {
                 new FieldSubGroup(null, openByDefault: true,
-                    "Metal", "MetalStarPower", "Miss", "GhostStripEmission"),
+                    "Metal", "MetalStarPower", "Miss", "GhostStripEmission", "AccentGlowPercent"),
             }));
 
             return groups.ToArray();
@@ -1637,13 +1637,16 @@ namespace YARG.Settings.Metadata
             {
                 case SettingType.Slider:
                 {
-                    setting = new SliderSetting(field.GetValue<float>(preset), field.Min, field.Max, (value) =>
+                    float storageScale = field.Field.Name is "TapStripEmission" or "GhostStripEmission"
+                        ? field.Max : 1f;
+                    setting = new SliderSetting(field.GetValue<float>(preset) / storageScale,
+                        field.Min / storageScale, field.Max / storageScale, value =>
                     {
-                        field.SetValue(preset, value);
+                        field.SetValue(preset, value * storageScale);
                         // Re-trigger spotlight so preview updates for strip
                         // emission settings (no-op for unrelated sliders)
                         SpotlightFieldLane(field.Field.Name);
-                    }, wholePercent: field.Field.Name is "AccentGlowPercent" or "GhostShellBrightnessPercent");
+                    }, wholePercent: field.Field.Name is "HopoGlowPercent" or "AccentGlowPercent" or "GhostShellBrightnessPercent");
 
                     break;
                 }
@@ -1686,7 +1689,10 @@ namespace YARG.Settings.Metadata
 
             if (setting is not null)
             {
-                CreateField(container, navGroup, typeof(T).Name, field.Field.Name, setting);
+                string label = _subSection == nameof(ColorProfile.EliteDrums) &&
+                    field.Field.Name is "GhostStripEmission" or "GhostShellBrightnessPercent" or "DrumHeadMatteBlend"
+                    ? $"EliteDrums.{field.Field.Name}" : field.Field.Name;
+                CreateField(container, navGroup, typeof(T).Name, label, setting);
             }
         }
 
@@ -1705,6 +1711,18 @@ namespace YARG.Settings.Metadata
                 return;
             }
 
+            if (_subSection is nameof(ColorProfile.FourLaneDrums) or nameof(ColorProfile.FiveLaneDrums) &&
+                fieldName is "NormalKickGlow" or "StarPowerKickGlow" or "SecondKickGlow" or "StarPowerSecondKickGlow"
+                    or "DoubleKickNote" or "DoubleKickStarpower")
+            {
+                int secondFret = _subSection == nameof(ColorProfile.FourLaneDrums)
+                    ? (int) ColorProfile.FourLaneDrumsFret.DoubleKick : (int) ColorProfile.FiveLaneDrumsFret.DoubleKick;
+                bool second = fieldName is "SecondKickGlow" or "StarPowerSecondKickGlow" or "DoubleKickNote" or "DoubleKickStarpower";
+                tpb.SpotlightLane(second ? secondFret : 0, centerNote: true, cymbal: false,
+                    starPower: fieldName is "StarPowerKickGlow" or "StarPowerSecondKickGlow" or "DoubleKickStarpower");
+                return;
+            }
+
             if (_subSection == nameof(ColorProfile.EliteDrums) && fieldName is
                 "NormalKickGlow" or "StarPowerKickGlow" or "SecondKickGlow" or "StarPowerSecondKickGlow"
                 or "KickFret" or "DoubleKickFret" or "KickInputEffect" or "DoubleKickInputEffect")
@@ -1717,13 +1735,14 @@ namespace YARG.Settings.Metadata
                     tpb.SpotlightEliteColor(role, false);
                 return;
             }
-            if (fieldName is "AccentGlowPercent" or "DrumHead" or "DrumHeadMatteBlend" or "GhostShellBrightnessPercent")
+            if (_subSection == nameof(ColorProfile.EliteDrums) &&
+                fieldName is "AccentGlowPercent" or "DrumHead" or "DrumHeadMatteBlend" or "GhostShellBrightnessPercent" or "GhostStripEmission")
             {
                 tpb.SpotlightEliteRole(EliteDrumsColorRole.Snare, null,
                     YARG.Settings.Preview.EliteDrumsFakeNoteGenerator.Describe(EliteDrumsColorRole.Snare,
                         fieldName switch
                         {
-                            "GhostShellBrightnessPercent" => ThemeNoteType.Ghost,
+                            "GhostShellBrightnessPercent" or "GhostStripEmission" => ThemeNoteType.Ghost,
                             "AccentGlowPercent" => ThemeNoteType.Accent,
                             _ => ThemeNoteType.Normal
                         }));
@@ -1733,9 +1752,24 @@ namespace YARG.Settings.Metadata
 
             // Note-type spotlights for strip emission settings — show all taps
             // or all ghosts so the user can see the emission effect.
+            if (fieldName == "HopoGlowPercent")
+            {
+                tpb.SpotlightNoteType(ThemeNoteType.HOPO);
+                return;
+            }
+            if (fieldName is "OpenNoteGlow" or "OpenNoteStarPowerGlow")
+            {
+                tpb.SpotlightNoteType(ThemeNoteType.Open, starPower: fieldName == "OpenNoteStarPowerGlow");
+                return;
+            }
             if (fieldName == "TapStripEmission")
             {
                 tpb.SpotlightNoteType(ThemeNoteType.Tap);
+                return;
+            }
+            if (fieldName == "AccentGlowPercent")
+            {
+                tpb.SpotlightNoteType(ThemeNoteType.Accent);
                 return;
             }
             if (fieldName == "GhostStripEmission")
@@ -1743,12 +1777,12 @@ namespace YARG.Settings.Metadata
                 tpb.SpotlightNoteType(ThemeNoteType.Ghost);
                 return;
             }
-            if (fieldName == "OpenHopoNote")
+            if (fieldName is "OpenHopoNote" or "OpenHopoGlow")
             {
                 tpb.SpotlightNoteType(ThemeNoteType.OpenHOPO, starPower: false);
                 return;
             }
-            if (fieldName == "OpenHopoNoteStarPower")
+            if (fieldName is "OpenHopoNoteStarPower" or "OpenHopoStarPowerGlow")
             {
                 tpb.SpotlightNoteType(ThemeNoteType.OpenHOPO, starPower: true);
                 return;

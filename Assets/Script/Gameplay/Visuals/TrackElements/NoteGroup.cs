@@ -21,6 +21,12 @@ namespace YARG.Gameplay.Visuals
             public float ColorMultiplier;
             public float KickBeamLiftScale;
             public float MetalTintReference;
+            public bool RectangularBeam;
+
+            public Color Emission(Color tint)
+            {
+                return RectangularBeam ? tint.linear * (EmissionMultiplier * RECTANGULAR_TEXTURE_GAIN) : tint * EmissionMultiplier;
+            }
 
             public Color Tint(Color color)
             {
@@ -101,12 +107,25 @@ namespace YARG.Gameplay.Visuals
         }
         private static readonly int _shellColor = Shader.PropertyToID("_Color");
         private static readonly int _metalTintReference = Shader.PropertyToID("_MetalTintReference");
+        private MaterialInfo[] _fixedGhostStrips;
+        private Color _ghostInkColor;
+        private float _ghostInkGain;
+        private float? _tapInkGain;
+        private float? _tapFullStrength;
+        private static readonly int _tapStrength = Shader.PropertyToID("_Emission_Strength");
+        private static readonly int _gain = Shader.PropertyToID("_Gain");
+        private static readonly int _openBeamFill = Shader.PropertyToID("_OpenBeamFill");
         private static readonly int _neutralKickGlow = Shader.PropertyToID("_NeutralKickGlow");
         private static readonly int _kickBeamLiftScale = Shader.PropertyToID("_KickBeamLiftScale");
         private static readonly int _emissionColor = Shader.PropertyToID("_EmissionColor");
         private static readonly int _secondaryColor = Shader.PropertyToID("_SecondaryColor");
         private static readonly int _secondaryEmissionColor = Shader.PropertyToID("_SecondaryEmissionColor");
 
+        private const float RECTANGULAR_TEXTURE_GAIN = .25f;
+        private static readonly float _peakBeamLightness = Mathf.Pow(11f, 1f / 3f);
+        private const float RECTANGULAR_OPEN_FILL = 1f / (8f * RECTANGULAR_TEXTURE_GAIN);
+        private const float RECTANGULAR_ELITE_KICK_FILL = 1f / (4f * RECTANGULAR_TEXTURE_GAIN);
+        private const float RECTANGULAR_CLASSIC_KICK_FILL = 1f / (6.25f * RECTANGULAR_TEXTURE_GAIN);
         private const string EMISSION_ENABLED_KEYWORD = "_EMISSION_ENABLED";
         private const string EMISSION_DISABLED_KEYWORD = "_EMISSION_DISABLED";
 
@@ -170,6 +189,27 @@ namespace YARG.Gameplay.Visuals
         private MaterialInfo[] _coloredMetalMaterialCache;
 
         private MaterialInfo[] _coloredKick2MaterialCache;
+        internal float OpenSustainStart(Transform line)
+        {
+            if (_themeNote.NoteType is not (ThemeNoteType.Open or ThemeNoteType.OpenHOPO)) return 0f;
+
+            float widest = 0f;
+            float start = 0f;
+            foreach (var slot in _themeNote.ColorSlots)
+            {
+                var mesh = slot.Mesh;
+                if (!mesh) continue;
+                var bounds = mesh.localBounds;
+                var toLine = line.worldToLocalMatrix * mesh.transform.localToWorldMatrix;
+                float width = Mathf.Abs(toLine.m00) * bounds.size.x + Mathf.Abs(toLine.m01) * bounds.size.y
+                    + Mathf.Abs(toLine.m02) * bounds.size.z;
+                if (width <= widest) continue;
+                widest = width;
+                start = toLine.MultiplyPoint3x4(bounds.center).z;
+            }
+            return start;
+        }
+
         public bool HasKickFlamColors => !_themeNote.SecondKickColorSlots.IsEmpty;
 
         public bool PedalStrikeAligned => _themeNote != null && _themeNote.PedalStrikeAligned;
@@ -220,6 +260,13 @@ namespace YARG.Gameplay.Visuals
             _coloredMetalMaterialCache = ReadMaterials(_themeNote.MetalColorSlots);
             _coloredSecondaryMaterialCache = ReadMaterials(_themeNote.SecondaryColorSlots);
             _coloredKick2MaterialCache = ReadMaterials(_themeNote.SecondKickColorSlots);
+
+            if (_themeNote.NoteType is ThemeNoteType.Kick or ThemeNoteType.KickFlam or
+                ThemeNoteType.DedicatedLaneKick or ThemeNoteType.DedicatedLaneKickFlam)
+            {
+                ApplyBeamGlow(_coloredMaterialCache, .8f, true, 0f);
+                ApplyBeamGlow(_coloredKick2MaterialCache, .8f, true, 0f);
+            }
 
             if (HasKickFlamColors)
             {
@@ -280,6 +327,8 @@ namespace YARG.Gameplay.Visuals
 
         private (Renderer renderer, int index, Color emission)[] _accentTrim;
         private MaterialPropertyBlock _accentProperties;
+        private static readonly int _fiestaAccentGlow = Shader.PropertyToID("_FiestaAccentGlow");
+        private static readonly int _fiestaHopoGlow = Shader.PropertyToID("_FiestaHopoGlow");
         private float _accentGlowPercent = 100f;
 
         public void SetDrumHeadColor(YARG.Core.Game.ColorProfile.EliteDrumsColors colors)
@@ -299,15 +348,47 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
-        public void SetEliteAccentGlow(float percent)
+        internal void SetEliteGhostStrip(float emission)
         {
-            percent = float.IsFinite(percent) ? Mathf.Clamp(percent, 0f, 200f) : 100f;
-            if (_accentGlowPercent == percent) return;
+            if (_headZones || _themeNote.NoteType is not (ThemeNoteType.Ghost or
+                ThemeNoteType.EliteFlatFlamGhost or ThemeNoteType.EliteVFlamGhost)) return;
+            OverrideZeroEmission(float.IsFinite(emission) ? emission : 0f);
+        }
+
+        private MaterialInfo[] FindFixedGhostStrips()
+        {
+            var strips = new System.Collections.Generic.List<MaterialInfo>();
+            foreach (var slot in _themeNote.ColorSlots)
+            {
+                if (slot.MaterialIndex != 0) continue;
+                var materials = slot.Mesh.sharedMaterials;
+                if (materials.Length != 2) continue;
+                var strip = materials[1];
+                if (!strip || !(strip.name.StartsWith("Fiesta ink", StringComparison.Ordinal) ||
+                    strip.name.StartsWith("EliteHiHatDark", StringComparison.Ordinal))) continue;
+
+                _ghostInkColor = strip.color;
+                _ghostInkGain = strip.HasFloat(_gain) ? strip.GetFloat(_gain) : 1f;
+                strips.Add(MaterialInfo.From(new MeshEmissionMaterialIndex { Mesh = slot.Mesh, MaterialIndex = 1 }));
+            }
+            return strips.ToArray();
+        }
+
+        public void SetAccentGlow(float percent, bool classicDrums = false)
+        {
             if (_themeNote.NoteType is not (ThemeNoteType.Accent or ThemeNoteType.CymbalAccent or
                 ThemeNoteType.OpenHiHatAccent or ThemeNoteType.ClosedHiHatAccent or ThemeNoteType.KickAccent or
                 ThemeNoteType.KickFlamAccent or ThemeNoteType.DedicatedLaneKickAccent or ThemeNoteType.DedicatedLaneKickFlamAccent or
                 ThemeNoteType.EliteFlatFlamAccent or ThemeNoteType.EliteVFlamAccent or ThemeNoteType.CymbalFlamAccent or
                 ThemeNoteType.OpenHiHatFlamAccent or ThemeNoteType.ClosedHiHatFlamAccent)) return;
+            ApplyTrimGlow(percent, classicDrums);
+        }
+
+        private void ApplyTrimGlow(float percent, bool classicDrums = false)
+        {
+            percent = float.IsFinite(percent) ? Mathf.Clamp(percent, 0f, 200f) : 100f;
+            bool hopo = _themeNote.NoteType == ThemeNoteType.HOPO;
+            if (_accentGlowPercent == percent && (_accentTrim != null || (!hopo && !classicDrums))) return;
             _accentGlowPercent = percent;
             if (_accentTrim == null)
             {
@@ -318,47 +399,127 @@ namespace YARG.Gameplay.Visuals
                     for (int i = 0; i < materials.Length; i++)
                     {
                         var material = materials[i];
-                        if (material != null && material.GetTag("EliteAccentTrim", false) == "WhiteTrim")
-                            slots.Add((renderer, i, material.GetColor(_emissionColor)));
+                        if (!material) continue;
+                        if (hopo && material.GetTag("HopoGlow", false) == "Cap")
+                            slots.Add((renderer, i, Color.white * 6f));
+                        else if (material.GetTag("EliteAccentTrim", false) == "WhiteTrim")
+                            slots.Add((renderer, i, hopo ? Color.white * 4.5f : material.GetColor(_emissionColor)));
                     }
                 }
                 _accentTrim = slots.ToArray();
                 _accentProperties = new MaterialPropertyBlock();
             }
+            float scale = percent * .01f;
+            float gain = scale * scale * scale;
+            if (hopo && _accentTrim.Length == 0)
+            {
+                for (int i = 0; i < _coloredMaterialCache.Length; i++)
+                {
+                    ref var slot = ref _coloredMaterialCache[i];
+                    if (slot.MaterialCache.GetTag("HopoGlow", false) != "Body") continue;
+                    slot.MaterialCache.DisableKeyword(EMISSION_DISABLED_KEYWORD);
+                    slot.MaterialCache.EnableKeyword(EMISSION_ENABLED_KEYWORD);
+                    slot.EmissionMultiplier = gain;
+                }
+            }
             foreach (var (renderer, index, emission) in _accentTrim)
             {
                 renderer.GetPropertyBlock(_accentProperties, index);
-                _accentProperties.SetColor(_emissionColor, emission * (percent * .01f));
+                if (hopo)
+                {
+                    _accentProperties.SetFloat(_fiestaHopoGlow, scale);
+                    _accentProperties.SetVector(_emissionColor, emission * gain);
+                }
+                else
+                {
+                    if (classicDrums) _accentProperties.SetFloat(_fiestaHopoGlow, scale);
+                    else _accentProperties.SetFloat(_fiestaAccentGlow, Mathf.Max(1f, gain));
+                    _accentProperties.SetColor(_emissionColor, emission * scale);
+                }
                 renderer.SetPropertyBlock(_accentProperties, index);
             }
         }
 
-        public void SetKickBeamColorLift(YARG.Core.Game.ColorProfile.EliteDrumsColors colors, bool starPower,
+        public void SetKickBeamColorLift(YARG.Core.Game.ColorProfile.DrumKickColors colors, bool starPower,
             bool secondKick, bool lefty)
         {
             float primary = starPower ? colors.StarPowerKickGlow : colors.NormalKickGlow;
             float secondary = starPower ? colors.StarPowerSecondKickGlow : colors.SecondKickGlow;
             if (HasKickFlamColors && lefty && _themeNote.KickFlamSwapForLefty)
                 (primary, secondary) = (secondary, primary);
-            Apply(_coloredMaterialCache, secondKick && !HasKickFlamColors ? secondary : primary);
-            Apply(_coloredKick2MaterialCache, secondary);
+            bool directional = _themeNote.NoteType is ThemeNoteType.Kick or ThemeNoteType.KickFlam or
+                ThemeNoteType.DedicatedLaneKick or ThemeNoteType.DedicatedLaneKickFlam;
+            float fill = colors is YARG.Core.Game.ColorProfile.EliteDrumsColors
+                ? RECTANGULAR_ELITE_KICK_FILL : RECTANGULAR_CLASSIC_KICK_FILL;
+            ApplyBeamGlow(_coloredMaterialCache, secondKick && !HasKickFlamColors ? secondary : primary, directional, fill);
+            ApplyBeamGlow(_coloredKick2MaterialCache, secondary, directional, fill);
+        }
 
-            void Apply(MaterialInfo[] slots, float glow)
+        public void SetFiveFretGlow(YARG.Core.Game.ColorProfile.FiveFretGuitarColors colors, bool starPower)
+        {
+            switch (_themeNote.NoteType)
             {
-                float addition = float.IsFinite(glow) ? Mathf.Clamp01(glow) : 0.8f;
-                for (int i = 0; i < slots.Length; i++)
+                case ThemeNoteType.HOPO:
+                    ApplyTrimGlow(colors.HopoGlowPercent);
+                    break;
+                case ThemeNoteType.Open:
+                    ApplyOpenGlow(starPower ? colors.OpenNoteStarPowerGlow : colors.OpenNoteGlow);
+                    break;
+                case ThemeNoteType.OpenHOPO:
+                    ApplyOpenGlow(starPower ? colors.OpenHopoStarPowerGlow : colors.OpenHopoGlow);
+                    break;
+            }
+        }
+
+        private static float BeamGain(float amount)
+        {
+            float lightness = Mathf.Lerp(1f, _peakBeamLightness, amount);
+            return lightness * lightness * lightness - 1f;
+        }
+
+        private void ApplyOpenGlow(float glow)
+        {
+            float amount = float.IsFinite(glow) ? Mathf.Clamp01(glow) : 0f;
+            float gain = BeamGain(amount);
+            for (int i = 0; i < _coloredMaterialCache.Length; i++)
+            {
+                ref var slot = ref _coloredMaterialCache[i];
+                slot.EmissionAddition = 0f;
+                if (slot.MaterialCache.HasFloat(_neutralKickGlow))
+                    slot.MaterialCache.SetFloat(_neutralKickGlow, 0f);
+                if (slot.MaterialCache.HasFloat(_openBeamFill))
                 {
-                    var material = slots[i].MaterialCache;
-                    if (_themeNote.NoteType is ThemeNoteType.Kick or ThemeNoteType.KickFlam or
-                        ThemeNoteType.DedicatedLaneKick or ThemeNoteType.DedicatedLaneKickFlam &&
-                        material.HasFloat(_neutralKickGlow))
-                    {
-                        material.SetFloat(_neutralKickGlow, addition);
-                        slots[i].EmissionAddition = 0f;
-                    }
-                    else
-                        slots[i].EmissionAddition = addition * slots[i].KickBeamLiftScale;
+                    slot.RectangularBeam = !slot.MaterialCache.HasFloat(_neutralKickGlow);
+                    slot.MaterialCache.SetFloat(_openBeamFill, slot.RectangularBeam ? gain * RECTANGULAR_OPEN_FILL : gain);
                 }
+                else
+                {
+                    slot.EmissionMultiplier = slot.OriginalEmissionMultiplier * (1f + 3f * amount);
+                }
+            }
+        }
+
+        private static void ApplyBeamGlow(MaterialInfo[] slots, float glow, bool directional, float fillScale)
+        {
+            float addition = float.IsFinite(glow) ? Mathf.Clamp01(glow) : .8f;
+            float gain = BeamGain(addition);
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var material = slots[i].MaterialCache;
+                if (material.HasFloat(_neutralKickGlow))
+                {
+                    material.SetFloat(_neutralKickGlow, directional ? gain : -1f);
+                    material.SetFloat(_openBeamFill, directional ? 0f : gain);
+                    slots[i].EmissionAddition = 0f;
+                }
+                else if (fillScale > 0f && material.GetTag("RectangularBeam", false) == "Kick")
+                {
+                    slots[i].RectangularBeam = true;
+                    material.SetFloat(_openBeamFill, gain * fillScale);
+                    slots[i].EmissionAddition = 0f;
+                }
+                else if (fillScale > 0f)
+                    slots[i].EmissionAddition = addition * slots[i].KickBeamLiftScale;
             }
         }
 
@@ -386,6 +547,18 @@ namespace YARG.Gameplay.Visuals
 
         private void ApplyLaneTint(Color color)
         {
+            if (_fixedGhostStrips != null)
+            {
+                foreach (var info in _fixedGhostStrips)
+                {
+                    var material = info.MaterialCache;
+                    float amount = info.EmissionMultiplier;
+                    material.color = Color.Lerp(_ghostInkColor, color, amount);
+                    material.SetColor(_emissionColor, color * amount);
+                    if (material.HasFloat(_gain)) material.SetFloat(_gain, Mathf.Lerp(_ghostInkGain, 1f, amount));
+                }
+            }
+
             foreach (var info in _coloredMaterialCache)
             {
                 var tint = info.Tint(color);
@@ -398,7 +571,7 @@ namespace YARG.Gameplay.Visuals
                     tint.b *= _ghostBrightness;
                 }
                 info.MaterialCache.color = tint;
-                info.MaterialCache.SetColor(_emissionColor, tint * info.EmissionMultiplier);
+                info.MaterialCache.SetColor(_emissionColor, info.Emission(tint));
             }
         }
 
@@ -420,7 +593,7 @@ namespace YARG.Gameplay.Visuals
                 var realColor = new Color(color.r + addition, color.g + addition,
                     color.b + addition, color.a * opacity);
                 info.MaterialCache.color = realColor;
-                info.MaterialCache.SetColor(_emissionColor, realColor * info.EmissionMultiplier);
+                info.MaterialCache.SetColor(_emissionColor, info.Emission(realColor));
             }
         }
 
@@ -437,8 +610,8 @@ namespace YARG.Gameplay.Visuals
                 {
                     float peak = metalColor.maxColorComponent;
                     float reference = info.MetalTintReference;
-                    float gain = (1f + .25f * Mathf.Max(0f, peak - reference)) / Mathf.Max(reference, peak);
-                    multiplier *= gain;
+                    float lift = info.MaterialCache.HasFloat(_gain) ? 50f * info.MaterialCache.GetFloat(_gain) : .25f;
+                    multiplier *= (1f + lift * Mathf.Max(0f, peak - reference)) / Mathf.Max(reference, peak);
                 }
                 var tint = new Color(metalColor.r * multiplier, metalColor.g * multiplier,
                     metalColor.b * multiplier, metalColor.a);
@@ -481,9 +654,14 @@ namespace YARG.Gameplay.Visuals
         {
             ApplyZeroEmissionOverride(_coloredMaterialCache, multiplier);
             ApplyZeroEmissionOverride(_coloredMaterialNoStarPowerCache, multiplier);
+            if (!_headZones && _themeNote.NoteType is ThemeNoteType.Ghost or ThemeNoteType.EliteFlatFlamGhost or ThemeNoteType.EliteVFlamGhost)
+            {
+                _fixedGhostStrips ??= FindFixedGhostStrips();
+                ApplyZeroEmissionOverride(_fixedGhostStrips, multiplier);
+            }
         }
 
-        private static void ApplyZeroEmissionOverride(MaterialInfo[] cache, float multiplier)
+        private void ApplyZeroEmissionOverride(MaterialInfo[] cache, float multiplier)
         {
             multiplier = Mathf.Clamp01(multiplier);
 
@@ -493,6 +671,19 @@ namespace YARG.Gameplay.Visuals
 
                 if (info.OriginalEmissionMultiplier != 0f)
                     continue;
+
+                if (_themeNote.NoteType == ThemeNoteType.Tap && info.MaterialCache.HasFloat(_tapStrength))
+                {
+                    _tapFullStrength ??= info.MaterialCache.GetFloat(_tapStrength);
+                    info.MaterialCache.SetFloat(_tapStrength, multiplier * _tapFullStrength.Value);
+                    continue;
+                }
+
+                if (_themeNote.NoteType == ThemeNoteType.Tap && info.MaterialCache.shader.name == "YARG/Fourteen Night Fiesta/Note")
+                {
+                    _tapInkGain ??= info.MaterialCache.GetFloat(_gain);
+                    info.MaterialCache.SetFloat(_gain, Mathf.Lerp(_tapInkGain.Value, 1f, multiplier));
+                }
 
                 if (multiplier == 0f)
                 {

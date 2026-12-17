@@ -93,9 +93,9 @@ namespace YARG.Editor
             AssetDatabase.SaveAssets();
         }
 
-        private static Mesh SaveMesh(string directory, string stem, Mesh mesh)
+        internal static Mesh SaveMesh(string directory, string stem, Mesh mesh, string meshName = null)
         {
-            mesh.name = stem;
+            mesh.name = meshName ?? stem;
             string path = $"{directory}/{stem}.asset";
             var saved = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (!saved)

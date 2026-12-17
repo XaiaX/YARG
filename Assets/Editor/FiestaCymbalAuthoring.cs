@@ -110,7 +110,8 @@ namespace YARG.Editor
                     foreach (var style in new[] { VisualStyle.FourLaneDrums, VisualStyle.FiveLaneDrums })
                     {
                         var originals = theme.GetNoteModelsForVisualStyle(style, false);
-                        var original = originals.GetValueOrDefault(type) ?? originals.GetValueOrDefault(ThemeNoteType.Cymbal);
+                        var reference = type == ThemeNoteType.CymbalGhost ? ThemeNoteType.Cymbal : type;
+                        var original = originals.GetValueOrDefault(reference) ?? originals.GetValueOrDefault(ThemeNoteType.Cymbal);
                         geometry.localScale = original ? baseScale * (Width(original) / width) : baseScale;
                         Save(root, type, style);
                     }

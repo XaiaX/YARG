@@ -25,6 +25,11 @@ namespace YARG.Gameplay.Visuals
         internal int Count { get; }
         internal bool ThinBands { get; }
         internal bool FullRowHiHat { get; }
+        internal bool Triangles { get; }
+        private readonly bool[] _paired;
+        private readonly float _faceWidth;
+        private readonly float _handEdge;
+        internal bool IsTriangle(int index) => Triangles && _paired[index];
         internal bool SpansBothRows(int pad) => FullRowHiHat && pad == (int)EliteDrumNote.EliteDrumPad.HiHat;
         internal float StrikeOffsetFor(int pad) => ThinBands || !EliteDrumsPlayer.IsCymbal(pad)
             ? 0f : SpansBothRows(pad) ? BACK_ROW_OFFSET * .5f : BACK_ROW_OFFSET;
@@ -43,13 +48,15 @@ namespace YARG.Gameplay.Visuals
 
 
         internal EliteStaggeredRows(IReadOnlyDictionary<int, HighwayOrderingInfo> ordering, float roadWidth, bool lefty,
-            bool thinBands = false, bool dedicatedKicks = false, bool fullRowHiHat = false, bool cymbalsLeft = false)
+            bool thinBands = false, bool dedicatedKicks = false, bool fullRowHiHat = false, bool cymbalsLeft = false,
+            bool triangles = false, bool reduceTriangleGems = false)
         {
             ThinBands = thinBands;
-            FullRowHiHat = fullRowHiHat;
+            Triangles = triangles;
+            FullRowHiHat = fullRowHiHat || triangles;
             _roadWidth = roadWidth;
             // The kick beaters project inboard of both highway edges at the strike line.
-            float handEdge = roadWidth * .5f - (thinBands ? .055f : 0f);
+            _handEdge = roadWidth * .5f - (thinBands ? .055f : 0f);
             // Walk the saved columns before mirroring, ordering only the two members
             // of a shared column by the player's offset preference.
             var seats = ordering.Where(pair => HasSlot(pair.Key))
@@ -58,28 +65,46 @@ namespace YARG.Gameplay.Visuals
                 .ThenBy(group => group.Key.Cymbal == cymbalsLeft ? 0 : 1).ToArray();
             Count = seats.Length;
             var positions = new float[Count];
+            _paired = new bool[Count];
             float front = -1f, back = -1f, previous = -.5f;
             for (int i = 0; i < Count; i++)
             {
                 bool cymbal = seats[i].Key.Cymbal;
                 bool both = seats[i].Any(pair => SpansBothRows(pair.Key));
+                if (Triangles)
+                {
+                    bool shared = i > 0 && seats[i - 1].Key.Position == seats[i].Key.Position;
+                    bool nextShared = i + 1 < Count && seats[i + 1].Key.Position == seats[i].Key.Position;
+                    bool hatColumn = both || shared && seats[i - 1].Any(pair => SpansBothRows(pair.Key)) ||
+                        nextShared && seats[i + 1].Any(pair => SpansBothRows(pair.Key));
+                    _paired[i] = !hatColumn && (shared || nextShared);
+                    bool interlock = i > 0 && _paired[i] && _paired[i - 1];
+                    positions[i] = i == 0 ? 0f : previous + (interlock ? .5f : 1f);
+                    previous = positions[i];
+                    continue;
+                }
                 float occupied = both ? Math.Max(front, back) : cymbal ? back : front;
                 float center = Math.Max(previous + .5f, occupied + 1f);
                 positions[i] = previous = center;
                 if (!cymbal || both) front = center;
                 if (cymbal || both) back = center;
             }
-            float halfSpan = fullRowHiHat ? handEdge : roadWidth * .5f;
+            float halfSpan = FullRowHiHat ? _handEdge : roadWidth * .5f;
             float pitch = 2f * halfSpan / (previous + 1f);
-            float width = Math.Min(pitch, EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH);
+            _faceWidth = Math.Min(pitch, EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH);
+            float gemScale = triangles && reduceTriangleGems
+                ? seats.Select(seat => seat.Key.Position).Distinct().Count() / (float)Math.Ceiling(previous + 1f)
+                : 1f;
             for (int i = 0; i < Count; i++)
             {
                 float center = (positions[i] + .5f) * pitch - halfSpan;
-                float left = Math.Max(-handEdge, center - width * .5f);
-                float right = Math.Min(handEdge, center + width * .5f);
+                float width = _paired[i] ? _faceWidth * gemScale : _faceWidth;
+                float left = Math.Max(-_handEdge, center - width * .5f);
+                float right = Math.Min(_handEdge, center + width * .5f);
                 center = (left + right) * .5f;
                 bool both = seats[i].Any(pair => SpansBothRows(pair.Key));
                 float depth = both ? (ReceptorDepth(false) + ReceptorDepth(true)) * .5f : ReceptorDepth(seats[i].Key.Cymbal);
+                if (triangles && !_paired[i]) depth = 0f;
                 var slot = new Slot(i, lefty ? -center : center, right - left, depth);
                 foreach (var (key, info) in seats[i])
                 {
@@ -95,10 +120,10 @@ namespace YARG.Gameplay.Visuals
             _rest = _hands.Values.GroupBy(slot => slot.Index).OrderBy(group => group.Key)
                 .Select(group => group.First()).ToArray();
             _byCenter = _rest.OrderBy(slot => slot.Center).Select(slot => slot.Index).ToArray();
-            _spanningHat = fullRowHiHat && _hands.TryGetValue(hat, out var exclusive) ? exclusive.Index : -1;
+            _spanningHat = FullRowHiHat && _hands.TryGetValue(hat, out var exclusive) ? exclusive.Index : -1;
             _front = _byCenter.Where(i => _rest[i].ReceptorOffset <= 0 || i == _spanningHat).ToArray();
-            _leftLimit = Enumerable.Repeat(-handEdge, Count).ToArray();
-            _rightLimit = Enumerable.Repeat(handEdge, Count).ToArray();
+            _leftLimit = Enumerable.Repeat(-_handEdge, Count).ToArray();
+            _rightLimit = Enumerable.Repeat(_handEdge, Count).ToArray();
             // A note is placed at its arrival position for the whole approach.
             // Protect originally separated cross-row pairs even at different arrival times.
             for (int i = 0; i < Count; i++)
@@ -295,7 +320,12 @@ namespace YARG.Gameplay.Visuals
                 var a = _rest[_byCenter[i]];
                 var b = _rest[_byCenter[k]];
                 bool both = (occupied & (1 << a.Index)) != 0 && (occupied & (1 << b.Index)) != 0;
-                if (a.ReceptorOffset != b.ReceptorOffset && !both &&
+                if (Triangles && IsTriangle(a.Index) && IsTriangle(b.Index) && a.ReceptorOffset != b.ReceptorOffset && !both)
+                {
+                    gap[i, k] = Math.Min(_faceWidth * .25f, (Width(a) + Width(b)) * .25f);
+                    continue;
+                }
+                if (!Triangles && a.ReceptorOffset != b.ReceptorOffset && !both &&
                     a.Index != _spanningHat && b.Index != _spanningHat) continue;
                 gap[i, k] = (Width(a) + Width(b)) * .5f;
                 overlap |= b.Center - a.Center < gap[i, k] - .00001f;
@@ -353,6 +383,20 @@ namespace YARG.Gameplay.Visuals
                 result[slot.Index] = new Slot(slot.Index, (forward[i] + right[i]) * .5f, Width(slot) * scale, slot.ReceptorOffset);
             }
             return result;
+        }
+
+        internal float FaceWidth(Slot slot, double time)
+        {
+            if (!IsTriangle(slot.Index)) return slot.Width;
+            float width = Math.Min(_faceWidth, 2f * (_handEdge - Math.Abs(slot.Center)));
+            for (int i = Math.Max(0, slot.Index - 1); i <= Math.Min(Count - 1, slot.Index + 1); i++)
+            {
+                if (i == slot.Index) continue;
+                var neighbor = Sample(i, time);
+                float span = 2f * Math.Abs(neighbor.Center - slot.Center);
+                width = Math.Min(width, IsTriangle(i) ? span : span - neighbor.Width);
+            }
+            return Math.Max(0f, width);
         }
 
         internal bool TryGetHand(int pad, double time, out Slot slot)

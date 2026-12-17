@@ -48,7 +48,10 @@ namespace YARG.Gameplay.Visuals
         private static readonly int _color = Shader.PropertyToID("_Color");
         private static readonly int _baseColor = Shader.PropertyToID("_BaseColor");
 
-        internal void ShowThinBand(ThinBandShape shape)
+        private bool _triangleBoard;
+        private bool _candyFinish;
+
+        internal void ShowThinBand(ThinBandShape shape, bool triangleBoard = false, bool candy = false)
         {
             if (_band != null || _topMaterials.Count == 0) return;
             // Hide the opaque fret body while leaving its themed particles, lights and animator available.
@@ -58,17 +61,21 @@ namespace YARG.Gameplay.Visuals
             surface.layer = gameObject.layer;
             surface.transform.SetParent(transform, false);
             if (shape == ThinBandShape.Cymbal) surface.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            _singleRowBand = shape == ThinBandShape.SingleRow;
-            float depth = _singleRowBand ? .20f : .105f;
+            _triangleBoard = triangleBoard;
+            _candyFinish = candy;
+            _singleRowBand = shape == ThinBandShape.SingleRow && !triangleBoard;
+            float depth = triangleBoard ? .238f : _singleRowBand ? .20f : .105f;
             // Leave the same six-percent reveal on moving split seats as on single-row seats.
-            surface.transform.localScale = new Vector3(EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH * .94f, .022f, depth);
+            surface.transform.localScale = new Vector3(EliteDrumsRuntimeGeometry.AUTHORED_FRET_WIDTH * .94f, triangleBoard ? .025f : .022f, depth);
             surface.transform.localPosition = new Vector3(0f, .018f, 0f);
-            surface.GetComponent<MeshFilter>().sharedMesh = ThinBandMesh.For(shape);
+            surface.GetComponent<MeshFilter>().sharedMesh = triangleBoard
+                ? TriangleFretMesh.For(shape is ThinBandShape.Drum or ThinBandShape.Cymbal, candy)
+                : ThinBandMesh.For(shape);
             _band = surface.GetComponent<MeshRenderer>();
             var material = _topMaterials[0];
             _band.sharedMaterials = new[] { material, material, material };
             _bandTint = new MaterialPropertyBlock();
-            _bandTint.SetTexture("_BaseTex", ThinBandMesh.OutwardShade);
+            _bandTint.SetTexture("_BaseTex", triangleBoard ? TriangleFretMesh.Finish(candy) : ThinBandMesh.OutwardShade);
             _bandTint.SetFloat("_ShineAmount", 0f);
             _band.SetPropertyBlock(_bandTint, 0);
             UpdateBandColors();
@@ -80,7 +87,17 @@ namespace YARG.Gameplay.Visuals
             _band.GetPropertyBlock(_bandTint, 0);
             SetBandSplitTint(_bandCymbalColor);
             _band.SetPropertyBlock(_bandTint, 0);
-            SetBandTint(1, _bandColor * .78f, _bandCymbalColor * .78f);
+            if (_triangleBoard)
+            {
+                var edge = _bandColor * 1.52f;
+                if (_candyFinish) edge = UnityEngine.Color.Lerp(edge, UnityEngine.Color.white, .19f);
+                SetBandTint(0, edge, default);
+                SetBandTint(1, _candyFinish ? _bandColor * 1.05f : new UnityEngine.Color(.54f, .55f, .59f), default);
+            }
+            else
+            {
+                SetBandTint(1, _bandColor * .78f, _bandCymbalColor * .78f);
+            }
             UpdateBandPulse();
         }
 
@@ -121,7 +138,7 @@ namespace YARG.Gameplay.Visuals
         private UnityEngine.Color BandPulseColor(UnityEngine.Color color)
         {
             float intensity = _bandRemaining / .13f;
-            var rest = color * .53f;
+            var rest = color * (_triangleBoard ? (_candyFinish ? .86f : .32f) : .53f);
             var flash = _bandMiss ? rest * .4f : UnityEngine.Color.Lerp(color, UnityEngine.Color.white, .75f) * 1.6f;
             var baseTint = _bandHeld || _bandPressed ? UnityEngine.Color.Lerp(rest, UnityEngine.Color.white, .25f) : rest;
             return UnityEngine.Color.Lerp(baseTint, flash, intensity);
