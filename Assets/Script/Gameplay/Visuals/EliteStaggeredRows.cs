@@ -26,6 +26,7 @@ namespace YARG.Gameplay.Visuals
         internal bool ThinBands { get; }
         internal bool FullRowHiHat { get; }
         internal bool Triangles { get; }
+        internal bool MoveFrets { get; }
         private readonly bool[] _paired;
         private readonly float _faceWidth;
         private readonly float _handEdge;
@@ -49,10 +50,11 @@ namespace YARG.Gameplay.Visuals
 
         internal EliteStaggeredRows(IReadOnlyDictionary<int, HighwayOrderingInfo> ordering, float roadWidth, bool lefty,
             bool thinBands = false, bool dedicatedKicks = false, bool fullRowHiHat = false, bool cymbalsLeft = false,
-            bool triangles = false, bool reduceTriangleGems = false)
+            bool triangles = false, bool reduceTriangleGems = false, bool moveFrets = true)
         {
             ThinBands = thinBands;
             Triangles = triangles;
+            MoveFrets = moveFrets;
             FullRowHiHat = fullRowHiHat || triangles;
             _roadWidth = roadWidth;
             // The kick beaters project inboard of both highway edges at the strike line.
@@ -126,7 +128,7 @@ namespace YARG.Gameplay.Visuals
             _rightLimit = Enumerable.Repeat(_handEdge, Count).ToArray();
             // A note is placed at its arrival position for the whole approach.
             // Protect originally separated cross-row pairs even at different arrival times.
-            for (int i = 0; i < Count; i++)
+            for (int i = 0; MoveFrets && !Triangles && i < Count; i++)
             for (int k = i + 1; k < Count; k++)
             {
                 var a = _rest[_byCenter[i]];
@@ -244,10 +246,10 @@ namespace YARG.Gameplay.Visuals
                     }
                 }
             }
-            Extend(Enumerable.Range(0, onsets.Length).ToArray(), .425);
+            if (MoveFrets) Extend(Enumerable.Range(0, onsets.Length).ToArray(), .425);
             var chain = new List<int>();
             var linkedFromPrevious = new bool[onsets.Length];
-            if (sustains != null)
+            if (MoveFrets && sustains != null)
             {
                 uint? previousEnd = null;
                 foreach (var sustain in sustains)
@@ -292,6 +294,7 @@ namespace YARG.Gameplay.Visuals
                 previous = time;
             }
             if (_times.Count != 0) Key(previous + approach, _rest);
+            if (!MoveFrets) return;
 
             // Keep a repeated chord's pose through a brief run of ordinary hits.
             // Pairs separated at rest remain separated in every packed pose.
@@ -320,9 +323,10 @@ namespace YARG.Gameplay.Visuals
                 var a = _rest[_byCenter[i]];
                 var b = _rest[_byCenter[k]];
                 bool both = (occupied & (1 << a.Index)) != 0 && (occupied & (1 << b.Index)) != 0;
-                if (Triangles && IsTriangle(a.Index) && IsTriangle(b.Index) && a.ReceptorOffset != b.ReceptorOffset && !both)
+                if (!MoveFrets && !both) continue;
+                if (Triangles && !both && (IsTriangle(a.Index) || IsTriangle(b.Index)))
                 {
-                    gap[i, k] = Math.Min(_faceWidth * .25f, (Width(a) + Width(b)) * .25f);
+                    gap[i, k] = _faceWidth * .25f;
                     continue;
                 }
                 if (!Triangles && a.ReceptorOffset != b.ReceptorOffset && !both &&
@@ -428,7 +432,7 @@ namespace YARG.Gameplay.Visuals
 
         internal float[] GetKickBoundaries(double time)
         {
-            if (_times.Count == 0) return KickBoundaries;
+            if (!MoveFrets || _times.Count == 0) return KickBoundaries;
             var seams = new float[_front.Length + 1];
             for (int i = 1; i < _front.Length; i++)
                 seams[i] = .5f + (Sample(_front[i-1], time).Center + Sample(_front[i], time).Center) / (2 * _roadWidth);

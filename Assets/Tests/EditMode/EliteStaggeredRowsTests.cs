@@ -252,6 +252,36 @@ namespace YARG.Tests.EditMode
             Assert.That(Slot(full, Pad.Ride).Width, Is.EqualTo(1.89f / 8).Within(.00001f));
         }
 
+        [TestCase(false, false, true, true)]
+        [TestCase(false, true, true, true)]
+        [TestCase(true, false, true, true)]
+        [TestCase(true, true, true, true)]
+        [TestCase(false, true, true, false)]
+        [TestCase(true, true, true, false)]
+        [TestCase(false, false, false, false)]
+        [TestCase(true, false, false, false)]
+        public void SplitPairsKeepTheirWidthsEvenAtTheRail(bool lefty, bool reduced, bool triangles, bool moveFrets)
+        {
+            var rows = Make(EliteDrumsLayoutPreset.Compact, lefty, thin: true, both: true,
+                triangles: triangles, reduced: reduced, moveFrets: moveFrets);
+            var pads = new[] { Pad.Tom1, Pad.LeftCrash, Pad.Tom2, Pad.Ride, Pad.Tom3, Pad.RightCrash };
+            EliteDrumNote Hit(Pad pad) => new(pad, DrumNoteType.Neutral, EliteDrumsHatState.Indifferent,
+                EliteDrumsHatPedalType.Stomp, false, DrumNoteFlags.None, NoteFlags.None, EliteDrumsChannelFlag.None, 1, 960, false);
+            for (int i = 1; i < pads.Length; i++)
+            {
+                var chord = Hit(pads[i - 1]);
+                chord.AddChildNote(Hit(pads[i]));
+                rows.GetType().GetMethod("PlanCollisions", FIELDS).Invoke(rows, new object[]
+                    { new[] { chord }, (Func<EliteDrumNote, int>) (n => n.Pad), null, null, false });
+                var a = Slot(rows, pads[i - 1], 1);
+                var b = Slot(rows, pads[i], 1);
+                Assert.That(a.Width, Is.EqualTo(Slot(rows, pads[i - 1]).Width).Within(.00001f), pads[i - 1].ToString());
+                Assert.That(b.Width, Is.EqualTo(Slot(rows, pads[i]).Width).Within(.00001f));
+                Assert.That(Math.Abs(a.X - b.X), Is.EqualTo((a.Width + b.Width) / 2).Within(.00001f));
+                Assert.That(Math.Max(Math.Abs(a.X), Math.Abs(b.X)) + a.Width / 2, Is.LessThanOrEqualTo(.94501f));
+            }
+        }
+
         [TestCase(false, false)]
         [TestCase(true, false)]
         [TestCase(false, true)]
@@ -294,7 +324,7 @@ namespace YARG.Tests.EditMode
         }
 
         private static object Make(EliteDrumsLayoutPreset preset, bool lefty, bool thin = false, bool both = false, bool cymbalsLeft = false,
-            bool triangles = false, bool reduced = false)
+            bool triangles = false, bool reduced = false, bool moveFrets = true)
         {
             var assembly = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetType("YARG.Gameplay.Visuals.FretArray") != null);
             var info = assembly.GetType("YARG.Gameplay.Visuals.HighwayOrderingInfo", true);
@@ -308,7 +338,7 @@ namespace YARG.Tests.EditMode
                 ordering[i] = Activator.CreateInstance(info, position, logical + 1);
             }
             return Activator.CreateInstance(assembly.GetType("YARG.Gameplay.Visuals.EliteStaggeredRows", true),
-                FIELDS, null, new object[] { ordering, 2f, lefty, thin, false, both, cymbalsLeft, triangles, reduced }, null);
+                FIELDS, null, new object[] { ordering, 2f, lefty, thin, false, both, cymbalsLeft, triangles, reduced, moveFrets }, null);
         }
 
         private static (float X, float Z, float Width) Slot(object rows, Pad pad, double? time = null)

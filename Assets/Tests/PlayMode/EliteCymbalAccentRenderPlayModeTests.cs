@@ -245,21 +245,27 @@ namespace YARG.Tests.PlayMode
             }
         }
 
-        private static readonly (int Lanes, bool Fiesta)[] TriangleBoards = { (5, false), (5, true), (8, false), (8, true) };
+        private static readonly (int Lanes, bool Fiesta, bool Move, bool Triangles)[] SplitBoards =
+        {
+            (5, false, false, true), (5, true, false, true), (5, false, true, true), (5, true, true, true),
+            (8, false, false, true), (8, true, true, true),
+            (5, false, false, false), (5, true, false, false), (5, false, true, false), (5, true, true, false)
+        };
 
         [UnityTest]
-        public IEnumerator TriangleCollisionOnHighway([ValueSource(nameof(TriangleBoards))] (int Lanes, bool Fiesta) board)
+        public IEnumerator SplitCollisionOnHighway([ValueSource(nameof(SplitBoards))] (int Lanes, bool Fiesta, bool Move, bool Triangles) board)
         {
             var profile = new YargProfile
             {
-                EliteRows = EliteRowArrangement.Triangles, MoveThinBands = true,
+                EliteRows = board.Triangles ? EliteRowArrangement.Triangles : EliteRowArrangement.ThinBands,
+                FullRowHiHat = true, MoveThinBands = board.Move,
                 ReduceTriangleGems = true, AutomaticFretColors = true
             };
             yield return BuildElitePreview(true, board.Lanes, highwayProfile: profile, fiesta: board.Fiesta);
             Set(_player, "AutomaticFretColors", true);
             Call(_player, "RefreshColors", ColorProfile.Fiesta);
             var frets = Field(_player, "_splitFrets");
-            Assert.That(Get(frets, "ThinBandDivider"), Is.Null);
+            Assert.That(Get(frets, "ThinBandDivider") == null, Is.EqualTo(board.Triangles));
             var receptors = (IDictionary) Field(frets, "_frets");
             var tom = ((Component) receptors[(int) YARG.Core.Chart.EliteDrumNote.EliteDrumPad.Tom2]).transform;
             var ride = ((Component) receptors[(int) YARG.Core.Chart.EliteDrumNote.EliteDrumPad.Ride]).transform;
@@ -287,10 +293,16 @@ namespace YARG.Tests.PlayMode
                 Set(_player, "PreviewTime", arrival - remaining);
                 Call(frets, "UpdateThinBands", Get(_player, "PreviewRows"), arrival - remaining);
                 string path = string.IsNullOrEmpty(directory) ? null :
-                    Path.Combine(directory, $"{board.Lanes}-{board.Fiesta}-{Math.Round(remaining * 100)}.png");
+                    Path.Combine(directory, $"{profile.EliteRows}-{board.Lanes}-{board.Fiesta}-{board.Move}-{Math.Round(remaining * 100)}.png");
                 yield return AssertChordVisible(notes, path, true);
             }
-            if (board.Lanes == 5) Assert.That(Gap(), Is.GreaterThan(rest * 1.2f));
+            if (board.Lanes == 5)
+            {
+                float separation = Mathf.Abs(notes[0].transform.localPosition.x - notes[1].transform.localPosition.x);
+                float minimum = board.Triangles ? rest * 5f / 3f : rest * (board.Move ? 1.2f : 2f);
+                Assert.That(separation, Is.GreaterThanOrEqualTo(minimum - .0001f));
+            }
+            if (board.Lanes == 5 && profile.MoveThinBands) Assert.That(Gap(), Is.GreaterThan(rest * 1.2f));
             else Assert.That(Gap(), Is.EqualTo(rest).Within(.0001f));
         }
 

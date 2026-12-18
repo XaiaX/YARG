@@ -118,8 +118,8 @@ namespace YARG.Settings.Preview
                 ? EliteDrumsPlayer.SECOND_KICK_RECEPTOR : note.Pad;
             if (PreviewRows != null)
             {
-                if (PreviewRows.ThinBands && profile.MoveThinBands)
-                    PreviewRows.PlanCollisions(_layoutOnsets, Receptor, expandFlams: profile.DynamicFretWidths && profile.ExpandFretsForFlams);
+                if (PreviewRows.ThinBands)
+                    PreviewRows.PlanCollisions(_layoutOnsets, Receptor, expandFlams: profile.MoveThinBands && profile.DynamicFretWidths && profile.ExpandFretsForFlams);
                 return;
             }
             int Column(int key) => _previewOrdering.TryGetValue(key, out var receptor) ? receptor.Position : 0;

@@ -706,7 +706,7 @@ namespace YARG.Gameplay.Player
 
         private void PrepareRollLayout(EliteDrumsEngine engine)
         {
-            if (StaggeredRows?.ThinBands == true && Player.Profile.MoveThinBands)
+            if (StaggeredRows?.ThinBands == true)
                 StaggeredRows.PlanCollisions(NoteTrack.Notes, GetReceptorKey, GetRollStrips(), engine?.HiHatSustains, ExpandThinBandFlams);
             var cadence = Player.Profile.OpenHatPulseCadence;
             _openHatPulsePlan = cadence == DrumOpenHatPulseCadence.Auto && SyncTrack != null

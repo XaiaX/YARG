@@ -161,6 +161,7 @@ namespace YARG.Gameplay.Visuals
 
         internal void UpdateThinBands(EliteStaggeredRows rows, double time)
         {
+            if (!rows.MoveFrets) return;
             foreach (var (pad, target) in _thinBands)
             {
                 if (!rows.TryGetHand(pad, time, out var slot)) continue;
