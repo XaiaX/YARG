@@ -24,7 +24,7 @@ from stage_elite_drums import (
 
 SOURCE_FILES = ('rb3dx_base_updates.yargup', 'expert_plus_updates.yargup')
 OUTPUT_NAME = PLAYER_UPDATES_NAME
-RECORD_NAME = 'rb3dx_plus_updates_sources.json'
+RECORD_NAME = 'rb3dx_updates_sources.json'
 ORIGINAL_DRUMS = 'rock_band_source_exports_drums.yargup'
 REFERENCE_RECORD = 'reference_drum_parts_sources.json'
 REFERENCE_RECORD_VERSION = 2

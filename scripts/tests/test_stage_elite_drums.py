@@ -72,7 +72,8 @@ class EliteReleaseTests(unittest.TestCase):
             build.write_bytes(b'keep this build')
             result = stage_elite_drums.stage_release(source, stage)
             self.assertEqual(result, stage)
-            current_files = {*stage_elite_drums.RELEASE_FILES, build.name}
+            current_files = {'elite_updates_hand_edited.yargup', 'elite_updates_combined.yargup',
+                             'hand_edited_songs.txt', build.name}
             self.assertEqual({path.name for path in stage.iterdir()}, current_files)
             name = stage_elite_drums.RELEASE_FILES[0]
             (source / name).write_text('newest')

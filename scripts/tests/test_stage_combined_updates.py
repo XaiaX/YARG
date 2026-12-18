@@ -64,7 +64,7 @@ class CombinedUpdatesTests(unittest.TestCase):
         old_package.write_bytes(b'old release')
         old_record.write_bytes(b'old source record')
         self.assertEqual(self.run_stage(), (True, True))
-        self.assertEqual(self.output.name, 'rb3dx_plus_updates.yargup')
+        self.assertEqual(self.output.name, 'rb3dx_updates.yargup')
         self.assertEqual(self.output.read_bytes(), b'rb3dx|expert')
         self.assertEqual(self.reference.read_bytes(), b'rock-band|drums-from|rb3dx|expert')
         self.assertFalse(old_package.exists())

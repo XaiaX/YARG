@@ -21,8 +21,8 @@ from elite_release import checked_omissions, format_playlist, overlay, song_labe
 
 
 REFERENCE_DRUM_PARTS = 'reference_drum_parts.yargup'
-PLAYER_UPDATES_NAME = 'rb3dx_plus_updates.yargup'
-RELEASE_FILES = ('elite_drums_plus_hand_edited.yargup', 'elite_drums_plus_combined.yargup', 'hand_edited_songs.txt')
+PLAYER_UPDATES_NAME = 'rb3dx_updates.yargup'
+RELEASE_FILES = ('elite_updates_hand_edited.yargup', 'elite_updates_combined.yargup', 'hand_edited_songs.txt')
 GENERATION_OPTIONS = ('--recover-malformed',)
 STAGING = Path('/Volumes/media/scratch/yarg/builds/release-staging')
 EDIT_ROOT = Path.home() / 'Local/YARG/Edits'
