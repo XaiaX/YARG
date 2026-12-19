@@ -590,7 +590,13 @@ namespace YARG.Menu.Settings
             foreach (var theme in themes.DefaultPresets.Concat(themes.CustomPresets))
             {
                 bool selected = theme.Id == current.Id;
-                dialog.AddListButton(selected ? $"✓ {theme.Name}" : theme.Name, () =>
+                string label = selected ? $"✓ {theme.Name}" : theme.Name;
+                if (theme.DefaultPreset)
+                {
+                    label = CustomContent.FormatDefaultPresetName(label);
+                }
+
+                dialog.AddListButton(label, () =>
                 {
                     if (selected) return;
                     select(theme);

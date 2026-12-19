@@ -217,7 +217,19 @@ namespace YARG.Tests.PlayMode
                 .SetValue(_dialogManager, AssetDatabase.LoadAssetAtPath<GameObject>(
                     "Assets/Prefabs/Menu/Common/Dialogs/ListDialog.prefab").GetComponent(listType));
             yield return null;
-            menu.GetType().GetMethod("ChoosePreviewTheme", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(menu, null);
+            var themes = Production("YARG.Settings.Customization.CustomContentManager").GetField("ThemePresets").GetValue(null);
+            var custom = (IList)themes.GetType().GetProperty("CustomPresets").GetValue(themes);
+            var name = ((BasePreset)fiesta).Name;
+            var imported = ((BasePreset)fiesta).CopyWithNewName(name);
+            custom.Add(imported);
+            try
+            {
+                menu.GetType().GetMethod("ChoosePreviewTheme", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(menu, null);
+            }
+            finally
+            {
+                custom.Remove(imported);
+            }
             var dialog = _dialogRoot.GetComponentInChildren(listType);
             Assert.That(dialog, Is.Not.Null);
             var buttons = ((Transform)Field(dialog, "_listContainer"))
@@ -228,7 +240,9 @@ namespace YARG.Tests.PlayMode
                 var text = button.GetType().GetProperty("Text").GetValue(button);
                 return (string)text.GetType().GetProperty("text").GetValue(text);
             }
-            var target = buttons.Single(b => Label(b) == ((BasePreset)original).Name);
+            Assert.That(buttons.Select(Label), Does.Contain($"<color=#1CCFFF>✓ {name}</color>"));
+            Assert.That(Label(buttons.Last()), Is.EqualTo(name));
+            var target = buttons.Single(b => Label(b) == $"<color=#1CCFFF>{((BasePreset)original).Name}</color>");
             InvokeBoundaryDialogButton(target);
             Assert.That(Field(menu, "_previewTheme"), Is.SameAs(original));
             var builder = Field(menu, "_previewBuilder");
@@ -237,7 +251,6 @@ namespace YARG.Tests.PlayMode
             Assert.That(_boundaryPreferenceWrites, Is.Zero);
             Assert.That(profile.ThemePreset, Is.EqualTo(((BasePreset)original).Id));
             menu.gameObject.SetActive(false);
-            var themes = Production("YARG.Settings.Customization.CustomContentManager").GetField("ThemePresets").GetValue(null);
             var saved = themes.GetType().GetMethod("GetPresetById").Invoke(themes, new object[] { profile.ThemePreset });
             InitializeBoundaryProfile(menu, EliteDrumsLayoutPreset.Compact, saved);
             Assert.That(Field(menu, "_previewTheme"), Is.SameAs(original));

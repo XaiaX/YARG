@@ -99,16 +99,16 @@ Shader "YARG/Fourteen Night Fiesta/Note"
                     float cosine = dot(disc, float2(-0.60, -0.80)) / max(radial, 0.004);
                     float reflection = smoothstep(0.22, 0.94, cosine);
                     float glint = smoothstep(0.83, 1.0, cosine);
-                    float aa = max(fwidth(radial), 0.006);
-                    float lip = smoothstep(0.84 - aa, 0.878 + aa, radial) *
-                        (1.0 - smoothstep(0.92 - aa, 0.98 + aa, radial));
+                    float aa = clamp(fwidth(radial) * 0.42, 0.004, 0.024);
+                    half lip = smoothstep(0.88 - aa, 0.88 + aa, radial);
+                    half rimGain = lerp(0.32h, 0.49h, smoothstep(0.96, 1.0, radial));
                     bellGain = lerp(0.60h, 0.072h + 0.95h * reflection, _BellContrast);
                     half3 lacquer = lane * bellGain + (lane * 0.38h + 0.20h) * glint * _BellContrast;
-                    half3 edge = lerp(lane, 1.0h, 0.38h) * 1.32h;
+                    half3 edge = lane * rimGain;
                     half direction = _CymbalFlamPulse.x > 0 && input.xOS > 0 ? -1.0h : _FiestaPulseAxes.x;
                     surface = _Gain * input.tint * FiestaSurface(lerp(lacquer, edge, lip), lane,
                         input.uv, normal, normalize(input.view), half2(direction, _FiestaPulseAxes.y));
-                    bellGain = lerp(bellGain, 1.05h, lip);
+                    bellGain = lerp(bellGain, rimGain, lip);
                 }
                 // Compress HDR emission so neighboring ghost markings survive the highway bloom pass.
                 half3 glow = max(0, _EmissionColor.rgb);
@@ -116,7 +116,7 @@ Shader "YARG/Fourteen Night Fiesta/Note"
                 half3 pulsed, pulsedGlow;
                 YargCymbalFlamPulse_half(half3(input.xOS,0,0), _CymbalFlamPulse, surface,
                     glow * input.tint * (_Gain * bellGain), pulsed, pulsedGlow);
-                return half4(pulsed + pulsedGlow, saturate(_Color.a));
+                return half4(pulsed + pulsedGlow + input.tint * lane * (0.065h * _Annulus), saturate(_Color.a));
             }
             ENDHLSL
         }

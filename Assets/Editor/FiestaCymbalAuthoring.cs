@@ -106,7 +106,13 @@ namespace YARG.Editor
                     var geometry = top.transform.parent;
                     Vector3 baseScale = geometry.localScale;
                     float width = Width(root);
-                    UseReducedCrown(top, reduced);
+                    foreach (var part in top.GetComponentsInChildren<MeshFilter>(true))
+                    {
+                        if (part != top && part.name != "Accent ring") continue;
+                        string path = $"{MESHES}/High{dynamic} {part.name} Reduced.asset";
+                        part.sharedMesh = AssetDatabase.LoadAssetAtPath<Mesh>(path)
+                            ?? throw new InvalidOperationException($"Missing authored Fiesta cymbal mesh at {path}");
+                    }
                     foreach (var style in new[] { VisualStyle.FourLaneDrums, VisualStyle.FiveLaneDrums })
                     {
                         var originals = theme.GetNoteModelsForVisualStyle(style, false);

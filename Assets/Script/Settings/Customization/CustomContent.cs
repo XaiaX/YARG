@@ -54,6 +54,8 @@ namespace YARG.Settings.Customization
         public abstract void ExportPreset(BasePreset preset, string path);
         public abstract BasePreset ImportPreset(string path);
 
+        internal static string FormatDefaultPresetName(string name) => $"<color=#1CCFFF>{name}</color>";
+
         /// <summary>
         /// Adds all of the presets to the specified dropdown.
         /// </summary>
@@ -69,7 +71,7 @@ namespace YARG.Settings.Customization
             // Add defaults
             foreach (var preset in DefaultBasePresets)
             {
-                dropdown.options.Add(new($"<color=#1CCFFF>{preset.Name}</color>"));
+                dropdown.options.Add(new(FormatDefaultPresetName(preset.Name)));
                 list.Add(preset);
             }
 
