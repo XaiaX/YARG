@@ -8,6 +8,8 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Layouts;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using YARG.Core;
@@ -252,6 +254,54 @@ namespace YARG.Tests.PlayMode
             yield break;
 #endif
         }
+
+#if UNITY_EDITOR
+        [UnityTest]
+        public IEnumerator ReopeningPedalBindingPreservesPressPoint(
+            [Values("HiHatPedalStateBinding", "HiHatPositionBinding")] string bindingType)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Prefabs/Menu/ProfileInfo/EditBinds/SingleBindViews/SingleButtonBindView.prefab");
+            var device = InputSystem.AddDevice(new InputDeviceDescription
+            {
+                interfaceName = "Minis", product = "Pedal calibration", capabilities = "{\"channel\":9}"
+            });
+            try
+            {
+                var binding = Activator.CreateInstance(Production("YARG.Input." + bindingType));
+                var cc = device.GetType().GetMethod("GetControl").Invoke(device, new object[] { 4 });
+                var add = binding.GetType().GetMethod("AddControl", new[] { typeof(InputControl) });
+                Assert.That(add.Invoke(binding, new[] { cc }), Is.True);
+                var controls = (IEnumerable)binding.GetType().GetProperty("Bindings").GetValue(binding);
+                var pedal = controls.Cast<object>().Single();
+                var pressPoint = pedal.GetType().GetProperty("PressPoint");
+                var viewType = Production("YARG.Menu.ProfileInfo.SingleButtonBindView");
+
+                foreach (float threshold in new[] { 0.63f, 0.91f })
+                {
+                    _menu = UnityEngine.Object.Instantiate(prefab);
+                    var view = _menu.GetComponent(viewType);
+                    var saved = (float)pressPoint.GetValue(pedal);
+                    viewType.GetMethod("Init").Invoke(view, new[] { binding, pedal });
+                    yield return null;
+                    Assert.That(pressPoint.GetValue(pedal), Is.EqualTo(saved));
+                    var slider = Field(view, "_pressPointSlider");
+                    var value = slider.GetType().GetProperty("Value");
+                    Assert.That(value.GetValue(slider), Is.EqualTo(saved));
+                    var display = Field(view, "_valueDisplay");
+                    Assert.That(display.GetType().GetProperty("PressPoint").GetValue(display), Is.EqualTo(saved));
+                    value.SetValue(slider, threshold);
+                    UnityEngine.Object.Destroy(_menu);
+                    yield return null;
+                    Assert.That(pressPoint.GetValue(pedal), Is.EqualTo(threshold));
+                }
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(device);
+            }
+        }
+#endif
 
         [UnityTearDown]
         public IEnumerator TearDown()

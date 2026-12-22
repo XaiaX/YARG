@@ -28,9 +28,9 @@ namespace YARG.Menu.ProfileInfo
 
             // Set with notify for propogation to other components
             _invertToggle.isOn = singleBinding.Inverted;
+            _pressPointSlider.Value = singleBinding.PressPoint;
             if (binding is HiHatPositionBinding)
                 _pressPointSlider.MinimumValue = HiHatPositionBinding.MIN_CLOSED_THRESHOLD;
-            _pressPointSlider.Value = singleBinding.PressPoint;
             _debounceModeDropdown.value = (int) singleBinding.DebounceMode;
             _debounceSlider.Value = singleBinding.DebounceThreshold;
 
