@@ -31,7 +31,7 @@ namespace YARG.Menu.HighwayConfiguration
             ("FretColorSettings", new[] { nameof(YargProfile.AutomaticFretColors), nameof(YargProfile.FretGradient),
                 nameof(YargProfile.UseSplashColorForPedalLanes) }),
             ("PedalJudgingSettings", new[] { nameof(YargProfile.PedalMode), nameof(YargProfile.HiHatClosureForgiveness),
-                nameof(YargProfile.HatClatterEarlyMs), nameof(YargProfile.HatClatterLateMs), nameof(YargProfile.LenientHatArticulation) }),
+                nameof(YargProfile.HiHatClosureWindowMs), nameof(YargProfile.HatClatterEarlyMs), nameof(YargProfile.HatClatterLateMs), nameof(YargProfile.LenientHatArticulation) }),
             ("KickGuideSettings", new[] { nameof(YargProfile.KickEdgeCue), nameof(YargProfile.KickBeaterCue),
                 nameof(YargProfile.KickWarningThroughMeasures), nameof(YargProfile.KickWarningSparks), nameof(YargProfile.StaggerKickWarningSparks) }),
             ("MarkerSettings", new[] { nameof(YargProfile.MarkerFrequency), nameof(YargProfile.MarkExpandingFrets),
@@ -221,6 +221,7 @@ namespace YARG.Menu.HighwayConfiguration
         {
             string key = page switch
             {
+                "PedalJudgingSettings" => ForgivenessEnabled ? "HatWindowHint" : "HatWindowDisabledHint",
                 "MarkerSettings" when !UsesSingleRow => "SplitMarkerHint",
                 "MarkerSettings" when _moreProfile.MarkerFrequency == EliteMarkerFrequency.DuringExpansion &&
                     !_moreProfile.DynamicFretWidths && _moreProfile.FretActivityMode == EliteFretActivityMode.Off => "FixedMarkerHint",
@@ -233,8 +234,13 @@ namespace YARG.Menu.HighwayConfiguration
             return key == null ? string.Empty : Localize.Key("Menu.EliteLayout." + key);
         }
 
+        private bool ForgivenessEnabled => _moreProfile.HiHatClosureForgiveness ??
+            YARG.Settings.SettingsManager.Settings?.EliteHiHatClosureForgiveness.Value ?? true;
+
         private bool MoreSettingApplies(string setting) => setting switch
         {
+            nameof(YargProfile.HiHatClosureWindowMs) or nameof(YargProfile.HatClatterEarlyMs)
+                or nameof(YargProfile.HatClatterLateMs) => ForgivenessEnabled,
             nameof(YargProfile.KickWarningThroughMeasures) => KickEdges != EliteKickEdgeCue.Off || KickBeaters != EliteKickBeaterCue.Off,
             nameof(YargProfile.KickWarningSparks) => KickEdges == EliteKickEdgeCue.Embers,
             nameof(YargProfile.StaggerKickWarningSparks) => KickEdges == EliteKickEdgeCue.Embers &&

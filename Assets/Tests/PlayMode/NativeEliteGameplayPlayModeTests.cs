@@ -210,9 +210,11 @@ namespace YARG.Tests.PlayMode
                 Assert.That(((DrumsEngineParameters)on.BaseParameters).HiHatClosureSuppression, Is.True);
                 Assert.That(((DrumsEngineParameters)on.BaseParameters).HiHatClosureWindow, Is.EqualTo(.03));
                 var profile = (YargProfile)_session.GetType().GetProperty("Profile").GetValue(_session);
+                profile.HiHatClosureWindowMs = 45;
                 profile.HatClatterEarlyMs = 65;
                 profile.HatClatterLateMs = 10;
                 var custom = (DrumsEngineParameters)CreateRegisteredEngine().BaseParameters;
+                Assert.That(custom.HiHatClosureWindow, Is.EqualTo(.045));
                 Assert.That(custom.ClatterEarlyMs, Is.EqualTo(65));
                 Assert.That(custom.ClatterLateMs, Is.EqualTo(10));
                 Assert.That(((DrumsEngineParameters)on.BaseParameters).ClatterEarlyMs, Is.EqualTo(50));
@@ -224,6 +226,7 @@ namespace YARG.Tests.PlayMode
                     "Enabled live setting must not change an old/off replay");
                 value.SetValue(toggle, false);
                 parameterOverride.SetValue(_session, ((DrumsEngineParameters)on.BaseParameters));
+                Assert.That(((DrumsEngineParameters)CreateRegisteredEngine().BaseParameters).HiHatClosureWindow, Is.EqualTo(.03));
                 Assert.That(((DrumsEngineParameters)CreateRegisteredEngine().BaseParameters).HiHatClosureSuppression, Is.True,
                     "Disabled live setting must not change an enabled replay");
             }

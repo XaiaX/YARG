@@ -9,6 +9,7 @@ using YARG.Core;
 using YARG.Core.Chart;
 using YARG.Core.Engine;
 using YARG.Core.Engine.Drums;
+using YARG.Core.Engine.Drums.Engines;
 using YARG.Core.Engine.Guitar;
 using YARG.Core.Engine.Keys;
 using YARG.Core.Logging;
@@ -346,6 +347,9 @@ namespace YARG.Gameplay.HUD
                     guitarEngine.OnStarPowerPhraseMissed += guitarStarPowerMissed;
                     _unsubscribeActions.Add(() => guitarEngine.OnStarPowerPhraseMissed -= guitarStarPowerMissed);
                     break;
+                case EliteDrumsEngine eliteEngine:
+                    SubscribeToEliteDrums(eliteEngine, engineId);
+                    break;
                 case DrumsEngine drumsEngine:
                     DrumsEngine.NoteHitEvent drumsNoteHit = (_, note) =>
                     {
@@ -391,6 +395,23 @@ namespace YARG.Gameplay.HUD
                         fiveLaneKeysEngine.OnStarPowerPhraseMissed -= fiveLaneKeysStarPowerMissed);
                     break;
             }
+        }
+
+        private void SubscribeToEliteDrums(EliteDrumsEngine engine, int engineId)
+        {
+            void Hit(int index, EliteDrumNote note) => OnNoteHit(engineId, note, true);
+            void Assisted(EliteDrumNote note) => OnNoteHit(engineId, note, true);
+            void Missed(EliteDrumNote note) => OnStarPowerPhraseMissed(note, engineId);
+
+            engine.OnNoteHit += Hit;
+            engine.OnPedalAssisted += Assisted;
+            engine.OnStarPowerPhraseMissed += Missed;
+            _unsubscribeActions.Add(() =>
+            {
+                engine.OnNoteHit -= Hit;
+                engine.OnPedalAssisted -= Assisted;
+                engine.OnStarPowerPhraseMissed -= Missed;
+            });
         }
 
         private void OnStarPowerPhraseMissed<T>(T note, int engineId) where T : Note<T>

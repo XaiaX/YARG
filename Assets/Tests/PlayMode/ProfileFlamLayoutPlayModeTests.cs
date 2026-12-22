@@ -71,6 +71,55 @@ namespace YARG.Tests.PlayMode
             finally { UnityEngine.Object.DestroyImmediate(host); }
         }
 
+        [Test]
+        public void HatForgivenessWindowsFollowTheSelectedProfile()
+        {
+            var host = new GameObject("Pedal settings test");
+            host.SetActive(false);
+            try
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Menu/ProfileList/ProfileListMenu.prefab");
+                var instance = UnityEngine.Object.Instantiate(prefab, host.transform);
+                var type = Type.GetType("YARG.Menu.ProfileList.ProfileSidebar, Assembly-CSharp", true);
+                var sidebar = instance.GetComponentInChildren(type, true);
+                var rows = ((GameObject)type.GetField("_sidebarContent", INSTANCE).GetValue(sidebar)).transform;
+                var dropdown = type.GetField("_flamLayoutDropdown", INSTANCE).FieldType;
+                var value = dropdown.GetProperty("value");
+                void Show(YargProfile profile)
+                {
+                    type.GetField("_profile", INSTANCE).SetValue(sidebar, profile);
+                    type.GetMethod("RefreshPedalJudging", INSTANCE).Invoke(sidebar, null);
+                }
+
+                var first = new YargProfile { GameMode = GameMode.EliteDrums };
+                var second = new YargProfile { GameMode = GameMode.EliteDrums };
+                Show(first);
+                var row = rows.Find(nameof(YargProfile.HiHatClosureWindowMs));
+                Assert.That(row, Is.Not.Null);
+                var menu = Type.GetType("YARG.Menu.HighwayConfiguration.EliteDrumsLayoutMenu, Assembly-CSharp", true);
+                var grouped = menu.GetMethod("IsMoreSetting", BindingFlags.NonPublic | BindingFlags.Static);
+                Assert.That(grouped.Invoke(null, new object[] { row.name }), Is.True);
+                var pairing = row.GetComponentInChildren(dropdown, true);
+                var early = rows.Find(nameof(YargProfile.HatClatterEarlyMs)).GetComponentInChildren(dropdown, true);
+                var late = rows.Find(nameof(YargProfile.HatClatterLateMs)).GetComponentInChildren(dropdown, true);
+                value.SetValue(pairing, 9);
+                value.SetValue(early, 1);
+                value.SetValue(late, 21);
+                Assert.That(first.HiHatClosureWindowMs, Is.EqualTo(45));
+                Assert.That(first.HatClatterEarlyMs, Is.Zero);
+                Assert.That(first.HatClatterLateMs, Is.EqualTo(100));
+                Show(second);
+                Assert.That(value.GetValue(pairing), Is.Zero);
+                Assert.That(value.GetValue(early), Is.Zero);
+                Assert.That(value.GetValue(late), Is.Zero);
+                Show(first);
+                Assert.That(value.GetValue(pairing), Is.EqualTo(9));
+                value.SetValue(pairing, 0);
+                Assert.That(first.HiHatClosureWindowMs, Is.Null);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
+
         [UnityTest]
         public IEnumerator ActualDropdownCallbacksUpdateOnlyTheCurrentlySelectedProfile()
         {

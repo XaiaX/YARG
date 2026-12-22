@@ -10,6 +10,7 @@ using UnityEngine.UI;
 using YARG.Assets.Script.Helpers;
 using YARG.Core;
 using YARG.Core.Game;
+using YARG.Core.Engine.Drums;
 using YARG.Input.Bindings;
 using YARG.Gameplay.Visuals;
 using YARG.Settings;
@@ -693,11 +694,32 @@ namespace YARG.Menu.ProfileList
                 ? Localize.Key("Enum." + typeof(T).Name, option.Value) : Localize.Key("Menu.ProfileList.RuleInherit"), save);
         }
 
-        private void HatClatterWindowRow(string key, int? value, Action<int?> save)
+        private void RefreshPedalJudging()
         {
-            var choices = Enumerable.Range(0, 21).Select(i => (int?)(5 * i)).Prepend(null).ToArray();
-            ChoiceRow(key, choices, value, ms => ms.HasValue
-                ? $"{ms.Value} ms" : Localize.Key("Menu.ProfileList.RuleInherit"), save);
+            ChoiceRow(nameof(YargProfile.PedalMode), (ElitePedalMode[])Enum.GetValues(typeof(ElitePedalMode)),
+                _profile.PedalMode, mode => mode.ToLocalizedName(), value => _profile.PedalMode = value);
+            InheritedToggleRow(nameof(YargProfile.HiHatClosureForgiveness), _profile.HiHatClosureForgiveness,
+                value => _profile.HiHatClosureForgiveness = value);
+            var settings = SettingsManager.Settings;
+            WindowRow(nameof(YargProfile.HiHatClosureWindowMs), _profile.HiHatClosureWindowMs,
+                (int)(DrumsEngineParameters.DEFAULT_HI_HAT_CLOSURE_WINDOW * 1000), false,
+                value => _profile.HiHatClosureWindowMs = value);
+            WindowRow(nameof(YargProfile.HatClatterEarlyMs), _profile.HatClatterEarlyMs,
+                settings?.EliteHatClatterEarlyMs.Value ?? DrumsEngineParameters.DEFAULT_CLATTER_EARLY_MS, true,
+                value => _profile.HatClatterEarlyMs = value);
+            WindowRow(nameof(YargProfile.HatClatterLateMs), _profile.HatClatterLateMs,
+                settings?.EliteHatClatterLateMs.Value ?? DrumsEngineParameters.DEFAULT_CLATTER_LATE_MS, true,
+                value => _profile.HatClatterLateMs = value);
+            InheritedToggleRow(nameof(YargProfile.LenientHatArticulation), _profile.LenientHatArticulation,
+                value => _profile.LenientHatArticulation = value);
+
+            void WindowRow(string key, int? value, int fallback, bool allowZero, Action<int?> save)
+            {
+                var choices = Enumerable.Range(0, 21).Where(i => allowZero || i > 0)
+                    .Select(i => (int?)(5 * i)).Prepend(null).ToArray();
+                string label = Localize.Key(allowZero ? "Menu.ProfileList.RuleInherit" : "Menu.ProfileList.HatWindowDefault");
+                ChoiceRow(key, choices, value, ms => ms.HasValue ? $"{ms.Value} ms" : $"{label} ({fallback} ms)", save);
+            }
         }
 
         private void InheritedToggleRow(string key, bool? value, Action<bool?> save) =>
@@ -725,16 +747,7 @@ namespace YARG.Menu.ProfileList
                 InheritedToggleRow(nameof(YargProfile.KickWarningSparks), _profile.KickWarningSparks, value => _profile.KickWarningSparks = value);
                 InheritedToggleRow(nameof(YargProfile.StaggerKickWarningSparks), _profile.StaggerKickWarningSparks,
                     value => _profile.StaggerKickWarningSparks = value);
-                ChoiceRow(nameof(YargProfile.PedalMode), (ElitePedalMode[])Enum.GetValues(typeof(ElitePedalMode)),
-                    _profile.PedalMode, mode => mode.ToLocalizedName(), value => _profile.PedalMode = value);
-                InheritedToggleRow(nameof(YargProfile.HiHatClosureForgiveness), _profile.HiHatClosureForgiveness,
-                    value => _profile.HiHatClosureForgiveness = value);
-                HatClatterWindowRow(nameof(YargProfile.HatClatterEarlyMs), _profile.HatClatterEarlyMs,
-                    value => _profile.HatClatterEarlyMs = value);
-                HatClatterWindowRow(nameof(YargProfile.HatClatterLateMs), _profile.HatClatterLateMs,
-                    value => _profile.HatClatterLateMs = value);
-                InheritedToggleRow(nameof(YargProfile.LenientHatArticulation), _profile.LenientHatArticulation,
-                    value => _profile.LenientHatArticulation = value);
+                RefreshPedalJudging();
                 var styles = fiesta ? new[] { EliteFlatFlamStyle.CenterBandWide, EliteFlatFlamStyle.CenterBandRegular }
                     : (EliteFlatFlamStyle[])Enum.GetValues(typeof(EliteFlatFlamStyle));
                 ChoiceRow(nameof(YargProfile.FlatFlamStyle), styles, fiesta ? ThemeManager.FiestaFlatFlamStyle(_profile.FlatFlamStyle)

@@ -3,6 +3,8 @@ using System.IO;
 using System.Threading.Tasks;
 using YARG.Core.Song.Cache;
 using YARG.Helpers;
+using YARG.Localization;
+using YARG.Menu.Persistent;
 using YARG.Song;
 
 namespace YARG.Menu.Settings
@@ -49,22 +51,40 @@ namespace YARG.Menu.Settings
         {
             if (Busy || IsRefreshing()) return;
             Busy = true;
-            Feedback = YARG.Localization.Localize.Key("Menu.Settings.Sources.Scanning");
+            Feedback = Localize.Key("Menu.Settings.Sources.Scanning");
             Changed?.Invoke();
+            string failure = null;
             try
             {
                 await Refresh(scope);
                 var result = SongContainer.LastScanResult;
-                Feedback = result == null ? string.Empty : result.Status == SongScanStatus.Success
-                    ? YARG.Localization.Localize.KeyFormat("Menu.Settings.Sources.Completed", result.AffectedCount, result.UnmatchedCount)
-                    : result.Message;
+                if (result != null && result.Status != SongScanStatus.Success)
+                {
+                    failure = result.Message;
+                }
+                else
+                {
+                    Feedback = result == null ? string.Empty :
+                        Localize.KeyFormat("Menu.Settings.Sources.Completed", result.AffectedCount, result.UnmatchedCount);
+                }
             }
-            catch (Exception ex) { Feedback = ex.Message; }
+            catch (Exception ex)
+            {
+                failure = ex.Message;
+            }
             finally
             {
+                if (failure != null) Feedback = failure;
                 Busy = false;
                 Changed?.Invoke();
                 if (SettingsMenu.Instance != null) SettingsMenu.Instance.RefreshAndKeepPosition();
+            }
+
+            if (failure != null && DialogManager.Instance != null && !DialogManager.Instance.IsDialogShowing)
+            {
+                var dialog = DialogManager.Instance.ShowMessage(Localize.Key("Menu.Settings.Sources.ScanFailed"),
+                    Localize.KeyFormat("Menu.Settings.Sources.ScanFailedBody", failure));
+                dialog.Message.richText = false;
             }
         }
     }

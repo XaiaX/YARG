@@ -73,7 +73,8 @@ namespace YARG.Tests.PlayMode
             var input = GameInput.Create(time, action, 0.8f);
             var type = Production("YARG.Gameplay.Player.BasePlayer");
             type.GetMethod("OnGameInput", INSTANCE).Invoke(player, new object[] { input });
-            type.GetMethod("UpdateInputs", INSTANCE).Invoke(player, new object[] { time });
+            var delay = ((YARG.Core.Engine.BaseEngine) Engine(player)).InputProcessingDelay;
+            type.GetMethod("UpdateInputs", INSTANCE).Invoke(player, new object[] { time + delay + 0.000001 });
         }
         protected static Component Receptor(Component player, EliteDrumPad pad)
         {

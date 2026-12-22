@@ -79,6 +79,7 @@ namespace YARG.Helpers.Extensions
                     (ProfileSettingStrings.DRUM_FLAM_LAYOUT, null),
                     (nameof(YargProfile.PedalMode), null),
                     (nameof(YargProfile.HiHatClosureForgiveness), null),
+                    (nameof(YargProfile.HiHatClosureWindowMs), null),
                     (nameof(YargProfile.HatClatterEarlyMs), null),
                     (nameof(YargProfile.HatClatterLateMs), null),
                     (nameof(YargProfile.LenientHatArticulation), null),

@@ -325,6 +325,24 @@ namespace YARG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator SongManagerScanAllShowsMissingPackageAboveTheSettingsList()
+        {
+            using var state = new SongManagerInteractionState(this);
+            const string ERROR = "Could not find file '/home/deck/NAS/updates.yargup'";
+            state.Actions.GetField("Refresh").SetValue(null, new Func<SongScanScope, Task>(scope =>
+                Task.FromException(new FileNotFoundException(ERROR))));
+            yield return null;
+            ClickSource(state.Container, "ScanAll");
+            yield return null;
+
+            var dialog = (Component)Field(_dialogManager, "_currentDialog");
+            Assert.That(dialog, Is.Not.Null);
+            Assert.That(SourceTexts(dialog.gameObject), Does.Contain(SourceLabel("ScanFailed")));
+            Assert.That(SourceTexts(dialog.gameObject), Does.Contain(string.Format(SourceLabel("ScanFailedBody"), ERROR)));
+            Assert.That(SourceTexts(state.Container), Does.Contain(ERROR));
+        }
+
+        [UnityTest]
         public IEnumerator SongManagerBusyAndFailureFeedback()
         {
             using var state = new SongManagerInteractionState(this);
