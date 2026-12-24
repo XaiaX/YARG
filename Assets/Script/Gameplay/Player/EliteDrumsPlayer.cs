@@ -212,6 +212,7 @@ namespace YARG.Gameplay.Player
         private IReadOnlyList<EliteDrumsPlayableLaneSegment> _playableLaneSegments =
             Array.Empty<EliteDrumsPlayableLaneSegment>();
         private EliteDrumsRollLayout _rollLayout;
+        private int _nextRollStrip;
         private EliteFretBoundaryDotVisual _fretBoundaryDots;
         private FretBoundaryDotSubdivision _fretBoundaryDotSpacing;
         private bool _alwaysShowFretBoundaryDots;
@@ -300,10 +301,7 @@ namespace YARG.Gameplay.Player
             var engine = new EliteDrumsEngine(NoteTrack, SyncTrack, EngineParams,
                 Player.Profile.IsBot, true, Player.Profile.EffectiveAutoHiHatPedal, cymbalLayout: _cymbalLayout);
             _doubleKickWarning = PrepareDoubleKickWarning();
-            _playableLaneSegments = EngineParams.EliteCymbalMergePolicy >= EliteDrumsCymbalProjection.PHYSICAL_UNION_POLICY &&
-                EliteDrumsCymbalPairs.TryGet(_cymbalLayout, out _)
-                ? EliteDrumsPlayableLaneSegments.ResolvePhysical(NoteTrack)
-                : EliteDrumsPlayableLaneSegments.Resolve(NoteTrack);
+            _playableLaneSegments = engine.PlayableLaneSegments;
             // Practice slices recreate the engine after the fret layout is already resolved.
             if (Layout != null) PrepareRollLayout(engine);
             EngineContainer = GameManager.EngineManager.Register(engine, NoteTrack, Chart, Player.RockMeterPreset);
@@ -493,6 +491,7 @@ namespace YARG.Gameplay.Player
         {
             UpdateDoubleKickWarning(visualTime);
             UpdateRollFrets(visualTime);
+            SpawnRollsThrough(visualTime + SpawnTimeOffset);
             UpdateOpenHatCadence(visualTime);
             base.UpdateVisuals(visualTime);
             UpdateHiHatSustains(visualTime);
@@ -714,6 +713,7 @@ namespace YARG.Gameplay.Player
             _openHatPulsePlan = cadence == DrumOpenHatPulseCadence.Auto && SyncTrack != null
                 ? OpenHatPulsePlan.FromChart(NoteTrack.Notes, SyncTrack) : OpenHatPulsePlan.Preview;
             bool staggered = UsesStaggeredRows;
+            _nextRollStrip = 0;
             _rollLayout = new EliteDrumsRollLayout(GetRollStrips(), NoteTrack.Notes, LaneCount, Player.Profile.LeftyFlip,
                 GetReceptorKey, note => EliteDrumsRuntimeGeometry.GetCollisionPartner(this, note), GetVisualPosition,
                 SyncTrack, GetCenterDotFootprint, !staggered && Player.Profile.DynamicFretWidths,
@@ -857,11 +857,16 @@ namespace YARG.Gameplay.Player
             return false;
         }
 
-        protected override void OnNoteSpawned(EliteDrumNote parentNote)
+        protected override void OnNoteSpawned(EliteDrumNote parentNote) => SpawnRollsThrough(parentNote.Time);
+
+        private void SpawnRollsThrough(double horizon)
         {
-            if (_rollLayout == null || !_rollLayout.TryGetStarts(parentNote, out var starts)) return;
-            foreach (var strip in starts)
+            if (_rollLayout == null) return;
+            var strips = _rollLayout.Strips;
+            while (_nextRollStrip < strips.Length && strips[_nextRollStrip].Segment.StartTime <= horizon)
             {
+                var strip = strips[_nextRollStrip++];
+                if (strip.Segment.Members[0].ParentOrSelf.IsBigRockEnding) continue;
                 if (!LanePool.CanSpawnAmount(1)) BeforeNativeLaneAllocation(1);
                 var lane = TakeNativeLane();
                 if (lane == null) continue;
@@ -1230,6 +1235,7 @@ namespace YARG.Gameplay.Player
         protected override void ResetVisuals()
         {
             base.ResetVisuals();
+            _nextRollStrip = 0;
             _doubleKickVisual?.Hide();
             Array.Fill(_breLaneLastHit, double.NegativeInfinity);
             _pendingOverhitAction = null;

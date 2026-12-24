@@ -71,7 +71,7 @@ namespace YARG.Gameplay.Visuals
             internal double Begin, Full, Release, End; // quarter-note coordinates
         }
 
-        private readonly Dictionary<EliteDrumNote, List<Strip>> _starts = new();
+        internal readonly Strip[] Strips;
         private readonly Dictionary<EliteDrumNote, (float Center, float Width)> _gemSlots = new();
         private readonly List<Window>[] _windows;
         private readonly List<Window>[] _activityWindows;
@@ -98,9 +98,6 @@ namespace YARG.Gameplay.Visuals
         private (double Time, int Columns)[] _noteHeads;
         internal bool HasExpansion { get; }
 
-        internal bool TryGetStarts(EliteDrumNote parent, out List<Strip> strips) =>
-            _starts.TryGetValue(parent, out strips);
-
         internal bool TryGetSlot(EliteDrumNote note, out (float Center, float Width) slot) =>
             _gemSlots.TryGetValue(note, out slot);
 
@@ -125,6 +122,7 @@ namespace YARG.Gameplay.Visuals
             _edges = new float[columns + 1];
             _windows = new List<Window>[columns];
             var strips = source.OrderBy(strip => strip.Segment.StartTime).ToArray();
+            Strips = strips;
             if (UsesActivityWidths)
             {
                 _activityWeightsAtSample = new float[columns];
@@ -218,10 +216,6 @@ namespace YARG.Gameplay.Visuals
                 (strip.Center, strip.Width) = StripAt(strip, strip.Segment.StartTime);
                 if (!strip.FullWidth && HasExpansion)
                     strip.Path = GetPath(strip, transitionTimes ??= GetTransitionTimes());
-                var parent = strip.Segment.Members[0].ParentOrSelf;
-                if (!_starts.TryGetValue(parent, out var starts))
-                    _starts.Add(parent, starts = new List<Strip>());
-                starts.Add(strip);
             }
 
             foreach (var group in shared)

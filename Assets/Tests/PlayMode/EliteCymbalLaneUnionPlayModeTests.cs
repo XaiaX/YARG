@@ -247,7 +247,18 @@ namespace YARG.Tests.PlayMode
             }
         }
 
-        private IEnumerator InitializeAdjacentRolls(int columns, bool lefty)
+        [UnityTest]
+        public IEnumerator AuthoredMarkerExtendsBeforeAndAfterThePlayedGems()
+        {
+            yield return InitializeAdjacentRolls(5, false, 120);
+            foreach (var lane in SpawnedLanes())
+            {
+                Assert.That((double)lane.GetType().GetProperty("ElementTime").GetValue(lane), Is.EqualTo(.875d));
+                Assert.That((double)lane.GetType().GetField("EndTime").GetValue(lane), Is.EqualTo(21.125d));
+            }
+        }
+
+        private IEnumerator InitializeAdjacentRolls(int columns, bool lefty, uint padding = 0)
         {
             var left = Stream("left", EliteDrumPad.LeftCrash, 1d, 11d, 21d);
             var ride = Stream("neighbor", columns == 5 ? EliteDrumPad.Ride : EliteDrumPad.Tom1, 1d, 11d, 21d);
@@ -257,9 +268,9 @@ namespace YARG.Tests.PlayMode
             authored.SetEliteDrumNativeAuthoredLaneRecords(new[]
             {
                 new EliteDrumNativeAuthoredLaneRecord(0, PhraseType.EliteDrums_LeftCrashLane,
-                    left[0].Tick, left[^1].Tick, left.Select(note => note.SourceDefinition)),
+                    left[0].Tick - padding, left[^1].Tick + padding, left.Select(note => note.SourceDefinition)),
                 new EliteDrumNativeAuthoredLaneRecord(1, columns == 5 ? PhraseType.EliteDrums_RideLane : PhraseType.EliteDrums_Tom1Lane,
-                    ride[0].Tick, ride[^1].Tick, ride.Select(note => note.SourceDefinition))
+                    ride[0].Tick - padding, ride[^1].Tick + padding, ride.Select(note => note.SourceDefinition))
             });
             var layout = columns == 5 ? EliteDrumsLayoutPreset.Compact : EliteDrumsLayoutPreset.Full;
             if (columns == 10)
@@ -271,6 +282,14 @@ namespace YARG.Tests.PlayMode
             profile.LeftyFlip = lefty;
             Fixture = new InitializedElitePlayerFixture();
             yield return Fixture.Initialize(song, profile, layout, noFail: true);
+            if (padding > 0)
+            {
+                var spawn = Fixture.Player.GetType().GetMethod("SpawnRollsThrough", INSTANCE);
+                spawn.Invoke(Fixture.Player, new object[] { .87d });
+                Assert.That(SpawnedLanes(), Is.Empty);
+                spawn.Invoke(Fixture.Player, new object[] { .875d });
+                Assert.That(SpawnedLanes(), Has.Length.EqualTo(2));
+            }
             foreach (var parent in Playable.Notes)
                 Fixture.Player.GetType().GetMethod("OnNoteSpawned", INSTANCE).Invoke(Fixture.Player, new object[] { parent });
             Assert.That(SpawnedLanes(), Has.Length.EqualTo(2));
