@@ -1,10 +1,12 @@
 # pattern: Imperative Shell
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'linux_deploy.py'
 
@@ -31,6 +33,32 @@ class DeploymentTests(unittest.TestCase):
         (p / 'build-info.json').write_text(json.dumps({'build_succeeded': True, 'mac_restored': True, 'profile': False}))
         if publish: self.m.publish(p)
         return p
+
+    def test_prune_handles_finder_metadata_that_smb_lists_but_cannot_unlink(self):
+        old, pinned, latest = (self.build(i) for i in range(1, 4))
+        (pinned / '.keep').touch()
+        for build in (old, pinned, latest):
+            folder = build / 'YARG_Data/StreamingAssets'
+            folder.mkdir()
+            (folder / '.DS_Store').write_bytes(b'finder')
+            (build / '.DS_Store').touch()
+
+        unlink = os.unlink
+
+        def smb_unlink(path, **kwargs):
+            if Path(path).name == '.DS_Store':
+                raise FileNotFoundError(path)
+            return unlink(path, **kwargs)
+
+        with patch.object(os, 'unlink', smb_unlink):
+            self.m.prune(self.nas, keep=1, apply=False)
+            self.assertTrue((old / '.DS_Store').exists())
+            self.m.prune(self.nas, keep=1, apply=True)
+
+        self.assertFalse(old.exists())
+        for build in (pinned, latest):
+            self.assertTrue((build / '.DS_Store').exists())
+            self.assertEqual((build / 'YARG_Data/StreamingAssets/.DS_Store').read_bytes(), b'finder')
 
     def test_publish_rejects_failed_restore(self):
         p = self.build(1, publish=False)

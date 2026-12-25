@@ -231,6 +231,15 @@ def remove_build(path):
     require_build(path)
     if (path / '.keep').exists():
         raise RuntimeError(f'build was pinned after planning: {path}')
+    # macOS SMB can list .DS_Store but return ENOENT on unlink. Rename it
+    # in place before rmtree starts removing the build receipt and player.
+    for _, _, files, directory in os.fwalk(path, follow_symlinks=False):
+        if '.DS_Store' in files:
+            try:
+                os.rename('.DS_Store', '.finder-' + uuid.uuid4().hex,
+                          src_dir_fd=directory, dst_dir_fd=directory)
+            except FileNotFoundError:
+                pass  # Finder may already have removed it.
     shutil.rmtree(path)
 
 
