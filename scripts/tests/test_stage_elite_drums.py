@@ -1,6 +1,8 @@
 # pattern: Imperative Shell
 from pathlib import Path
 import sys
+import json
+from zipfile import ZipFile
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -12,6 +14,32 @@ import stage_elite_drums
 
 
 class EliteReleaseTests(unittest.TestCase):
+    def test_index_keeps_original_timing_and_only_verified_drum_aliases(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'input.yargup'
+            target = root / 'output.yargup'
+            table = root / 'data.tsv'
+            timing, base, variant = ('a' * 64, 'b' * 64, 'c' * 64)
+            table.write_text('node\ttiming_sha256\tdrums_sha256\tupdated_drums_sha256_if_changed\n'
+                             f'first\t{timing}\t{base}\t{variant}\n'
+                             f'first\t{variant}\t{timing}\t\n')
+            manifest = {'Kind': 'upgrades', 'Assets': [{'Path': 'first_plus.mid'}, {'Path': 'other_plus.mid'}]}
+            with ZipFile(source, 'w') as archive:
+                archive.writestr('manifest.json', json.dumps(manifest))
+                archive.writestr('blobs/test', b'unchanged')
+            stage_elite_drums.index_upgrades(source, target, table)
+            with ZipFile(target) as archive:
+                first, other = json.loads(archive.read('manifest.json'))['Assets']
+                self.assertEqual(first['EliteDrumMatchV1'], {
+                    'Timing': timing, 'Drums': [base, variant],
+                    'Alternates': [{'Timing': variant, 'Drums': [timing]}],
+                })
+                self.assertNotIn('EliteDrumMatchV1', other)
+                self.assertEqual(archive.read('blobs/test'), b'unchanged')
+            with self.assertRaises(FileExistsError):
+                stage_elite_drums.index_upgrades(source, target, table)
+
     def test_generation_uses_the_single_resolved_drum_reference(self):
         sources = Path('/sources')
         self.assertEqual(stage_elite_drums.generation_reference(sources), sources / 'reference_drum_parts.yargup')

@@ -17,6 +17,7 @@ import tempfile
 import uuid
 from zipfile import BadZipFile, ZipFile
 
+from index_elite_drums import DEFAULT_INDEX, index_upgrades
 from elite_release import checked_omissions, format_playlist, overlay, song_label
 
 
@@ -234,9 +235,12 @@ def prepare(args, work, yacht, dta):
     (combined / 'upgrades.dta').write_text(''.join(entry + '\n' for _, entry, _ in entries),
                                            encoding='utf-8-sig', newline='\n')
     write_playlist(work / RELEASE_FILES[2], authored, authored_entries, base_metadata, yacht, args.reaper_projects)
+    (work / 'unindexed').mkdir()
     for source, name in zip((authored, combined), RELEASE_FILES[:2]):
         subprocess.run([*yacht, 'supplement', 'pack', '--kind', 'upgrades', '--dta',
-                        source / 'upgrades.dta', '-o', work / name], check=True)
+                        source / 'upgrades.dta', '-o', work / 'unindexed' / name], check=True)
+        index_upgrades(work / 'unindexed' / name, work / name, args.fingerprints)
+        subprocess.run([*yacht, 'supplement', 'verify', work / name], check=True)
     if digest(original) != source_hash:
         raise ValueError('The drum reference changed during the release run. Retry with stable inputs.')
     return stage_release(work, args.staging)
@@ -244,6 +248,8 @@ def prepare(args, work, yacht, dta):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--fingerprints', type=Path, default=DEFAULT_INDEX,
+                        help='Audited base drum and timing hashes for MIDI folders')
     parser.add_argument('--sources', type=Path, default=Path('/Volumes/unity-nas/update-files'),
                         help='Directory containing reference_drum_parts.yargup')
     parser.add_argument('--reaper-projects', type=Path, default=EDIT_ROOT / 'reaper_projects/_playable')
