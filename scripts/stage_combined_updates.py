@@ -23,6 +23,7 @@ from stage_elite_drums import (
 
 
 SOURCE_FILES = ('rb3dx_base_updates.yargup', 'expert_plus_updates.yargup')
+RB4_KEYS = 'rb4_keys_updates.yargup'
 OUTPUT_NAME = PLAYER_UPDATES_NAME
 RECORD_NAME = 'rb3dx_updates_sources.json'
 ORIGINAL_DRUMS = 'rock_band_source_exports_drums.yargup'
@@ -87,6 +88,12 @@ def compose_release(yacht, rb3dx, expert_plus, output):
     run_yacht(yacht, 'supplement', 'merge', '--replace-files', '--base', rb3dx, '--override', expert_plus, '-o', output)
 
 
+def compose_with_keys(yacht, rb3dx, expert_plus, keys, output):
+    combined = output.parent / 'base-with-expert-plus.yargup'
+    compose_release(yacht, rb3dx, expert_plus, combined)
+    run_yacht(yacht, 'supplement', 'merge', '--base', combined, '--override', keys, '-o', output)
+
+
 def compose_reference(yacht, original_drums, updates, output):
     print(f'Resolving drum parts from {original_drums.name} and {updates.name}', flush=True)
     run_yacht(yacht, 'supplement', 'drum-reference', '--base', original_drums, '--updates', updates, '-o', output)
@@ -145,7 +152,11 @@ def refresh(source_dir, staging, yacht):
         legacy_record = staging / RECORD_NAME
         if not record.exists() and legacy_record.is_file():
             legacy_record.rename(record)
-        release_built = refresh_locked(paths, output, record, yacht, compose_release)
+        compose = compose_release
+        if (source_dir / RB4_KEYS).is_file():
+            paths.append(source_dir / RB4_KEYS)
+            compose = compose_with_keys
+        release_built = refresh_locked(paths, output, record, yacht, compose)
         archive_legacy(staging)
         reference_built = refresh_locked(
             [source_dir / ORIGINAL_DRUMS, output], source_dir / REFERENCE_DRUM_PARTS,

@@ -38,9 +38,9 @@ class CombinedUpdatesTests(unittest.TestCase):
     def run_yacht(self, yacht, *args):
         self.calls.append(args)
         if args[:2] == ('supplement', 'merge'):
-            self.assertIn('--replace-files', args)
             base = Path(args[args.index('--base') + 1])
             override = Path(args[args.index('--override') + 1])
+            self.assertEqual('--replace-files' in args, override.name == 'expert_plus_updates.yargup')
             Path(args[args.index('-o') + 1]).write_bytes(base.read_bytes() + b'|' + override.read_bytes())
         elif args[:2] == ('supplement', 'drum-reference'):
             base = Path(args[args.index('--base') + 1])
@@ -53,6 +53,17 @@ class CombinedUpdatesTests(unittest.TestCase):
 
     def run_stage(self):
         return staging.refresh(self.sources, self.stage, ['yacht'])
+
+    def test_keyboard_parts_merge_after_expert_plus_and_invalidate_cache(self):
+        self.run_stage()
+        keys = self.sources / 'rb4_keys_updates.yargup'
+        keys.write_bytes(b'keys')
+        self.assertEqual(self.run_stage(), (True, True))
+        self.assertEqual(self.output.read_bytes(), b'rb3dx|expert|keys')
+        self.assertEqual(self.run_stage(), (False, False))
+        keys.write_bytes(b'revised keys')
+        self.assertEqual(self.run_stage(), (True, True))
+        self.assertEqual(self.output.read_bytes(), b'rb3dx|expert|revised keys')
 
     def bump_timestamp(self, path):
         state = path.stat()

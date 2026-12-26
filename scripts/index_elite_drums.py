@@ -22,10 +22,10 @@ def read_fingerprints(path):
                 drums.append(variant)
             if not node or not all(re.fullmatch('[0-9a-f]{64}', h) for h in [timing, *drums]):
                 raise ValueError(f'Invalid drum reference for {node!r}')
-            by_timing = groups.setdefault(node, {})
-            if timing in by_timing:
-                raise ValueError(f'Duplicate timing reference for {node!r}')
-            by_timing[timing] = drums
+            signatures = groups.setdefault(node, {}).setdefault(timing, [])
+            if any(digest in signatures for digest in drums):
+                raise ValueError(f'Duplicate drum and timing reference for {node!r}')
+            signatures.extend(drums)
     if not groups:
         raise ValueError('No eligible drum references')
     records = {}

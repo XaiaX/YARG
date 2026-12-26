@@ -171,6 +171,18 @@ def generation_reference(sources):
     return sources / REFERENCE_DRUM_PARTS
 
 
+def share_dragonforce_chart(combined, yacht):
+    """Both releases share audio and playable drum onsets. Keep their separate DTA keys."""
+    rb4 = combined / 'throughthefireandflamesrb4_plus.mid'
+    if not rb4.exists():
+        return
+    source = combined / 'throughthefireandflames_plus.mid'
+    chart = cli_json(yacht, 'elite-drums', 'inspect', source, '--json')
+    if not any(hit['isDoubleKick'] for hit in chart['hits']):
+        raise ValueError('Through the Fire and Flames is missing double kicks')
+    shutil.copyfile(source, rb4)
+
+
 def prepare(args, work, yacht, dta):
     original = generation_reference(args.sources)
     snapshot = work / original.name
@@ -232,6 +244,7 @@ def prepare(args, work, yacht, dta):
         filename = f'{key}_plus.mid'
         source = authored / filename if hand_edited else generated / key / f'{key}_update.mid'
         shutil.copyfile(source, combined / filename)
+    share_dragonforce_chart(combined, yacht)
     (combined / 'upgrades.dta').write_text(''.join(entry + '\n' for _, entry, _ in entries),
                                            encoding='utf-8-sig', newline='\n')
     write_playlist(work / RELEASE_FILES[2], authored, authored_entries, base_metadata, yacht, args.reaper_projects)

@@ -23,7 +23,8 @@ class EliteReleaseTests(unittest.TestCase):
             timing, base, variant = ('a' * 64, 'b' * 64, 'c' * 64)
             table.write_text('node\ttiming_sha256\tdrums_sha256\tupdated_drums_sha256_if_changed\n'
                              f'first\t{timing}\t{base}\t{variant}\n'
-                             f'first\t{variant}\t{timing}\t\n')
+                             f'first\t{variant}\t{timing}\t\n'
+                             f'first\t{timing}\t{timing}\t\n')
             manifest = {'Kind': 'upgrades', 'Assets': [{'Path': 'first_plus.mid'}, {'Path': 'other_plus.mid'}]}
             with ZipFile(source, 'w') as archive:
                 archive.writestr('manifest.json', json.dumps(manifest))
@@ -32,13 +33,17 @@ class EliteReleaseTests(unittest.TestCase):
             with ZipFile(target) as archive:
                 first, other = json.loads(archive.read('manifest.json'))['Assets']
                 self.assertEqual(first['EliteDrumMatchV1'], {
-                    'Timing': timing, 'Drums': [base, variant],
+                    'Timing': timing, 'Drums': [base, variant, timing],
                     'Alternates': [{'Timing': variant, 'Drums': [timing]}],
                 })
                 self.assertNotIn('EliteDrumMatchV1', other)
                 self.assertEqual(archive.read('blobs/test'), b'unchanged')
             with self.assertRaises(FileExistsError):
                 stage_elite_drums.index_upgrades(source, target, table)
+            with table.open('a') as output:
+                output.write(f'first\t{timing}\t{variant}\t\n')
+            with self.assertRaisesRegex(ValueError, 'Duplicate drum'):
+                stage_elite_drums.index_upgrades(source, root / 'duplicate.yargup', table)
 
     def test_generation_uses_the_single_resolved_drum_reference(self):
         sources = Path('/sources')
@@ -63,6 +68,30 @@ class EliteReleaseTests(unittest.TestCase):
             ('extra', authored[1][1], True),
             ('Foo', authored[0][1], True),
         ])
+
+    def test_dragonforce_combined_release_shares_the_double_kick_chart(self):
+        with tempfile.TemporaryDirectory() as temp:
+            combined = Path(temp)
+            source = combined / 'throughthefireandflames_plus.mid'
+            rb4 = combined / 'throughthefireandflamesrb4_plus.mid'
+            source.write_bytes(b'double kick')
+            rb4.write_bytes(b'single kick')
+            with patch.object(stage_elite_drums, 'cli_json', return_value={'hits': [{'isDoubleKick': True}]}) as inspect:
+                stage_elite_drums.share_dragonforce_chart(combined, ['yacht'])
+                inspect.assert_called_once_with(['yacht'], 'elite-drums', 'inspect', source, '--json')
+            self.assertEqual(rb4.read_bytes(), b'double kick')
+            self.assertEqual(source.read_bytes(), b'double kick')
+
+    def test_dragonforce_missing_double_kicks_stops_staging(self):
+        with tempfile.TemporaryDirectory() as temp:
+            combined = Path(temp)
+            (combined / 'throughthefireandflames_plus.mid').write_bytes(b'no kicks')
+            rb4 = combined / 'throughthefireandflamesrb4_plus.mid'
+            rb4.write_bytes(b'original')
+            with patch.object(stage_elite_drums, 'cli_json', return_value={'hits': [{'isDoubleKick': False}]}):
+                with self.assertRaisesRegex(ValueError, 'double kicks'):
+                    stage_elite_drums.share_dragonforce_chart(combined, ['yacht'])
+            self.assertEqual(rb4.read_bytes(), b'original')
 
     def test_playlist_recomputes_marker_and_deduplicates_title_aliases(self):
         self.assertEqual(elite_release.format_playlist([
