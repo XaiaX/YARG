@@ -423,6 +423,10 @@ namespace YARG.Gameplay.Visuals
             var (head, tail) = _rollOffsets?[index] ?? default;
             int nextIndex = Math.Min(index + 1, lastIndex);
             var (nextHead, nextTail) = _rollOffsets?[nextIndex] ?? default;
+            // A renewal or pedal cut can be just as short, but only an authored end fades naturally.
+            bool narrow = !pedal && !_splash[index] && sustain.HasFade && _sync != null &&
+                sustain.EndTick - sustain.StartTick < _sync.Resolution / 2 &&
+                ((DrumsEngineParameters)_engine.BaseParameters).EliteHiHatSustains == DrumsEngineParameters.SHORT_HI_HAT_RINGS;
             // Put a mesh column exactly on the bend between unequal neighbors.
             // Interpolating across that bend would move the wave axis off the fret.
             int axisSection = Mathf.RoundToInt(_headUV * sections);
@@ -434,12 +438,13 @@ namespace YARG.Gameplay.Visuals
                         Mathf.Lerp(_headUV, 1, (float)(i - axisSection) / (sections - axisSection));
                 // Unequal neighboring fret widths put the hi-hat off-center
                 // in its pedal footprint. Keep the wave axis on its receptor.
-                float tailOffset = TailOffset(tail, u);
-                float nextTailOffset = TailOffset(nextTail, u);
-                float headOffset = Mathf.Lerp(head.x, head.y, u);
-                float nextHeadOffset = Mathf.Lerp(nextHead.x, nextHead.y, u);
+                float position = narrow ? Mathf.Lerp(_headUV, u, .75f) : u;
+                float tailOffset = TailOffset(tail, position);
+                float nextTailOffset = TailOffset(nextTail, position);
+                float headOffset = Mathf.Lerp(head.x, head.y, position);
+                float nextHeadOffset = Mathf.Lerp(nextHead.x, nextHead.y, position);
                 for (int row = 0; row < _rows.Count; row++)
-                    Add(u - .5f, headOffset, nextHeadOffset, tailOffset, nextTailOffset, _rows[row], _rowBeats[row]);
+                    Add(position - .5f, u, headOffset, nextHeadOffset, tailOffset, nextTailOffset, _rows[row], _rowBeats[row]);
                 if (i == 0) continue;
                 for (int row = 0; row < _rows.Count - 1; row++)
                 {
@@ -453,7 +458,7 @@ namespace YARG.Gameplay.Visuals
 
             double QuarterNote(double time) => QuarterNoteAt(time, offset);
 
-            void Add(float side, float headOffset, float nextHeadOffset, float tailOffset, float nextTailOffset, double time, double beat)
+            void Add(float side, float u, float headOffset, float nextHeadOffset, float tailOffset, float nextTailOffset, double time, double beat)
             {
                 float along = (float)((time - firstSustain.StartTime) / duration);
                 float segment = (float)((time - sustain.StartTime) / (sustain.EndTime - sustain.StartTime));
@@ -465,7 +470,7 @@ namespace YARG.Gameplay.Visuals
                 // The ringing tail opens from its own gem to the arrival-time
                 // pedal footprint. A splash starts at the full footprint.
                 _vertices.Add(new Vector3(side * _width + tailOffset + remainingOffset * (1f - along), 0, z));
-                _uv.Add(new Vector2(side + .5f, (float)time));
+                _uv.Add(new Vector2(u, (float)time));
                 // Leave this unclamped: per-pixel clamping keeps the body opaque
                 // until the actual fade boundary, even with only two mesh rows.
                 float fade = ending == 2 || fadeDuration <= 0 ? 1 : (float)((lastSustain.EndTime - time) / fadeDuration);

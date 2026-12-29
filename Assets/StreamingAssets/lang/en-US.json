@@ -2697,6 +2697,10 @@
 				"Name": "Hi-Hat Clatter After Pedal (ms)",
 				"Description": "How far after a pedal hit an extra open or closed hi-hat strike can be forgiven. Charted hand strikes still count."
 			},
+			"ShortHiHatRings": {
+				"Name": "Short Hi-Hat Rings",
+				"Description": "Use the charted length of open hi-hats and splashes longer than a sixteenth note. Open hats that fade out in less than an eighth note draw at 75% width. This setting affects sustain scoring."
+			},
 			"LenientHiHatArticulation": {
 				"Name": "Lenient Hi-Hat Articulation",
 				"Description": "An on-time Elite hi-hat strike earns half credit one position away and quarter credit two positions away. Partial hits preserve the streak and forfeit its increment."

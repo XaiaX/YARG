@@ -306,6 +306,30 @@ namespace YARG.Tests.PlayMode
 #endif
 
         [UnityTest]
+        public IEnumerator NewProfilesUseRoundedRings([Values(false, true)] bool bot)
+        {
+#if UNITY_EDITOR
+            var menu = GetProfileMenu();
+            var existing = _addedProfiles.Single(profile => profile.GameMode == GameMode.EliteDrums);
+            existing.RoundedHiHatRings = false;
+            existing.OneFretHiHatSustains = true;
+            existing.ConnectSequentialOpenHats = false;
+            PrivateField(menu.GetType(), "_profileListHeaderPrefab").SetValue(menu,
+                AssetDatabase.LoadAssetAtPath<GameObject>(HEADER_PREFAB_PATH));
+            Call(menu, bot ? "AddBotProfile" : "AddProfile");
+            var created = _profiles.Cast<YargProfile>().Single(profile => !_addedProfiles.Contains(profile));
+            Assert.That(created.IsBot, Is.EqualTo(bot));
+            Assert.That(created.RoundedHiHatRings, Is.True);
+            Assert.That(created.OneFretHiHatSustains, Is.False);
+            Assert.That(created.ConnectSequentialOpenHats, Is.True);
+            Assert.That(existing.OneFretHiHatSustains, Is.True);
+            Assert.That(existing.ConnectSequentialOpenHats, Is.False);
+            Assert.That(existing.RoundedHiHatRings, Is.False);
+#endif
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator ProductionRowsKeepSelectionOnProfileWhileEliteDropdownRefreshes()
         {
 #if UNITY_EDITOR

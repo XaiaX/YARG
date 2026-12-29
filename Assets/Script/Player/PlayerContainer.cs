@@ -95,6 +95,19 @@ namespace YARG.Player
             InputManager.DeviceRemoved += OnDeviceRemoved;
         }
 
+        internal static YargProfile CreateNewProfile(string name, GameMode gameMode, bool isBot = false)
+        {
+            return new YargProfile
+            {
+                Name = ProfileListMenu.GetUniqueProfileName(name),
+                NoteSpeed = 5,
+                HighwayLength = 1,
+                GameMode = gameMode,
+                IsBot = isBot,
+                RoundedHiHatRings = true
+            };
+        }
+
         public static bool AddProfile(YargProfile profile)
         {
             if (_profiles.Contains(profile))
@@ -923,14 +936,7 @@ namespace YARG.Player
                 return false;
             }
 
-            var newProfile = new YargProfile
-            {
-                Name = ProfileListMenu.GetUniqueProfileName(profileName),
-                NoteSpeed = 5,
-                HighwayLength = 1,
-                GameMode = gameMode
-            };
-
+            var newProfile = CreateNewProfile(profileName, gameMode);
             AddProfile(newProfile);
 
             var player = CreatePlayerFromProfile(newProfile, false);

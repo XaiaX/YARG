@@ -341,6 +341,7 @@ namespace YARG.Settings
                 nameof(Settings.EliteHatClatterEarlyMs),
                 nameof(Settings.EliteHatClatterLateMs),
                 nameof(Settings.LenientHiHatArticulation),
+                nameof(Settings.ShortHiHatRings),
                 new HeaderMetadata("EliteDoubleKickWarnings"),
                 nameof(Settings.EliteKickEdges),
                 nameof(Settings.EliteKickBeaters),

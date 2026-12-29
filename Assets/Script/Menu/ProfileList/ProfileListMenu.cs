@@ -181,28 +181,13 @@ namespace YARG.Menu.ProfileList
 
         public void AddProfile()
         {
-            PlayerContainer.AddProfile(new YargProfile
-            {
-                Name = GetUniqueProfileName("New Profile"),
-                NoteSpeed = 5,
-                HighwayLength = 1,
-                GameMode = GameMode.FiveFretGuitar
-            });
-
+            PlayerContainer.AddProfile(PlayerContainer.CreateNewProfile("New Profile", GameMode.FiveFretGuitar));
             RefreshList();
         }
 
         public void AddBotProfile()
         {
-            PlayerContainer.AddProfile(new YargProfile
-            {
-                Name = GetUniqueProfileName("Bot"),
-                NoteSpeed = 5,
-                HighwayLength = 1,
-                GameMode = GameMode.FiveFretGuitar,
-                IsBot = true
-            });
-
+            PlayerContainer.AddProfile(PlayerContainer.CreateNewProfile("Bot", GameMode.FiveFretGuitar, isBot: true));
             RefreshList();
         }
 

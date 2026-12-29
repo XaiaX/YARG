@@ -271,6 +271,7 @@ namespace YARG.Gameplay.Player
                         ?? DrumsEngineParameters.DEFAULT_CLATTER_EARLY_MS, 0, 100),
                     clatterLateMs: (byte)Math.Clamp(Player.Profile.HatClatterLateMs ?? SettingsManager.Settings?.EliteHatClatterLateMs.Value
                         ?? DrumsEngineParameters.DEFAULT_CLATTER_LATE_MS, 0, 100),
+                    shortHiHatRings: SettingsManager.Settings?.ShortHiHatRings.Value ?? true,
                     hiHatClosureWindow: Player.Profile.HiHatClosureWindowMs is int ms
                         ? Math.Clamp(ms, 1, 100) / 1000d : DrumsEngineParameters.DEFAULT_HI_HAT_CLOSURE_WINDOW);
             if (EngineContainer != null)

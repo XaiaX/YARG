@@ -899,6 +899,7 @@ namespace YARG.Settings
             public ToggleSetting EliteHiHatClosureForgiveness { get; } = new(true);
             public IntSetting EliteHatClatterEarlyMs { get; } = new(50, 0, 100);
             public IntSetting EliteHatClatterLateMs { get; } = new(15, 0, 100);
+            public ToggleSetting ShortHiHatRings { get; } = new(true);
             public ToggleSetting LenientHiHatArticulation { get; } = new(false);
             public ToggleSetting AlternateGhostScoring { get; } = new(false);
             public DropdownSetting<FretBoundaryDotSubdivision> EliteFretBoundaryDotSpacing { get; } =

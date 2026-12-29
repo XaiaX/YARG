@@ -45,11 +45,67 @@ namespace YARG.Tests.PlayMode
             yield return Fixture.Initialize(chart, profile, YARG.Core.Game.EliteDrumsLayoutPreset.Full, noFail: true);
         }
 
+        [UnityTest]
+        public IEnumerator ShortRingSettingSeparatesDottedSixteenths([Values(false, true)] bool enabled)
+        {
+            var settings = Production("YARG.Settings.SettingsManager").GetProperty("Settings").GetValue(null);
+            var toggle = settings.GetType().GetProperty("ShortHiHatRings").GetValue(settings);
+            var value = toggle.GetType().GetProperty("Value");
+            Assert.That(value.GetValue(toggle), Is.True);
+            value.SetValue(toggle, enabled);
+            yield return Initialize(notes: new[] { Open(1, 180), Open(1.25, 180), Note(EliteDrumPad.Snare, 5) });
+            var engine = (EliteDrumsEngine) Engine(Fixture.Player);
+            Assert.That(engine.HiHatSustains[0].EndTick, Is.EqualTo(enabled ? 1140 : 1200));
+            Assert.That(engine.HiHatSustains[0].HasFade, Is.EqualTo(enabled));
+            var visual = Visual();
+            Render(visual, .9);
+            var uv = visual.GetComponent<MeshFilter>().sharedMesh.uv;
+            Assert.That(uv.Length, Is.Positive);
+            if (enabled)
+                Assert.That(uv.Any(point => point.y > 1.188f && point.y < 1.249f), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator ShortRingWidthRequiresAnAuthoredFade([Values(false, true)] bool enabled)
+        {
+            var settings = Production("YARG.Settings.SettingsManager").GetProperty("Settings").GetValue(null);
+            var toggle = settings.GetType().GetProperty("ShortHiHatRings").GetValue(settings);
+            toggle.GetType().GetProperty("Value").SetValue(toggle, enabled);
+            yield return Initialize(notes: new[] {
+                Open(1, 120), Open(1.1875, 150), Open(1.375, 180), Open(1.625, 240),
+                Note(EliteDrumPad.Snare, 5) });
+            var visual = Visual();
+            Render(visual, .9);
+            var mesh = visual.GetComponent<MeshFilter>().sharedMesh;
+            var uv = mesh.uv;
+            var vertices = mesh.vertices;
+            float Width(float time)
+            {
+                var row = vertices.Where((_, i) => uv[i].y == time).Select(v => v.x).ToArray();
+                return row.Max() - row.Min();
+            }
+
+            float full = Width(1.625f);
+            Assert.That(full, Is.Positive);
+            Assert.That(Width(1f), Is.EqualTo(full).Within(.0001f));
+            Assert.That(Width(1.375f), Is.EqualTo(full * (enabled ? .75f : 1f)).Within(.0001f));
+            if (enabled)
+                Assert.That(Width(1.34375f), Is.EqualTo(full * .75f).Within(.0001f));
+        }
+
         private Component Visual()
         {
             var root = Fixture.Player.transform.Find("Hi-hat sustains");
             Assert.That(root, Is.Not.Null, "Native Elite needs an independently owned sustain visual that survives gem pooling.");
             return root.GetComponent(Production("YARG.Gameplay.Visuals.HiHatSustainVisual"));
+        }
+
+        // Press advances one microsecond past the hit, so expansion may already be above zero.
+        private const float ONSET_TOLERANCE = 1e-7f;
+
+        private static void AdvanceTo(EliteDrumsEngine engine, double judgmentTime)
+        {
+            engine.Update(judgmentTime + engine.InputProcessingDelay);
         }
 
         private void Render(Component visual, double time)
@@ -101,7 +157,7 @@ namespace YARG.Tests.PlayMode
             Check(.9, clippedFar, .4f);
             Check(.8, -2 + (float)(1 + duration * .4 - .8) * speed, .4f);
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
-            engine.Update(1.02);
+            AdvanceTo(engine, 1.02);
             Check(1.02, 100, 1);
             Capture(new[] { visual, Receptor(Fixture.Player, EliteDrumPad.HiHat) }, $"flare-held-{duration}", 28);
         }
@@ -115,7 +171,7 @@ namespace YARG.Tests.PlayMode
             var visual = Visual(); Render(visual, .9);
             if (!pedal) Capture(new[] { visual, Receptor(Fixture.Player, EliteDrumPad.HiHat) }, "connected-waiting", 28);
             Press(Fixture.Player, pedal ? EliteDrumsAction.EliteSplash : EliteDrumsAction.EliteOpenHiHat, 1);
-            ((EliteDrumsEngine)Engine(Fixture.Player)).Update(1.1);
+            AdvanceTo((EliteDrumsEngine)Engine(Fixture.Player), 1.1);
             Render(visual, 1.1);
             var future = UpcomingWidths(visual);
             Assert.That(future.Length, Is.GreaterThan(0));
@@ -136,7 +192,7 @@ namespace YARG.Tests.PlayMode
             var visual = Visual();
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
             var engine = (EliteDrumsEngine)Engine(Fixture.Player);
-            engine.Update(1.06);
+            AdvanceTo(engine, 1.06);
             Render(visual, 1.06);
             var mesh = visual.GetComponent<MeshFilter>().sharedMesh;
             var waves = new List<Vector4>();
@@ -170,7 +226,7 @@ namespace YARG.Tests.PlayMode
             var engine = (EliteDrumsEngine)Engine(Fixture.Player);
             var visual = Visual();
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
-            engine.Update(1.13);
+            AdvanceTo(engine, 1.13);
             Assert.That(engine.ActiveHiHatSustain, Is.Null, "The first generator has expired while the next can still be hit.");
             void Check(float held, float opacity)
             {
@@ -210,8 +266,8 @@ namespace YARG.Tests.PlayMode
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1.1);
             var engine = (EliteDrumsEngine)Engine(Fixture.Player);
             var visual = Visual(); Render(visual, 1.1);
-            Assert.That(UpcomingWidths(visual).All(value => value.x == 0), Is.True, "The skipped miss resets the old chain.");
-            engine.Update(1.125); Render(visual, 1.125);
+            Assert.That(UpcomingWidths(visual).All(value => Math.Abs(value.x) < ONSET_TOLERANCE), Is.True, "The skipped miss resets the old chain.");
+            AdvanceTo(engine, 1.125); Render(visual, 1.125);
             Assert.That(UpcomingWidths(visual).All(value => Math.Abs(value.x - .104f) < .001), Is.True,
                 "The successful hat after that miss must seed a new chain rather than leave future tails unseeded.");
         }
@@ -221,7 +277,8 @@ namespace YARG.Tests.PlayMode
         {
             yield return Initialize(notes: ConnectedOpens());
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
-            var engine = (EliteDrumsEngine)Engine(Fixture.Player); engine.Update(1.1);
+            var engine = (EliteDrumsEngine)Engine(Fixture.Player);
+            AdvanceTo(engine, 1.1);
             var visual = Visual(); Render(visual, 1.1);
             Assert.That(UpcomingWidths(visual).All(value => value.x > .8f), Is.True);
             engine.Overhit(); Render(visual, 1.1);
@@ -237,10 +294,11 @@ namespace YARG.Tests.PlayMode
         {
             yield return Initialize(notes: ConnectedOpens());
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
-            var engine = (EliteDrumsEngine)Engine(Fixture.Player); engine.Update(1.1);
+            var engine = (EliteDrumsEngine)Engine(Fixture.Player);
+            AdvanceTo(engine, 1.1);
             var visual = Visual(); Render(visual, 1.1);
             Assert.That(UpcomingWidths(visual).All(value => value.x > .8f), Is.True);
-            engine.Update(1.23); Render(visual, 1.23);
+            AdvanceTo(engine, 1.23); Render(visual, 1.23);
             Assert.That(engine.HiHatSustains[1].Generators.Any(note => note.WasMissed), Is.True);
             Assert.That(UpcomingWidths(visual).All(value => value.x == 0), Is.True);
         }
@@ -253,7 +311,7 @@ namespace YARG.Tests.PlayMode
             yield return Initialize(notes: ConnectedOpens());
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
             var visual = Visual(); Render(visual, 1);
-            ((EliteDrumsEngine)Engine(Fixture.Player)).Update(1.02); Render(visual, 1.02);
+            AdvanceTo((EliteDrumsEngine)Engine(Fixture.Player), 1.02); Render(visual, 1.02);
             Assert.That(UpcomingWidths(visual).All(value => value.x > 0), Is.True);
             var engine = (EliteDrumsEngine)Engine(Fixture.Player);
             bool released = false;
@@ -271,7 +329,7 @@ namespace YARG.Tests.PlayMode
         {
             yield return Initialize(notes: new[] { Open(1, 0), Open(2, 0), Open(2.125, 0), Note(EliteDrumPad.Snare, 5) });
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
-            ((EliteDrumsEngine)Engine(Fixture.Player)).Update(1.1);
+            AdvanceTo((EliteDrumsEngine)Engine(Fixture.Player), 1.1);
             var visual = Visual(); Render(visual, 1.1);
             Assert.That(UpcomingWidths(visual, 1.99f).Length, Is.GreaterThan(0));
             Assert.That(UpcomingWidths(visual, 1.99f).All(value => value.x == 0), Is.True);
@@ -399,7 +457,7 @@ namespace YARG.Tests.PlayMode
                 "The waiting head must fit the same compressed slot as its cymbal.");
 
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, .25);
-            ((EliteDrumsEngine)Engine(Fixture.Player)).Update(.40);
+            AdvanceTo((EliteDrumsEngine)Engine(Fixture.Player), .40);
             Render(visual, .40);
             var expanded = VisibleHead(.40f);
             Assert.That(expanded.center, Is.EqualTo(expectedCenter).Within(.0001f));
@@ -418,7 +476,7 @@ namespace YARG.Tests.PlayMode
             var envelopes = new List<Vector2>(); mesh.GetUVs(4, envelopes);
             Assert.That(envelopes.All(value => Math.Abs(value.x) < .001), Is.True,
                 "Video/input calibration must not skip or delay the first expansion frame.");
-            ((EliteDrumsEngine)Engine(Fixture.Player)).Update(1.03125);
+            AdvanceTo((EliteDrumsEngine)Engine(Fixture.Player), 1.03125);
             Render(visual, 1.03125 + visualOffset); mesh.GetUVs(4, envelopes);
             Assert.That(envelopes.All(value => Math.Abs(value.x - .15625f) < .001), Is.True);
         }
@@ -428,7 +486,8 @@ namespace YARG.Tests.PlayMode
         {
             yield return Initialize(notes: ConnectedOpens());
             var engine = (EliteDrumsEngine)Engine(Fixture.Player);
-            engine.ProcessUpToTime(1.07, new[] { GameInput.Create(1.06, EliteDrumsAction.EliteOpenHiHat, .8f) });
+            engine.ProcessUpToTime(1.07 + engine.InputProcessingDelay,
+                new[] { GameInput.Create(1.06, EliteDrumsAction.EliteOpenHiHat, .8f) });
             // BasePlayer.SetReplayTime uses this ordering. Supply the real reset's
             // otherwise-unrelated BRE UI dependency without running the whole HUD.
             var hud = new GameObject("Replay reset BRE fixture"); hud.SetActive(false);
@@ -469,11 +528,11 @@ namespace YARG.Tests.PlayMode
             Assert.That(envelopes.All(value => value.x == 0), Is.True);
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
             Render(visual, 1); mesh.GetUVs(4, envelopes);
-            Assert.That(envelopes.All(value => value.x == 0), Is.True, "Expansion starts at the actual hit.");
-            ((EliteDrumsEngine)Engine(Fixture.Player)).Update(1.0625);
+            Assert.That(envelopes.All(value => Math.Abs(value.x) < ONSET_TOLERANCE), Is.True, "Expansion starts at the actual hit.");
+            AdvanceTo((EliteDrumsEngine)Engine(Fixture.Player), 1.0625);
             Render(visual, 1.0625); mesh.GetUVs(4, envelopes);
             Assert.That(envelopes.All(value => Math.Abs(value.x - .5f) < .001), Is.True);
-            ((EliteDrumsEngine)Engine(Fixture.Player)).Update(1.125);
+            AdvanceTo((EliteDrumsEngine)Engine(Fixture.Player), 1.125);
             Render(visual, 1.125); mesh.GetUVs(4, envelopes);
             Assert.That(envelopes.All(value => value.x == 1), Is.True);
             Assert.That(visual.GetComponent<MeshRenderer>().sharedMaterial.GetVector("_HeadRange").w, Is.GreaterThan(0));
@@ -512,7 +571,8 @@ namespace YARG.Tests.PlayMode
             var song = PreparedElitePlayerFixture.CreateChart(pedals);
             var tier = song.AuthoredDrumSources.Tiers.Values.Single();
             var authored = (InstrumentDifficulty<EliteDrumNote>)tier.GetType().GetField("_elite", INSTANCE).GetValue(tier);
-            authored.SetEliteDrumNativeAuthoredLaneRecords(new[] { Roll(0), Roll(2) });
+            var rolls = new[] { Roll(0), Roll(2) };
+            authored.SetEliteDrumNativeAuthoredLaneRecords(rolls);
             Fixture = new InitializedElitePlayerFixture();
             yield return Fixture.Initialize(song, Profile(), YARG.Core.Game.EliteDrumsLayoutPreset.Compact, noFail: true);
             var strips = ((IEnumerable)Fixture.Player.GetType().GetMethod("GetRollStrips", INSTANCE)
@@ -520,7 +580,8 @@ namespace YARG.Tests.PlayMode
             var segments = strips.Select(strip => (EliteDrumsPlayableLaneSegment)strip.GetType()
                 .GetField("Segment", INSTANCE).GetValue(strip)).ToArray();
             Assert.That(segments.Select(segment => (segment.StartTime, segment.EndTime)),
-                Is.EqualTo(new[] { (1d, 1.25d), (2d, 2.25d) }));
+                Is.EqualTo(rolls.Select(roll => (song.SyncTrack.TickToTime(roll.StartTick),
+                    song.SyncTrack.TickToTime(roll.EndTick)))));
             Assert.That(segments[0].Members.All(note => note.IsStomp), Is.True);
             Assert.That(segments[1].Members.All(note => note.IsSplash), Is.True);
 
@@ -566,7 +627,7 @@ namespace YARG.Tests.PlayMode
             if (origin == 0) Capture(new[] { visual, Receptor(Fixture.Player, EliteDrumPad.HiHat) }, "pedal-waiting-hard-end", 28);
             Press(Fixture.Player, origin == 0 ? EliteDrumsAction.EliteSplash : EliteDrumsAction.EliteOpenHiHat, 1);
             Render(visual, 1); mesh.GetUVs(4, envelopes);
-            Assert.That(envelopes.All(value => value.x == (origin == 3 ? 0 : 1)), Is.True);
+            Assert.That(envelopes.All(value => origin == 3 ? Math.Abs(value.x) < ONSET_TOLERANCE : value.x == 1), Is.True);
             if (origin == 0) Capture(new[] { visual, Receptor(Fixture.Player, EliteDrumPad.HiHat) }, "pedal-held-hard-end", 28);
         }
 
@@ -678,7 +739,7 @@ namespace YARG.Tests.PlayMode
             Assert.That(visual.GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.Zero);
             var engine = (EliteDrumsEngine)Engine(Fixture.Player);
             Assert.That(engine.ActiveHiHatSustain, Is.Not.Null);
-            engine.Update(3.1);
+            AdvanceTo(engine, 3.1);
             Assert.That(engine.EngineStats.TotalScore, Is.EqualTo(50));
             Assert.That(engine.EngineStats.Combo, Is.EqualTo(1));
             var hat = Receptor(Fixture.Player, EliteDrumPad.HiHat);
@@ -701,10 +762,10 @@ namespace YARG.Tests.PlayMode
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
             var engine = (EliteDrumsEngine)Engine(Fixture.Player);
             var visual = Visual(); var values = new List<Vector2>();
-            engine.Update(1 + testCase.halfAttack); Render(visual, 1 + testCase.halfAttack);
+            AdvanceTo(engine, 1 + testCase.halfAttack); Render(visual, 1 + testCase.halfAttack);
             visual.GetComponent<MeshFilter>().sharedMesh.GetUVs(4, values);
             Assert.That(values.All(value => Math.Abs(value.x - .5f) < .001), Is.True);
-            engine.Update(1 + testCase.fullAttack); Render(visual, 1 + testCase.fullAttack);
+            AdvanceTo(engine, 1 + testCase.fullAttack); Render(visual, 1 + testCase.fullAttack);
             visual.GetComponent<MeshFilter>().sharedMesh.GetUVs(4, values);
             Assert.That(values.All(value => value.x == 1), Is.True);
         }
@@ -747,7 +808,7 @@ namespace YARG.Tests.PlayMode
         {
             yield return Initialize(notes: ConnectedOpens());
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, .95);
-            ((EliteDrumsEngine)Engine(Fixture.Player)).Update(1.02);
+            AdvanceTo((EliteDrumsEngine)Engine(Fixture.Player), 1.02);
             var visual = Visual(); Render(visual, 1.02);
             var before = UpcomingWidths(visual);
             Assert.That(before.All(value => value.x > .5f), Is.True);
@@ -802,7 +863,7 @@ namespace YARG.Tests.PlayMode
             Assert.That(mesh.uv2.Min(uv => uv.x), Is.Zero);
             Capture(subjects, "open-onset-and-charted-cut-end", 28);
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
-            ((EliteDrumsEngine)Engine(Fixture.Player)).Update(1.05);
+            AdvanceTo((EliteDrumsEngine)Engine(Fixture.Player), 1.05);
             Render(visual, 1.05);
             Assert.That(mesh.colors[0].a, Is.EqualTo(.33f).Within(.001));
             Capture(subjects, "held-round-fade", 28);
@@ -881,7 +942,7 @@ namespace YARG.Tests.PlayMode
             Assert.That(engine.EngineStats.CommittedScore, Is.EqualTo(56));
             Assert.That(engine.EngineStats.Combo, Is.EqualTo(1));
 
-            engine.Update(4);
+            AdvanceTo(engine, 4);
             Assert.That(engine.EngineStats.Combo, Is.EqualTo(1));
             Assert.That(engine.EngineStats.GhostsHit, Is.Zero);
             Assert.That(engine.EngineStats.TotalGhosts, Is.EqualTo(1));
@@ -946,7 +1007,7 @@ namespace YARG.Tests.PlayMode
             Assert.That(material.shader.isSupported, Is.True);
             Press(Fixture.Player, EliteDrumsAction.EliteOpenHiHat, 1);
             Render(visual, 1.2);
-            ((EliteDrumsEngine)Engine(Fixture.Player)).Update(3.1);
+            AdvanceTo((EliteDrumsEngine)Engine(Fixture.Player), 3.1);
             Render(visual, 3.1);
             Assert.That(mesh.vertexCount, Is.Zero);
             var hat = Receptor(Fixture.Player, EliteDrumPad.HiHat);
